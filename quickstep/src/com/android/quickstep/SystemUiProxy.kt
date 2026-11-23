@@ -393,6 +393,8 @@ constructor(
 
     fun isActive() = systemUiProxy != null
 
+    fun canShowBubble() = bubbles != null
+
     private fun linkToDeath() =
         executeWithErrorLog({ "Failed to link sysui proxy death recipient" }) {
             systemUiProxy?.asBinder()?.linkToDeath(systemUiProxyDeathRecipient, 0 /* flags */)
