@@ -15,6 +15,7 @@
  */
 package com.android.launcher3.uioverrides
 
+import android.Manifest.permission.CONTROL_REMOTE_APP_TRANSITION_ANIMATIONS
 import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.app.role.RoleManager
@@ -25,6 +26,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
+import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.content.pm.ShortcutInfo
 import android.graphics.Bitmap
 import android.graphics.Rect
@@ -68,7 +70,13 @@ open class SystemApiWrapper @Inject constructor(@ApplicationContext context: Con
 
     override fun createFadeOutAnimOptions(): ActivityOptions =
         ActivityOptions.makeBasic().apply {
-            remoteTransition = RemoteTransition(FadeOutRemoteTransition(), "FadeOut")
+            // Ordinary HOME apps cannot supply a remote transition.
+            if (
+                mContext.checkSelfPermission(CONTROL_REMOTE_APP_TRANSITION_ANIMATIONS) ==
+                    PERMISSION_GRANTED
+            ) {
+                remoteTransition = RemoteTransition(FadeOutRemoteTransition(), "FadeOut")
+            }
         }
 
     override fun getAppMarketActivityIntent(packageName: String, user: UserHandle): Intent =
