@@ -43,6 +43,9 @@ import dagger.assisted.AssistedInject
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -216,16 +219,29 @@ constructor(
                     shortcutsCount = result.count { it.widgetInfo.isShortcut() },
                 )
 
-            val previewsState =
-                PreviewsState(
-                    result.associate { res -> res.id to widgetsInteractor.getWidgetPreview(res.id) }
-                )
-
-            // Since rendering widgets is expensive, bind featured widgets only once the animations
-            // for the landing screen are complete.
+            val context = currentCoroutineContext()
+            context.ensureActive()
+            // Keep metadata and previews behind the animation gate, without waiting for all previews.
             postUpdateOnUiReady {
-                featuredWidgetsState = widgetsState
-                featuredWidgetPreviewsState = previewsState
+                if (context.isActive) {
+                    featuredWidgetsState = widgetsState
+                    featuredWidgetPreviewsState = PreviewsState()
+                }
+            }
+
+            var previews = emptyMap<WidgetId, WidgetPreview>()
+            for (widget in result) {
+                val preview = widgetsInteractor.getWidgetPreview(widget.id)
+                context.ensureActive()
+                previews = previews + (widget.id to preview)
+                val previewsState = PreviewsState(previews)
+                postUpdateOnUiReady {
+                    if (context.isActive) {
+                        // Each pending update must also carry its matching metadata.
+                        featuredWidgetsState = widgetsState
+                        featuredWidgetPreviewsState = previewsState
+                    }
+                }
             }
         }
         awaitCancellation()

@@ -249,8 +249,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Quickstep replaces the base picker's ACTION_PICK entry point. -->
+        <activity
+            android:name="com.android.launcher3.widgetpicker.WidgetPickerActivity"
+            tools:node="remove" />
+
         <activity android:name="com.android.launcher3.QuickstepWidgetPickerActivity"
-            android:theme="@style/WidgetPickerActivityTheme"
+            android:theme="@style/MxWidgetPickerActivityTheme"
             android:excludeFromRecents="true"
             android:autoRemoveFromRecents="true"
             android:launchMode="singleTop"

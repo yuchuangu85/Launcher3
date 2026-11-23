@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Keep the workspace visible while the widget sheet and previews are prepared. -->
+    <style name="MxWidgetPickerActivityTheme" parent="WidgetPickerActivityTheme">
+        <item name="android:windowIsTranslucent">true</item>
+    </style>
+</resources>

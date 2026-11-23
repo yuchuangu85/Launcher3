@@ -1573,7 +1573,11 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         if (SEPARATE_RECENTS_ACTIVITY.get()) {
             return;
         }
-        mLauncher.unregisterRemoteAnimations();
+        if (mLauncher.checkSelfPermission(
+                "android.permission.CONTROL_REMOTE_APP_TRANSITION_ANIMATIONS")
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            mLauncher.unregisterRemoteAnimations();
+        }
 
         // Also clear strong references to the runners registered with the remote animation
         // definition so we don't have to wait for the system gc

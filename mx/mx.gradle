@@ -1,5 +1,6 @@
 // MX standalone runtime and local compatibility sources, shared by every launcher flavor.
 android.sourceSets.main.java.srcDir 'mx/src'
+android.sourceSets.main.res.srcDir 'mx/res'
 
 // SystemUISharedLib is compileOnly for platform builds, but standalone APKs must package its
 // shared runtime classes. Keep the task-stack listener fallback in :ext_stub: it deliberately
