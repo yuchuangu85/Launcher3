@@ -5,6 +5,11 @@ plugins {
 }
 android {
     namespace 'com.android.systemui.animation'
+    sourceSets {
+        main {
+            java.exclude 'com/android/systemui/animation/back/FlingOnBackAnimationCallback.java'
+        }
+    }
     compileSdk 37
     buildToolsVersion "37.0.0"
     defaultConfig { minSdk 31 }

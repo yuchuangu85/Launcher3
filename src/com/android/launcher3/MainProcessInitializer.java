@@ -48,6 +48,13 @@ public class MainProcessInitializer {
     private static final boolean DEBUG_STRICT_MODE = false;
 
     protected void init(Context context) {
+        // Match LawnchairMx: standalone launcher processes need hidden framework API access.
+        try {
+            org.chickenhook.restrictionbypass.Unseal.unseal();
+            Log.i("MainProcessInitializer", "Unseal success!");
+        } catch (Exception | LinkageError e) {
+            Log.e("MainProcessInitializer", "Unseal failed", e);
+        }
         FileLog.setDir(context.getApplicationContext().getFilesDir());
 
         if (BitmapCreationCheck.ENABLED) {

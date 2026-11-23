@@ -16,10 +16,10 @@
 
 package com.android.quickstep.recents.ui.mapper
 
-import android.security.Flags.appLockCore
 import android.util.Log
 import android.view.View.OnClickListener
 import com.android.launcher3.R
+import com.android.launcher3.util.SecurityFlagsCompat
 import com.android.launcher3.util.SplitConfigurationOptions.STAGE_POSITION_BOTTOM_OR_RIGHT
 import com.android.quickstep.recents.ui.viewmodel.TaskData
 import com.android.quickstep.task.TaskDismissButtonState
@@ -79,7 +79,7 @@ object TaskUiStateMapper {
                     "b/417220811",
                     "Task id: ${taskData.taskId}, thumbnailData: ${taskData.thumbnailData}, isLocked: true",
                 )
-                if (appLockCore()) {
+                if (SecurityFlagsCompat.isAppLockCoreEnabled()) {
                     AppLocked(taskData.backgroundColor)
                 } else {
                     BackgroundOnly(taskData.backgroundColor)

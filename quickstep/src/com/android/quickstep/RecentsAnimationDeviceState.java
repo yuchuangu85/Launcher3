@@ -220,10 +220,13 @@ public class RecentsAnimationDeviceState implements ExclusionListener {
         }
 
         try {
-            mPipIsActive = ActivityTaskManager.getService().getRootTaskInfo(
-                    WINDOWING_MODE_PINNED, ACTIVITY_TYPE_UNDEFINED) != null;
-        } catch (RemoteException e) {
-            // Do nothing
+            // LawnchairMx only queries privileged task state when recents integration is enabled.
+            mPipIsActive = context.checkSelfPermission("android.permission.MANAGE_ACTIVITY_TASKS")
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    && ActivityTaskManager.getService().getRootTaskInfo(
+                            WINDOWING_MODE_PINNED, ACTIVITY_TYPE_UNDEFINED) != null;
+        } catch (RemoteException | SecurityException e) {
+            // A standalone HOME app cannot query system-wide PiP task state.
         }
         mPipListener = new TaskStackChangeListener() {
             @Override

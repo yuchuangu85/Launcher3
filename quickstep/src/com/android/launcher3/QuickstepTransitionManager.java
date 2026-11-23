@@ -1426,6 +1426,12 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         if (SEPARATE_RECENTS_ACTIVITY.get()) {
             return;
         }
+        // Standalone HOME apps do not hold the platform remote-animation permission.
+        if (mLauncher.checkSelfPermission(
+                "android.permission.CONTROL_REMOTE_APP_TRANSITION_ANIMATIONS")
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
         RemoteAnimationDefinition definition = new RemoteAnimationDefinition();
         addRemoteAnimations(definition);
         mLauncher.registerRemoteAnimations(definition);

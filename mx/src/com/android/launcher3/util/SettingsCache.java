@@ -164,17 +164,22 @@ public class SettingsCache extends ContentObserver {
     }
 
     private boolean computeNewValue(Uri keyUri) {
-        String key = keyUri.getLastPathSegment();
-        boolean newVal;
-        int defaultValue = mUrisEnabledByDefault.contains(keyUri) ? 1 : 0;
-        if (keyUri.toString().startsWith(SYSTEM_URI_PREFIX)) {
-            newVal = Settings.System.getInt(mResolver, key, defaultValue) == 1;
-        } else if (keyUri.toString().startsWith(GLOBAL_URI_PREFIX)) {
-            newVal = Settings.Global.getInt(mResolver, key, defaultValue) == 1;
-        } else { // SETTING_SECURE
-            newVal = Settings.Secure.getInt(mResolver, key, defaultValue) == 1;
-        }
+        try {
+            String key = keyUri.getLastPathSegment();
+            boolean newVal;
+            int defaultValue = mUrisEnabledByDefault.contains(keyUri) ? 1 : 0;
+            if (keyUri.toString().startsWith(SYSTEM_URI_PREFIX)) {
+                newVal = Settings.System.getInt(mResolver, key, defaultValue) == 1;
+            } else if (keyUri.toString().startsWith(GLOBAL_URI_PREFIX)) {
+                newVal = Settings.Global.getInt(mResolver, key, defaultValue) == 1;
+            } else { // SETTING_SECURE
+                newVal = Settings.Secure.getInt(mResolver, key, defaultValue) == 1;
+            }
 
-        return newVal;
+            return newVal;
+        } catch (SecurityException e) {
+            Log.w("SettingsCache", "Key not readable, assume false for " + keyUri, e);
+            return false;
+        }
     }
 }

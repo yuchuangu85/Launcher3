@@ -180,6 +180,7 @@ android {
         main {
             proto.srcDirs = ['protos']
             java.srcDirs = [
+                'mx/src',
                 'src',
                 'dagger',
                 'src_plugins',
@@ -275,6 +276,41 @@ protobuf {
     }
 }
 
+def standaloneWmShellRuntimeJar = tasks.register('packageStandaloneWmShellRuntime', Jar) {
+    archiveFileName = 'WindowManager-Shell-standalone-runtime.jar'
+    destinationDirectory = layout.buildDirectory.dir('standalone-runtime-libs')
+    from(zipTree("$FRAMEWORK_PREBUILTS_DIR/SystemUI.jar")) {
+        include 'com/android/wm/shell/**'
+        exclude 'com/android/wm/shell/shared/desktopmode/DesktopState*.class'
+        exclude 'com/android/wm/shell/shared/desktopmode/DesktopModeStatus*.class'
+        exclude 'com/android/wm/shell/shared/compat/**'
+        include 'com/android/systemui/unfold/**'
+        include 'com/android/systemui/animation/**'
+        include 'com/android/app/viewcapture/**'
+        // Resource symbols must come from this build, not the platform APK's resource table.
+        exclude '**/R.class'
+        exclude '**/R$*.class'
+        exclude 'com/android/systemui/animation/RemoteTransitionHelper*.class'
+        exclude 'com/android/systemui/animation/DefaultTransitionHelper*.class'
+        exclude 'com/android/systemui/animation/RemoteTransitionDelegate*.class'
+        exclude 'com/android/systemui/animation/back/FlingOnBackAnimationCallback*.class'
+        // SystemUISharedLib already supplies some unfold classes.
+        ["SystemUISharedLib.jar", "WindowManager-Shell-shared-AOSP.jar",
+         "com_android_wm_shell_flags_lib.jar"].each { name ->
+            def sharedEntries = new java.util.zip.ZipFile(
+                    file("$FRAMEWORK_PREBUILTS_DIR/$name"))
+            try {
+                sharedEntries.entries().each { entry ->
+                    if (!entry.directory) exclude entry.name
+                }
+            } finally {
+                sharedEntries.close()
+            }
+        }
+    }
+}
+
+
 dependencies {
     addFrameworkJar("framework-android17.jar")
     addPlatformJarsFor(project, ['SystemUI.jar'])
@@ -288,6 +324,12 @@ dependencies {
             "$FRAMEWORK_PREBUILTS_DIR/com_android_systemui_shared_flags_lib.jar",
             "$FRAMEWORK_PREBUILTS_DIR/com_android_wm_shell_flags_lib.jar",
             "$FRAMEWORK_PREBUILTS_DIR/com_android_window_flags_lib.jar")
+
+    // SystemUI.jar is a fat AOSP prebuilt containing bundled AndroidX/Kotlin/Okio classes.
+    // Package only WMShell classes needed by LauncherRecentsView to avoid duplicate classes.
+    implementation files(standaloneWmShellRuntimeJar)
+    implementation files("$FRAMEWORK_PREBUILTS_DIR/SystemUI-statsd.jar")
+    implementation files("$FRAMEWORK_PREBUILTS_DIR/android_security_flags.jar")
 
     // Launcher uses BubbleFlagHelper and bubble shortcut logging types from this shared module.
     // It is compileOnly for a platform Launcher, so package it for the standalone APK instead.
@@ -335,6 +377,8 @@ dependencies {
     implementation libs.javax.annotation.api
     compileOnly libs.jsr305
     implementation libs.kotlinx.coroutines.android
+    // Match the exact hidden-API compatibility runtime used by LawnchairMx.
+    implementation 'com.github.ChickenHook:RestrictionBypass:c59bd6a680'
 
     // Compose (BOM)
     implementation platform(libs.androidx.compose.bom)

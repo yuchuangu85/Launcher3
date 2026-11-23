@@ -57,7 +57,7 @@ constructor(
                     if (ENABLE_DISPLAY_CONTENT_MODE_MANAGEMENT.isTrue()) {
                         trySend(Event.Add(displayId))
                     } else {
-                        if (windowManager.shouldShowSystemDecors(displayId)) {
+                        if (shouldShowSystemDecors(displayId)) {
                             trySend(Event.Add(displayId))
                         }
                     }
@@ -87,13 +87,25 @@ constructor(
                     p2: MutableList<Rect>?,
                 ) {}
             }
-        windowManager.registerDisplayWindowListener(callback)
-        awaitClose { windowManager.unregisterDisplayWindowListener(callback) }
+        // Ordinary HOME apps cannot subscribe to privileged display decoration callbacks.
+        try {
+            windowManager.registerDisplayWindowListener(callback)
+            awaitClose { windowManager.unregisterDisplayWindowListener(callback) }
+        } catch (_: SecurityException) {
+            close()
+        }
     }
+
+    private fun shouldShowSystemDecors(displayId: Int): Boolean =
+        try {
+            windowManager.shouldShowSystemDecors(displayId)
+        } catch (_: SecurityException) {
+            displayId == android.view.Display.DEFAULT_DISPLAY
+        }
 
     private val initialDisplayIdsWithDecorations: Set<Int> =
         displayRepository.displayIds.value
-            .filter { windowManager.shouldShowSystemDecors(it) }
+            .filter { shouldShowSystemDecors(it) }
             .toSet()
 
     /**
