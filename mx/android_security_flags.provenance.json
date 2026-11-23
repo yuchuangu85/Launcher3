@@ -1,0 +1,11 @@
+{
+  "artifact": "prebuilts/framework/android_security_flags.jar",
+  "sha256": "8102c76e100e3539392f50987cab84568d474dc505b07163fec07de4460cfe5a",
+  "aosp_module": "android.security.flags-aconfig-java-export",
+  "aosp_project": "frameworks/base",
+  "source_host": "Orb Yuchuan",
+  "source_path": "/home/yuchuan_gu/aosp/out/soong/.intermediates/frameworks/base/android.security.flags-aconfig-java-export/android_common/javac/android.security.flags-aconfig-java-export.jar",
+  "git_revision": "unknown",
+  "build_revision": "unknown",
+  "note": "Source host and path supplied by the maintainer. SHA256 measured from the local binary. Remote revision verification was blocked by worktree isolation; no build revision is claimed."
+}

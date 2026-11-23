@@ -1,0 +1,71 @@
+// MX standalone runtime and local compatibility sources, shared by every launcher flavor.
+android.sourceSets.main.java.srcDir 'mx/src'
+
+// SystemUISharedLib is compileOnly for platform builds, but standalone APKs must package its
+// shared runtime classes. Keep the task-stack listener fallback in :ext_stub: it deliberately
+// avoids registering with a privileged system service, so filter the duplicate source classes.
+def standaloneSystemUiSharedRuntimeJar = tasks.register('packageStandaloneSystemUiSharedRuntime', Jar) {
+    archiveFileName = 'SystemUISharedLib-standalone-runtime.jar'
+    destinationDirectory = layout.buildDirectory.dir('standalone-runtime-libs')
+    from(zipTree("$FRAMEWORK_PREBUILTS_DIR/SystemUISharedLib.jar")) {
+        exclude 'com/android/systemui/shared/system/TaskStackChangeListener.class'
+        exclude 'com/android/systemui/shared/system/TaskStackChangeListeners*.class'
+        exclude 'com/android/systemui/shared/recents/utilities/PreviewPositionHelper.class'
+    }
+}
+
+def standaloneWmShellRuntimeJar = tasks.register('packageStandaloneWmShellRuntime', Jar) {
+    archiveFileName = 'WindowManager-Shell-standalone-runtime.jar'
+    destinationDirectory = layout.buildDirectory.dir('standalone-runtime-libs')
+    from(zipTree("$FRAMEWORK_PREBUILTS_DIR/SystemUI.jar")) {
+        include 'com/android/wm/shell/**'
+        exclude 'com/android/wm/shell/shared/desktopmode/DesktopState*.class'
+        exclude 'com/android/wm/shell/shared/desktopmode/DesktopModeStatus*.class'
+        exclude 'com/android/wm/shell/shared/compat/**'
+        include 'com/android/systemui/unfold/**'
+        include 'com/android/systemui/animation/**'
+        include 'com/android/app/viewcapture/**'
+        // Resource symbols must come from this build, not the platform APK's resource table.
+        exclude '**/R.class'
+        exclude '**/R$*.class'
+        exclude 'com/android/systemui/animation/RemoteTransitionHelper*.class'
+        exclude 'com/android/systemui/animation/DefaultTransitionHelper*.class'
+        exclude 'com/android/systemui/animation/RemoteTransitionDelegate*.class'
+        exclude 'com/android/systemui/animation/back/FlingOnBackAnimationCallback*.class'
+        // SystemUISharedLib already supplies some unfold classes.
+        ["SystemUISharedLib.jar", "WindowManager-Shell-shared-AOSP.jar",
+         "com_android_wm_shell_flags_lib.jar"].each { name ->
+            def sharedEntries = new java.util.zip.ZipFile(
+                    file("$FRAMEWORK_PREBUILTS_DIR/$name"))
+            try {
+                sharedEntries.entries().each { entry ->
+                    if (!entry.directory) exclude entry.name
+                }
+            } finally {
+                sharedEntries.close()
+            }
+        }
+    }
+}
+
+dependencies {
+    // AOSP supplies these aconfig-generated Flags classes from system_ext. Standalone APKs do
+    // not share that class loader, so package the matching generated implementations at runtime.
+    implementation files(
+            "$FRAMEWORK_PREBUILTS_DIR/com_android_launcher3_flags_lib.jar",
+            "$FRAMEWORK_PREBUILTS_DIR/com_android_systemui_flags_lib.jar",
+            "$FRAMEWORK_PREBUILTS_DIR/com_android_systemui_shared_flags_lib.jar",
+            "$FRAMEWORK_PREBUILTS_DIR/com_android_wm_shell_flags_lib.jar",
+            "$FRAMEWORK_PREBUILTS_DIR/com_android_window_flags_lib.jar")
+
+    // SystemUI.jar is a fat AOSP prebuilt containing bundled AndroidX/Kotlin/Okio classes.
+    // Package only WMShell classes needed by LauncherRecentsView to avoid duplicate classes.
+    implementation files(standaloneWmShellRuntimeJar)
+    implementation files("$FRAMEWORK_PREBUILTS_DIR/SystemUI-statsd.jar")
+    implementation files("$FRAMEWORK_PREBUILTS_DIR/android_security_flags.jar")
+
+    // Launcher uses BubbleFlagHelper and bubble shortcut logging types from this shared module.
+    // It is compileOnly for a platform Launcher, so package it for the standalone APK instead.
+    implementation files("$FRAMEWORK_PREBUILTS_DIR/WindowManager-Shell-shared-AOSP.jar")
+    implementation files(standaloneSystemUiSharedRuntimeJar)
+}

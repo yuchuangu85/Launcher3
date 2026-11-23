@@ -2,7 +2,8 @@
 # Re-fetch framework prebuilt jars from the OrbStack AOSP VM (Yuchuan) into prebuilts/framework/.
 #
 # Source: ~/aosp/out/soong/.intermediates of the android17-release build inside the VM.
-# Jar set (12) recovered from .gradle/9.7.1/executionHistory/executionHistory.bin (Sep 2026):
+# Original jar set (12) recovered from .gradle/9.7.1/executionHistory/executionHistory.bin (Sep 2026).
+# The list below also includes the standalone security flags export.
 # framework-android17.jar + SystemUI.jar + the platform module jars the root build.gradle
 # auto-adds via addFrameworkJar / addPlatformJarsFor / addSystemUIJar.
 #
@@ -16,6 +17,7 @@ DEST="$(cd "$(dirname "$0")/.." && pwd)/prebuilts/framework"
 
 # <vm source path under $INT> <dest file name>
 JARS=(
+  "frameworks/base/android.security.flags-aconfig-java-export/android_common/javac/android.security.flags-aconfig-java-export.jar android_security_flags.jar"
   "frameworks/base/framework/android_common/turbine-combined/framework.jar framework-android17.jar"
   "frameworks/base/packages/SystemUI/SystemUI/android_common/withres/SystemUI.jar SystemUI.jar"
   "frameworks/base/packages/SystemUI/shared/SystemUISharedLib/android_common/javac/SystemUISharedLib.jar SystemUISharedLib.jar"

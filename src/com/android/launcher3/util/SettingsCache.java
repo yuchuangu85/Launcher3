@@ -35,6 +35,7 @@ import com.android.launcher3.concurrent.annotations.LightweightBackground;
 import com.android.launcher3.dagger.ApplicationContext;
 import com.android.launcher3.dagger.LauncherAppSingleton;
 import com.android.launcher3.dagger.LauncherBaseAppComponent;
+import com.android.launcher3.mx.compat.SettingsReadCompat;
 
 import java.util.Map;
 import java.util.Set;
@@ -164,7 +165,7 @@ public class SettingsCache extends ContentObserver {
     }
 
     private boolean computeNewValue(Uri keyUri) {
-        try {
+        return SettingsReadCompat.readOrFalse(keyUri, () -> {
             String key = keyUri.getLastPathSegment();
             boolean newVal;
             int defaultValue = mUrisEnabledByDefault.contains(keyUri) ? 1 : 0;
@@ -177,9 +178,6 @@ public class SettingsCache extends ContentObserver {
             }
 
             return newVal;
-        } catch (SecurityException e) {
-            Log.w("SettingsCache", "Key not readable, assume false for " + keyUri, e);
-            return false;
-        }
+        });
     }
 }
