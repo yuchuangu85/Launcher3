@@ -13,6 +13,10 @@
 
 Lawnchair 的 `lawnchair/AndroidManifest.xml` 通过独立 `lawn` flavor source set 与 main、Quickstep 清单合并，不是任意目录自动 overlay。本项目只有一个 launcher flavor 维度，其 source set 已绑定清单。增加 `mx/AndroidManifest.xml` 不能仅用 `main.manifest.srcFile` 替换上游输入；为几条声明引入新模块、flavor 维度或生成合并任务不值得，因此不创建未接线的 MX 清单。
 
+## 默认桌面布局
+
+`mx/res/values/config.xml` 中的 `mx_use_internal_default_workspace` 默认为 `true`：仅首次初始化空桌面数据库时，使用当前网格的 `idp.defaultLayoutId`（例如 5×5 对应 `default_workspace_5x5`），跳过 restrictions、auto-install、partner 外部布局。设为 `false` 可恢复原外部布局优先及失败回退流程。此开关不会清除、重建或更新已有桌面数据库；默认模板中的应用仍须能在设备上解析。
+
 ## 升级检查
 
 1. 对比上游 `SettingsCache`，确认除 import 和读取包装外无本地逻辑漂移；不可出现同 FQCN 双份源码。

@@ -33,6 +33,7 @@ import com.android.launcher3.DefaultLayoutParser
 import com.android.launcher3.EncryptionType.ENCRYPTED
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherAppState.Companion.getIDP
+import com.android.launcher3.R
 import com.android.launcher3.LauncherFiles
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherPrefs.Companion.backedUpItem
@@ -325,7 +326,11 @@ internal constructor(
             val widgetHolder = openHelper.newLauncherWidgetHolder()
             try {
                 var loader =
-                    layoutParserFactory.createExternalLayoutParser(widgetHolder, openHelper)
+                    if (context.resources.getBoolean(R.bool.mx_use_internal_default_workspace)) {
+                        null
+                    } else {
+                        layoutParserFactory.createExternalLayoutParser(widgetHolder, openHelper)
+                    }
 
                 val usingExternallyProvidedLayout = loader != null
                 if (loader == null) {

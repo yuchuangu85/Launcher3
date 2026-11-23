@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Populate new workspace databases from the selected grid's project layout. -->
+    <bool name="mx_use_internal_default_workspace">true</bool>
+</resources>
