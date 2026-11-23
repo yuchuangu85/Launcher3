@@ -76,7 +76,11 @@ object TaskUtils {
     @JvmStatic
     fun closeSystemWindowsAsync(reason: String) {
         Executors.UI_HELPER_EXECUTOR.execute {
-            ActivityManagerWrapper.getInstance().closeSystemWindows(reason)
+            try {
+                ActivityManagerWrapper.getInstance().closeSystemWindows(reason)
+            } catch (e: SecurityException) {
+                Log.w(TAG, "Unable to close system windows (reason=$reason)", e)
+            }
         }
     }
 }

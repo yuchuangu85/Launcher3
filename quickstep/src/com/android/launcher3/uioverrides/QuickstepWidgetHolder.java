@@ -34,6 +34,7 @@ import androidx.annotation.Nullable;
 
 import com.android.launcher3.util.IntSet;
 import com.android.launcher3.util.SafeCloseable;
+import com.android.launcher3.mx.compat.WidgetFlagsCompat;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo;
 import com.android.launcher3.widget.LauncherWidgetHolder;
@@ -276,7 +277,7 @@ public final class QuickstepWidgetHolder extends LauncherWidgetHolder {
         @Nullable
         @Override
         public AppWidgetEvent collectWidgetEvent() {
-            if (!android.appwidget.flags.Flags.engagementMetrics()) return null;
+            if (!WidgetFlagsCompat.isEngagementMetricsEnabled()) return null;
 
             CompletableFuture<AppWidgetEvent> future = new CompletableFuture<>();
             MAIN_EXECUTOR.execute(() -> {
