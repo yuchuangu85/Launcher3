@@ -44,6 +44,7 @@ import com.android.launcher3.R
 import com.android.launcher3.Utilities
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppSingleton
+import com.android.launcher3.mx.compat.LauncherAppsCompat
 import com.android.launcher3.proxy.ProxyActivityStarter
 import com.android.launcher3.uioverrides.touchcontrollers.StatusBarTouchController
 import com.android.launcher3.util.ApiWrapper
@@ -61,7 +62,9 @@ open class SystemApiWrapper @Inject constructor(@ApplicationContext context: Con
     override fun getPersons(si: ShortcutInfo) = si.persons ?: Utilities.EMPTY_PERSON_ARRAY
 
     override fun getActivityOverrides(): Map<String, LauncherActivityInfo> =
-        mContext.getSystemService(LauncherApps::class.java)!!.activityOverrides
+        LauncherAppsCompat.getActivityOverridesOrEmpty(
+            mContext.getSystemService(LauncherApps::class.java)!!
+        )
 
     override fun createFadeOutAnimOptions(): ActivityOptions =
         ActivityOptions.makeBasic().apply {

@@ -38,6 +38,7 @@ import com.android.launcher3.model.data.AppInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.PredictedItemInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
+import com.android.launcher3.mx.compat.AppPredictionCompat
 import com.android.launcher3.pm.UserCache
 import com.android.launcher3.shortcuts.ShortcutKey
 import com.android.launcher3.shortcuts.ShortcutRequest
@@ -140,7 +141,7 @@ class PredictorState(
         lastTargets = emptyList()
 
         predictor =
-            apm.createAppPredictionSession(predictionContext).apply {
+            AppPredictionCompat.createSessionOrNull(apm, predictionContext)?.apply {
                 registerPredictionUpdates(MODEL_EXECUTOR) {
                     val oldTargets = lastTargets
                     lastTargets = it
