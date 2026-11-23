@@ -39,6 +39,7 @@ import static com.android.app.animation.Interpolators.EXAGGERATED_EASE;
 import static com.android.app.animation.Interpolators.LINEAR;
 import static com.android.internal.util.LatencyTracker.ACTION_DESKTOP_MODE_EXIT_MODE_ON_LAST_WINDOW_CLOSE;
 import static com.android.launcher3.BaseActivity.EVENT_DESTROYED;
+import static com.android.launcher3.BaseActivity.EVENT_RESUMED;
 import static com.android.launcher3.BaseActivity.INVISIBLE_ALL;
 import static com.android.launcher3.BaseActivity.INVISIBLE_BY_APP_TRANSITIONS;
 import static com.android.launcher3.BaseActivity.INVISIBLE_BY_PENDING_FLAGS;
@@ -425,6 +426,16 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
      * targets are displayed.
      */
     public ActivityOptionsWrapper getActivityLaunchOptions(View v, ItemInfo itemInfo) {
+        // Standalone HOME apps must use ordinary animations without the platform permission.
+        if (mLauncher.checkSelfPermission(
+                "android.permission.CONTROL_REMOTE_APP_TRANSITION_ANIMATIONS")
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            ActivityOptionsWrapper options = mLauncher.makeDefaultActivityOptions(
+                    -1 /* SPLASH_SCREEN_STYLE_UNDEFINED */);
+            options.options.setLaunchCookie(StableViewInfo.toLaunchCookie(itemInfo));
+            mLauncher.addEventCallback(EVENT_RESUMED, options.onEndCallback::executeAllAndDestroy);
+            return options;
+        }
         boolean fromRecents = isLaunchingFromRecents(v, null /* targets */);
         RunnableList onEndCallback = new RunnableList();
 
