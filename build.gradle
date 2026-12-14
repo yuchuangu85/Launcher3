@@ -227,8 +227,15 @@ android {
                 'go/quickstep/src',
                 'generated-src-go'
             ]
-            res.srcDirs += ['res_merged', 'quickstep/res', 'go/quickstep/res']
+            res.srcDirs += ['res_merged', 'quickstep/res']
             manifest.srcFile 'quickstep/AndroidManifest.xml'
+        }
+        // Go overrides need higher priority than the shared flavor resources.
+        goDebug {
+            res.srcDirs += ['go/quickstep/res']
+        }
+        goRelease {
+            res.srcDirs += ['go/quickstep/res']
         }
     }
 }

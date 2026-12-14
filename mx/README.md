@@ -30,6 +30,12 @@ Lawnchair 的 `lawnchair/AndroidManifest.xml` 通过独立 `lawn` flavor source 
 
 显式运行 `bash /path/to/Launcher3/mx/check.sh --build` 才会调用现有 Gradle wrapper，为三个 flavor 的 debug/release 构建 APK；需要本地 JDK、SDK 和依赖。脚本不安装 APK、不运行 adb、不更改默认桌面、应用数据或权限。
 
-当前构建范围：`withquickstepDebug`、`withoutquickstepDebug` 已通过；Go Debug 在 `packageGoDebugResources` 被基础资源与 `go/quickstep/res` 的重复定义阻塞，该资源源集不属于本轮重构。`--build` 不跳过 Go，因此在此问题解决前仍会报告失败；Release 尚未验证。
+当前构建范围：已通过 `withquickstep`、`withoutquickstep`、`go` 的 Debug 和 Release 构建。Go 的资源放在 `goDebug` / `goRelease` 高优先级源集，其主题继承公共父样式，避免丢失桌面文字颜色等必需属性。未传入平台签名属性的 Release 仍使用本机 debug key，不是系统应用替换包。
 
 可选人工真机回归：在已经安装并由用户自行选为桌面的环境中，检查启动、工作区加载、长按和桌面设置入口；权限不足时相关可选功能应降级。本脚本不驱动或改变设备状态。
+
+## Android 17 QPR2 回移范围
+
+当前分支仍基于 Android 17 的独立 Gradle 工程。从 AOSP Launcher3 `android17-qpr2-release`（`91b64952f67240db038e90bfeed2c7e297697d9c`）回移了 `6d48749f`、`f1421cdd`、`f366f6ce` 的动画修复。`f366f6ce` 的回归用例随代码保留；另两项上游测试依赖的测试类不在此基线上，没有移植其测试补丁。Gradle APK 构建不运行 AOSP multivalent 测试。
+
+这不是完整的 QPR2 源码升级。继续升级时需从同一 QPR2 平台构建更新 Framework / SystemUI / WM Shell 和 CueBar 等依赖，接好 aconfig、manifest feature flags 和 Dagger 生成输入，以及为上游删除的 `src_no_quickstep` 重新建立独立纯桌面入口。SDK 37.2 的公开 `android.jar` 不能代替这些平台构建产物。
