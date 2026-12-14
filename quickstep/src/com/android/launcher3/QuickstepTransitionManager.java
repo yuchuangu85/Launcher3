@@ -352,6 +352,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                                     @Override
                                     public void onAnimationEnd(Animator animation) {
                                         mIsLauncherAnimating = false;
+                                        mFallbackRevealAnimation = null;
                                     }
                                 });
                         mFallbackRevealAnimation.start();

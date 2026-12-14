@@ -68,10 +68,10 @@ public class DepthController<
     }
 
     private void onContainerDraw() {
+        mRemoveOnDrawListenerCancelled = false;
         View view = mContainer.getDragLayer();
         ViewRootImpl viewRootImpl = view.getViewRootImpl();
         setBaseSurface(viewRootImpl != null ? viewRootImpl.getSurfaceControl() : null);
-        mRemoveOnDrawListenerCancelled = false;
         view.post(() -> {
             if (!mRemoveOnDrawListenerCancelled) {
                 removeOnDrawListener();

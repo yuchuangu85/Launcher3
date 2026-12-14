@@ -444,9 +444,8 @@ public class NoButtonQuickSwitchTouchController implements TouchController,
             boolean canceled = targetState == NORMAL;
             if (canceled) {
                 // Let the state manager know that the animation didn't go to the target state,
-                // but don't clean up yet (we already clean up when the animation completes).
-                mNonOverviewAnim.getTarget().removeListener(mClearStateOnCancelListener);
-                mNonOverviewAnim.dispatchOnCancel();
+                // but keep our cancel listener attached for external cancellations during settle.
+                mNonOverviewAnim.dispatchOnCancelExcluding(mClearStateOnCancelListener);
             }
             float startProgress = mNonOverviewAnim.getProgressFraction();
             float endProgress = canceled ? 0 : 1;

@@ -345,9 +345,8 @@ public abstract class AbstractStateChangeTouchController
             }
         } else {
             // Let the state manager know that the animation didn't go to the target state,
-            // but don't cancel ourselves (we already clean up when the animation completes).
-            mCurrentAnimation.getTarget().removeListener(mClearStateOnCancelListener);
-            mCurrentAnimation.dispatchOnCancel();
+            // but keep our cancel listener attached for external cancellations during settle.
+            mCurrentAnimation.dispatchOnCancelExcluding(mClearStateOnCancelListener);
 
             endProgress = 0;
             if (progress <= 0) {
