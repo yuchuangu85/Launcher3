@@ -26,6 +26,7 @@
     <string name="recent_task_option_external_display" msgid="4533840664313389484">"सारेर बाह्य डिस्प्लेमा लैजानुहोस्"</string>
     <string name="recent_task_option_remove_task" msgid="803559928027541555">"हटाउनुहोस्"</string>
     <string name="recent_task_desktop" msgid="8081113562549637334">"डेस्कटप"</string>
+    <string name="desktop_move_task_failed" msgid="3604872113388427313">"कार्य सार्न सकिएन"</string>
     <string name="recents_empty_message" msgid="7040467240571714191">"हालसालैको कुनै पनि सामग्री छैन"</string>
     <string name="accessibility_app_usage_settings" msgid="6312864233673544149">"एपको उपयोगका सेटिङहरू"</string>
     <string name="recents_clear_all" msgid="5328176793634888831">"सबै मेटाउनुहोस्"</string>
@@ -77,7 +78,7 @@
     <string name="overview_gesture_tutorial_subtitle" msgid="5253549754058973071">"स्क्रिनको फेदबाट माथितिर स्वाइप गर्नुहोस्, छोइराख्नुहोस् अनि औँला उठाउनुहोस्"</string>
     <string name="overview_gesture_tutorial_success" msgid="1910267697807973076">"स्याबास!"</string>
     <string name="gesture_tutorial_confirm_title" msgid="6201516182040074092">"सबै तयार छ"</string>
-    <string name="gesture_tutorial_action_button_label" msgid="6249846312991332122">"सम्पन्न भयो"</string>
+    <string name="gesture_tutorial_action_button_label" msgid="6249846312991332122">"भयो"</string>
     <string name="gesture_tutorial_action_button_label_settings" msgid="2923621047916486604">"सेटिङ"</string>
     <string name="gesture_tutorial_try_again" msgid="65962545858556697">"फेरि प्रयास गर्नुहोस्"</string>
     <string name="gesture_tutorial_nice" msgid="2936275692616928280">"राम्रो!"</string>
@@ -98,6 +99,7 @@
     <string name="allset_hint_expressive" msgid="756856423510976261">"माथितिर स्वाइप गर्नुहोस्"</string>
     <string name="allset_button_hint_expressive" msgid="667643693410494225">"होम बटनमा ट्याप गर्नुहोस्"</string>
     <string name="allset_device_type_tablet" msgid="2173392009787325894">"ट्याब्लेट"</string>
+    <string name="allset_device_type_other" msgid="4056566500902646563">"डिभाइस"</string>
     <string name="allset_device_type_phone" msgid="6842334562074507337">"फोन"</string>
     <string name="action_share" msgid="2648470652637092375">"सेयर गर्नुहोस्"</string>
     <string name="action_screenshot" msgid="8171125848358142917">"स्क्रिनसट"</string>
@@ -109,6 +111,8 @@
     <string name="toast_split_select_cont_desc" msgid="2119685056059607602">"स्प्लिट स्क्रिन मोडबाट बाहिरिनुहोस्"</string>
     <string name="toast_split_app_unsupported" msgid="2360229567007828914">"स्प्लिट स्क्रिन प्रयोग गर्न अर्को एप रोज्नुहोस्"</string>
     <string name="blocked_by_policy" msgid="2071401072261365546">"यो एप वा तपाईंको सङ्गठनले यो कारबाही गर्ने अनुमति दिँदैन"</string>
+    <string name="blocked_by_app_lock" msgid="8123990905378474461">"एप लकले अफ गरेको छ"</string>
+    <string name="app_screenshot_unavailable" msgid="8508161790303378800">"एपको स्क्रिनसट उपलब्ध छैन"</string>
     <string name="split_widgets_not_supported" msgid="1355743038053053866">"हाल विजेटहरू प्रयोग गर्न मिल्दैनन् कृपया अर्को एप चयन गर्नुहोस्"</string>
     <string name="action_image_copy" msgid="6877540054727709339">"कपी गर्नुहोस्"</string>
     <string name="action_image_save" msgid="6205538612408306742">"सेभ गर्नुहोस्"</string>
@@ -117,13 +121,13 @@
     <string name="taskbar_edu_pinning_animation_description" msgid="8148601093590683880">"टास्कबार स्क्रिनको फेदमा स्थायी रूपमा देखियोस् भन्नाका लागि टगल प्रयोग गरी आफ्नो टास्कबार पिन गर्ने तरिका देखाइएको एनिमेसन"</string>
     <string name="taskbar_edu_bubbles_animation_description" msgid="421866726938396813">"टास्कबारबाट ड्र्याग जेस्चर प्रयोग गरेर बबल बनाउने तरिका देखाइएको एनिमेसन"</string>
     <string name="taskbar_edu_split_screen_animation_description" msgid="371796444988899166">"टास्कबारमा भएको कुनै एप खुला रहेको अर्को एपमाथि ड्र्याग एन्ड ड्रप गरेर स्प्लिट स्क्रिन बनाउने तरिका देखाइएको एनिमेसन"</string>
-    <string name="taskbar_edu_suggested_app_animation_description" msgid="3443453246478079085">"आफ्नो डिभाइसमा सिफारिस गरिएका एपहरू एक्सेस गर्ने तरिका देखाइएको एनिमेसन"</string>
+    <string name="taskbar_edu_recent_apps_animation_description" msgid="2013985270979564024">"आफ्नो डिभाइसमा हालसालै प्रयोग गरिएका एपहरू एक्सेस गर्ने तरिका देखाइएको एनिमेसन"</string>
     <string name="taskbar_edu_suggested_search_animation_description" msgid="1874284242557104818">"एक्सन की टच गरिराखेर र सामग्री रहेको क्षेत्र चयन गरेर स्क्रिनमा भएको कुनै सामग्री खोज्ने तरिका देखाइएको एनिमेसन"</string>
     <string name="taskbar_edu_a11y_title" msgid="5417986057866415355">"टास्कबार एजुकेसन"</string>
     <string name="taskbar_edu_splitscreen" msgid="5605512479258053350">"एपलाई छेउतिर ड्र्याग गरेर एकै पटक २ वटा एप चलाउनुहोस्"</string>
     <string name="taskbar_edu_bubbles" msgid="5179266214319135127">"यसलाई फ्लोट गराउन यसको पुछारका कुनासम्म ड्र्याग गर्नुहोस्"</string>
     <string name="taskbar_edu_stashing" msgid="911857479758694381">"टास्कबार देखाउन माथितिर बिस्तारै स्वाइप गर्नुहोस्"</string>
-    <string name="taskbar_edu_suggestions" msgid="8215044496435527982">"आफ्नो रुटिनका आधारमा एपसम्बन्धी सुझावहरू प्राप्त गर्नुहोस्"</string>
+    <string name="taskbar_edu_recents" msgid="273999183482480932">"हालसालै प्रयोग गरिएका एपहरू तुरुन्तै खोल्नुहोस्"</string>
     <string name="taskbar_edu_pinning" msgid="6708550858580071558">"टास्कबार पिन गर्न डिभाइडरमा केही बेरसम्म थिच्नुहोस्"</string>
     <string name="taskbar_edu_features" msgid="3320337287472848162">"टास्कबार प्रयोग गरेर अझ धेरै कार्य गर्नुहोस्"</string>
     <string name="taskbar_edu_pinning_title" msgid="210102174154211712">"टास्कबार सधैँ देखाउनुहोस्"</string>
@@ -132,7 +136,7 @@
     <string name="taskbar_search_edu_title" msgid="5569194922234364530">"आफ्नो स्क्रिनमा भएका कुराहरू खोज्न एक्सन कीमा टच एन्ड होल्ड गर्नुहोस्"</string>
     <string name="taskbar_edu_search_disclosure" msgid="8734536088447779686">"यो उत्पादनले तपाईंले चयन गर्नुभएको स्क्रिनको भाग प्रयोग गरेर खोजी गर्छ। Google को <xliff:g id="BEGIN_PRIVACY_LINK">&lt;a href="%1$s"&gt;</xliff:g>गोपनीयता नीति<xliff:g id="END_PRIVACY_LINK">&lt;/a&gt;</xliff:g> र <xliff:g id="BEGIN_TOS_LINK">&lt;a href="%2$s"&gt;</xliff:g>सेवाका सर्तहरू<xliff:g id="END_TOS_LINK">&lt;/a&gt;</xliff:g> लागू हुन्छन्।"</string>
     <string name="taskbar_edu_close" msgid="887022990168191073">"बन्द गर्नुहोस्"</string>
-    <string name="taskbar_edu_done" msgid="6880178093977704569">"सम्पन्न भयो"</string>
+    <string name="taskbar_edu_done" msgid="6880178093977704569">"भयो"</string>
     <string name="taskbar_edu_next" msgid="4007618274426775841">"अर्को"</string>
     <string name="taskbar_button_home" msgid="2151398979630664652">"होम"</string>
     <string name="taskbar_button_a11y" msgid="5241161324875094465">"एक्सेसिबिलिटी"</string>
@@ -145,12 +149,12 @@
     <string name="taskbar_a11y_title" msgid="6432169809852243110">"टास्कबार"</string>
     <string name="bubble_bar_a11y_title" msgid="7743340801055597168">"बबल बार"</string>
     <string name="taskbar_phone_a11y_title" msgid="4933360237131229395">"नेभिगेसन बार"</string>
-    <string name="always_show_taskbar" msgid="3608801276107751229">"टास्कबार सधैँ देखाउनुहोस्"</string>
     <string name="change_navigation_mode" msgid="9088393078736808968">"नेभिगेसन मोड बदल्नुहोस्"</string>
     <string name="taskbar_divider_a11y_title" msgid="6608690309720242080">"टास्कबार डिभाइडर"</string>
     <string name="taskbar_recents_overflow_a11y_title" msgid="8005941062446304304">"हालसालै खोलिएका अन्य एपहरू"</string>
     <string name="taskbar_pinned_overflow_a11y_title" msgid="2314810718333302626">"अन्य एपहरू"</string>
     <string name="taskbar_drag_to_unpin_title" msgid="7652941692376783721">"हटाउनुहोस्"</string>
+    <string name="taskbar_app_pair_split_selection_error_toast" msgid="4798342802006531737">"एप पेयर प्रयोग गरी स्प्लिट गर्न सकिएन। अर्कै एप छनौट गर्नुहोस्।"</string>
     <string name="move_drop_target_top_or_left" msgid="2988702185049595807">"सिरान/बायाँतिर सार्नुहोस्"</string>
     <string name="move_drop_target_bottom_or_right" msgid="5431393418797620162">"फेद/दायाँतिर सार्नुहोस्"</string>
     <string name="open_app_as_a_bubble" msgid="6642626287247807473">"एपलाई बबलका रूपमा खोल्नुहोस्"</string>
@@ -158,8 +162,6 @@
     <string name="action_move_item_right" msgid="682950193875586183">"सामग्री सारेर दायाँतिर लैजानुहोस्"</string>
     <string name="quick_switch_pane_title" msgid="4677158207760585812">"हालसालै चलाइएका एपहरू"</string>
     <string name="quick_switch_content_description" msgid="2851244536728720005">"हालसालै चलाइएको एपको सूची"</string>
-    <string name="quick_switch_overflow" msgid="3679780650881041632">"{count,plural, =1{थप एप}other{थप एपहरू}}"</string>
-    <string name="quick_switch_desktop" msgid="8393802056024499749">"डेस्कटप"</string>
     <string name="quick_switch_split_task" msgid="5598194724255333896">"<xliff:g id="APP_NAME_1">%1$s</xliff:g> र <xliff:g id="APP_NAME_2">%2$s</xliff:g>"</string>
     <string name="quick_switch_task_with_position_in_parent" msgid="9082434281522648105">"<xliff:g id="TASK_DESCRIPTION">%1$s</xliff:g>, <xliff:g id="TOTAL_TASKS">%3$d</xliff:g> मध्ये <xliff:g id="INDEX_IN_PARENT">%2$d</xliff:g> औँ वस्तु, चयन गर्न की बाइन्डिङहरू रिलिज गर्नुहोस्"</string>
     <string name="quick_switch_scroll_arrow_left" msgid="6527033155534184309">"बायाँतिर स्क्रोल गर्नुहोस्"</string>
@@ -171,7 +173,10 @@
     <string name="bubble_bar_action_move_left" msgid="3306922475737714758">"बायाँतिर सार्नुहोस्"</string>
     <string name="bubble_bar_action_move_right" msgid="3455099638571411251">"दायाँतिर सार्नुहोस्"</string>
     <string name="bubble_bar_action_dismiss_all" msgid="3290722022983403060">"सबै हटाउनुहोस्"</string>
+    <string name="bubble_bar_action_move_to_fullscreen" msgid="8399608430372421663">"सारेर फुल स्क्रिनमा लैजानुहोस्"</string>
     <string name="search_gesture_feature_title" msgid="1294044108313175306">"खोज्न सर्कल बनाउनुहोस्"</string>
+    <string name="ose_pkg_suspended_toast_hint" msgid="4025972702179287797">"<xliff:g id="APP_NAME">%1$s</xliff:g> एप पज गरिएको छ"</string>
+    <string name="scroll_to_minus_one_action" msgid="5747889343646649247">"<xliff:g id="APP_NAME">%1$s</xliff:g> एप देखाउन स्क्रोल गर्नुहोस्"</string>
     <string name="header_app_icon_description" msgid="2184625881433608027">"एप जनाउने आइकन"</string>
     <string name="header_default_app_title" msgid="8308052350689531566">"एपको शीर्षक"</string>
     <string name="header_close_icon_description" msgid="9216416109255777643">"बन्द गर्नुहोस्"</string>
@@ -179,12 +184,4 @@
     <string name="nudge_a11y_close" msgid="4513937143817625570">"बन्द गर्नुहोस्"</string>
     <string name="nudge_a11y_image" msgid="117910310515857252">"फोटो हल्का सार्नुहोस्"</string>
     <string name="running_app_description" msgid="1309281047289078871">"<xliff:g id="APP_TITLE">%1$s</xliff:g> <xliff:g id="RUNNING_STATE">%2$s</xliff:g>⁠"</string>
-    <string name="ambientcue_first_time_edu_icon_description" msgid="899917821554299010">"आइकन"</string>
-    <string name="ambientcue_first_time_edu_title" msgid="2018548669156363447">"उपयोगी सुझावहरू प्राप्त गर्नुहोस्"</string>
-    <string name="ambientcue_first_time_edu_text" msgid="4645551981871066999">"हामी तपाईंले स्क्रिनमा गरिरहनुभएको गतिविधिसँग सान्दर्भिक जानकारी तथा कारबाहीहरू अग्रिम रूपमा सिफारिस गर्न AI प्रयोग गर्छौँ"</string>
-    <string name="underlay_close_button_content_description" msgid="5386282762373529057">"बन्द गर्नुहोस्"</string>
-    <string name="ambient_cue_expand_action" msgid="3718141784327417087">"एक्स्पान्ड गर्नुहोस्"</string>
-    <string name="ambient_cue_icon_content_description" msgid="6470228671884918485">"एम्बियन्ट सुझावहरूको आइकन"</string>
-    <string name="ambientcue_long_press_edu_text" msgid="2399090372677751105">"सुझावहरू कसरी जेनेरेट गरिन्छन् भन्ने कुरा हेर्न टच एन्ड होल्ड गर्नुहोस्"</string>
-    <string name="ambient_cue_autofill_action" msgid="5880997492149716614">"स्वतः भर्नुहोस्"</string>
 </resources>

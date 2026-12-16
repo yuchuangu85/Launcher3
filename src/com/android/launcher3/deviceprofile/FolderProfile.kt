@@ -16,22 +16,15 @@
 
 package com.android.launcher3.deviceprofile
 
-import android.content.Context
 import android.content.res.Resources
-import android.content.res.TypedArray
 import android.graphics.Point
 import android.util.DisplayMetrics
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.R
-import com.android.launcher3.Utilities.calculateTextHeight
-import com.android.launcher3.Utilities.getIconVisibleSizePx
 import com.android.launcher3.Utilities.pxFromSp
 import com.android.launcher3.icons.IconNormalizer
 import com.android.launcher3.responsive.CalculatedCellSpec
 import com.android.launcher3.responsive.CalculatedResponsiveSpec
-import com.android.launcher3.testing.shared.ResourceUtils.INVALID_RESOURCE_HANDLE
-import com.android.launcher3.testing.shared.ResourceUtils.pxFromDp
-import com.android.launcher3.testing.shared.ResourceUtils.roundPxValueFromFloat
 import com.android.launcher3.util.CellContentDimensions
 import com.android.launcher3.util.IconSizeSteps
 import kotlin.math.max
@@ -56,10 +49,9 @@ data class FolderProfile(
 ) {
     companion object Factory {
 
-        const val MIN_FOLDER_TEXT_SIZE_SP: Float = 16f
+        private const val MIN_FOLDER_TEXT_SIZE_SP: Float = 16f
 
-        fun createFolderProfileResponsive(
-            scale: Float,
+        fun createFolderProfile(
             metrics: DisplayMetrics,
             inv: InvariantDeviceProfile,
             typeIndex: Int,
@@ -71,7 +63,7 @@ data class FolderProfile(
             workspaceProfile: WorkspaceProfile,
         ): FolderProfile {
             val folderLabelTextScale = res.getFloat(R.dimen.folder_label_text_scale)
-            val minLabelTextSize: Int = pxFromSp(MIN_FOLDER_TEXT_SIZE_SP, metrics, scale)
+            val minLabelTextSize: Int = pxFromSp(MIN_FOLDER_TEXT_SIZE_SP, metrics, 1f)
             var folderChildIconSizePx = responsiveWorkspaceCellSpec.iconSize
             var folderChildTextSizePx = responsiveWorkspaceCellSpec.iconTextSize
             val folderCellWidthPx = responsiveFolderWidthSpec.cellSizePx
@@ -115,257 +107,6 @@ data class FolderProfile(
                 folderIconSizePx = folderIconSizePx,
                 folderIconOffsetYPx = (workspaceProfile.iconSizePx - folderIconSizePx) / 2,
             )
-        }
-
-        private fun getNormalizedFolderChildDrawablePaddingPx(
-            textHeight: Int,
-            folderCellHeightPx: Int,
-            folderChildIconSizePx: Int,
-        ): Int {
-            // TODO(b/235886078): workaround needed because of this bug
-            // Icons are 10% larger on XML than their visual size,
-            // so remove that extra space to get labels closer to the correct padding
-            val drawablePadding: Int =
-                ((folderCellHeightPx - folderChildIconSizePx - textHeight)) / 3
-            val iconSizeDiff: Int =
-                folderChildIconSizePx - getIconVisibleSizePx(folderChildIconSizePx)
-            return max(0.0, (drawablePadding - iconSizeDiff / 2).toDouble()).toInt()
-        }
-
-        private fun getDimensionPixelSizeFromFolderStyle(
-            folderStyle: TypedArray?,
-            resId: Int,
-            defValue: Int = 0,
-        ): Int = folderStyle?.getDimensionPixelSize(resId, defValue) ?: defValue
-
-        fun createFolderProfileScalable(
-            scale: Float,
-            context: Context,
-            metrics: DisplayMetrics,
-            inv: InvariantDeviceProfile,
-            typeIndex: Int,
-            cellSize: Point,
-            res: Resources,
-            iconSizeSteps: IconSizeSteps,
-            workspaceProfile: WorkspaceProfile,
-        ): FolderProfile {
-            val minLabelTextSize: Int = pxFromSp(MIN_FOLDER_TEXT_SIZE_SP, metrics, scale)
-            val folderLabelTextScale = res.getFloat(R.dimen.folder_label_text_scale)
-
-            val folderStyle: TypedArray? =
-                if (inv.folderStyle == INVALID_RESOURCE_HANDLE) null
-                else context.obtainStyledAttributes(inv.folderStyle, R.styleable.FolderStyle)
-            // These are re-set in #updateFolderCellSize if the grid is not scalable
-            var folderCellHeightPx =
-                getDimensionPixelSizeFromFolderStyle(
-                    folderStyle,
-                    R.styleable.FolderStyle_folderCellHeight,
-                )
-            var folderCellWidthPx =
-                getDimensionPixelSizeFromFolderStyle(
-                    folderStyle,
-                    R.styleable.FolderStyle_folderCellWidth,
-                )
-
-            var folderContentPaddingTop =
-                getDimensionPixelSizeFromFolderStyle(
-                    folderStyle,
-                    R.styleable.FolderStyle_folderTopPadding,
-                    res.getDimensionPixelSize(R.dimen.folder_top_padding_default),
-                )
-
-            val gutter =
-                getDimensionPixelSizeFromFolderStyle(
-                    folderStyle,
-                    R.styleable.FolderStyle_folderBorderSpace,
-                )
-            val folderCellLayoutBorderSpacePx = Point(gutter, gutter)
-            val folderFooterHeightPx =
-                getDimensionPixelSizeFromFolderStyle(
-                    folderStyle,
-                    R.styleable.FolderStyle_folderFooterHeight,
-                    res.getDimensionPixelSize(R.dimen.folder_footer_height_default),
-                )
-            folderStyle?.recycle()
-
-            val invIconSizeDp = inv.iconSize[typeIndex]
-            val invIconTextSizeDp = inv.iconTextSize[typeIndex]
-            var folderChildIconSizePx = max(1, pxFromDp(invIconSizeDp, metrics, scale))
-            var folderChildTextSizePx = pxFromSp(invIconTextSizeDp, metrics, scale)
-            val folderLabelTextSizePx =
-                max(minLabelTextSize, (folderChildTextSizePx * folderLabelTextScale).toInt())
-            var maxFolderChildTextLineCount = 1
-
-            folderCellWidthPx =
-                if (inv.folderStyle == INVALID_RESOURCE_HANDLE)
-                    roundPxValueFromFloat(cellSize.x * scale)
-                else roundPxValueFromFloat(folderCellWidthPx * scale)
-
-            folderCellHeightPx =
-                if (inv.folderStyle == INVALID_RESOURCE_HANDLE)
-                    roundPxValueFromFloat(cellSize.y * scale)
-                else roundPxValueFromFloat(folderCellHeightPx * scale)
-
-            // Recalculating padding and cell height
-            var folderChildDrawablePaddingPx =
-                getNormalizedFolderChildDrawablePaddingPx(
-                    calculateTextHeight(folderChildTextSizePx.toFloat()),
-                    folderCellHeightPx,
-                    folderChildIconSizePx,
-                )
-            val cellContentDimensions =
-                CellContentDimensions(
-                    folderChildIconSizePx,
-                    folderChildDrawablePaddingPx,
-                    folderChildTextSizePx,
-                    maxFolderChildTextLineCount,
-                )
-            cellContentDimensions.resizeToFitCellHeight(folderCellHeightPx, iconSizeSteps)
-            val cellLayoutBorderSpacePx =
-                Point(
-                    roundPxValueFromFloat(folderCellLayoutBorderSpacePx.x * scale),
-                    roundPxValueFromFloat(folderCellLayoutBorderSpacePx.y * scale),
-                )
-
-            folderChildIconSizePx = cellContentDimensions.iconSizePx
-            folderChildDrawablePaddingPx = cellContentDimensions.iconDrawablePaddingPx
-            folderChildTextSizePx = cellContentDimensions.iconTextSizePx
-            maxFolderChildTextLineCount = cellContentDimensions.maxLineCount
-
-            val folderIconSizePx =
-                Math.round(workspaceProfile.iconSizePx * IconNormalizer.ICON_VISIBLE_AREA_FACTOR)
-            return FolderProfile(
-                labelTextSizePx = folderLabelTextSizePx,
-                childIconSizePx = folderChildIconSizePx,
-                childTextSizePx = folderChildTextSizePx,
-                maxChildTextLineCount = maxFolderChildTextLineCount,
-                childDrawablePaddingPx = folderChildDrawablePaddingPx,
-                cellLayoutBorderSpacePx = cellLayoutBorderSpacePx,
-                contentPaddingLeftRight = cellLayoutBorderSpacePx.x,
-                contentPaddingTop = roundPxValueFromFloat(folderContentPaddingTop * scale),
-                footerHeightPx = roundPxValueFromFloat(folderFooterHeightPx * scale),
-                cellWidthPx = folderCellWidthPx,
-                cellHeightPx = folderCellHeightPx,
-                labelTextScale = folderLabelTextScale,
-                numRows = inv.numFolderRows[typeIndex],
-                numColumns = inv.numFolderColumns[typeIndex],
-                folderIconSizePx = folderIconSizePx,
-                folderIconOffsetYPx = (workspaceProfile.iconSizePx - folderIconSizePx) / 2,
-            )
-        }
-
-        fun createFolderProfileNonScalable(
-            scale: Float,
-            metrics: DisplayMetrics,
-            inv: InvariantDeviceProfile,
-            typeIndex: Int,
-            res: Resources,
-            workspaceProfile: WorkspaceProfile,
-        ): FolderProfile {
-            val folderLabelTextScale = res.getFloat(R.dimen.folder_label_text_scale)
-            val minLabelTextSize: Int = pxFromSp(MIN_FOLDER_TEXT_SIZE_SP, metrics, scale)
-            val invIconSizeDp = inv.iconSize[typeIndex]
-            val invIconTextSizeDp = inv.iconTextSize[typeIndex]
-            val folderChildIconSizePx = max(1, pxFromDp(invIconSizeDp, metrics, scale))
-            val folderChildTextSizePx = pxFromSp(invIconTextSizeDp, metrics, scale)
-            val textHeight: Int = calculateTextHeight(folderChildTextSizePx.toFloat())
-            val cellPaddingX =
-                (res.getDimensionPixelSize(R.dimen.folder_cell_x_padding) * scale).toInt()
-            val cellPaddingY =
-                (res.getDimensionPixelSize(R.dimen.folder_cell_y_padding) * scale).toInt()
-            val folderCellHeightPx = folderChildIconSizePx + 2 * cellPaddingY + textHeight
-            val folderIconSizePx =
-                Math.round(workspaceProfile.iconSizePx * IconNormalizer.ICON_VISIBLE_AREA_FACTOR)
-            return FolderProfile(
-                labelTextSizePx =
-                    max(minLabelTextSize, (folderChildTextSizePx * folderLabelTextScale).toInt()),
-                childIconSizePx = folderChildIconSizePx,
-                childTextSizePx = folderChildTextSizePx,
-                maxChildTextLineCount = 1,
-                childDrawablePaddingPx =
-                    getNormalizedFolderChildDrawablePaddingPx(
-                        textHeight,
-                        folderCellHeightPx,
-                        folderChildIconSizePx,
-                    ),
-                cellLayoutBorderSpacePx = Point(0, 0),
-                contentPaddingLeftRight =
-                    res.getDimensionPixelSize(R.dimen.folder_content_padding_left_right),
-                contentPaddingTop =
-                    roundPxValueFromFloat(
-                        res.getDimensionPixelSize(R.dimen.folder_top_padding_default) * scale
-                    ),
-                footerHeightPx =
-                    roundPxValueFromFloat(
-                        res.getDimensionPixelSize(R.dimen.folder_footer_height_default) * scale
-                    ),
-                cellWidthPx = folderChildIconSizePx + 2 * cellPaddingX,
-                cellHeightPx = folderCellHeightPx,
-                labelTextScale = folderLabelTextScale,
-                numRows = inv.numFolderRows[typeIndex],
-                numColumns = inv.numFolderColumns[typeIndex],
-                folderIconSizePx = folderIconSizePx,
-                folderIconOffsetYPx = (workspaceProfile.iconSizePx - folderIconSizePx) / 2,
-            )
-        }
-
-        fun createFolderProfile(
-            context: Context,
-            isResponsive: Boolean,
-            isScalable: Boolean,
-            scale: Float,
-            metrics: DisplayMetrics,
-            inv: InvariantDeviceProfile,
-            typeIndex: Int,
-            res: Resources,
-            responsiveFolderHeightSpec: CalculatedResponsiveSpec?,
-            responsiveWorkspaceCellSpec: CalculatedCellSpec?,
-            responsiveFolderWidthSpec: CalculatedResponsiveSpec?,
-            iconSizeSteps: IconSizeSteps,
-            workspaceProfile: WorkspaceProfile,
-        ): FolderProfile {
-            return when {
-                (isResponsive &&
-                    responsiveFolderHeightSpec != null &&
-                    responsiveWorkspaceCellSpec != null &&
-                    responsiveFolderWidthSpec != null) -> {
-                    createFolderProfileResponsive(
-                        scale,
-                        metrics,
-                        inv,
-                        typeIndex,
-                        res,
-                        responsiveFolderHeightSpec,
-                        responsiveWorkspaceCellSpec,
-                        responsiveFolderWidthSpec,
-                        iconSizeSteps,
-                        workspaceProfile = workspaceProfile,
-                    )
-                }
-                isScalable -> {
-                    createFolderProfileScalable(
-                        scale,
-                        context,
-                        metrics,
-                        inv,
-                        typeIndex,
-                        workspaceProfile.cellSize,
-                        res,
-                        iconSizeSteps,
-                        workspaceProfile = workspaceProfile,
-                    )
-                }
-                else -> {
-                    createFolderProfileNonScalable(
-                        scale,
-                        metrics,
-                        inv,
-                        typeIndex,
-                        res,
-                        workspaceProfile,
-                    )
-                }
-            }
         }
     }
 }

@@ -17,13 +17,14 @@
 package com.android.launcher3.uioverrides.touchcontrollers;
 
 import static com.android.app.animation.Interpolators.ACCELERATE_DECELERATE;
-import static com.android.launcher3.LauncherAnimUtils.SCRIM_COLORS;
+import static com.android.launcher3.LauncherAnimUtils.VIEW_BACKGROUND_COLOR;
 import static com.android.launcher3.LauncherAnimUtils.newSingleUseCancelListener;
 import static com.android.launcher3.LauncherState.ALL_APPS;
 import static com.android.launcher3.LauncherState.HINT_STATE;
 import static com.android.launcher3.LauncherState.NORMAL;
 import static com.android.launcher3.LauncherState.OVERVIEW;
 import static com.android.launcher3.MotionEventsUtils.isTrackpadMotionEvent;
+import static com.android.launcher3.MotionEventsUtils.isTrackpadThreeFingerSwipe;
 import static com.android.launcher3.Utilities.EDGE_NAV_BAR;
 import static com.android.launcher3.anim.AnimatorListeners.forSuccessCallback;
 import static com.android.launcher3.util.NavigationMode.THREE_BUTTONS;
@@ -39,15 +40,16 @@ import android.view.MotionEvent;
 import android.view.ViewConfiguration;
 
 import com.android.internal.jank.Cuj;
+import com.android.launcher3.Flags;
 import com.android.launcher3.LauncherState;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.anim.AnimatorPlaybackController;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.states.StateAnimationConfig;
 import com.android.launcher3.taskbar.TaskbarInteractor;
+import com.android.launcher3.taskbar.TaskbarThresholdUtils;
 import com.android.launcher3.uioverrides.QuickstepLauncher;
 import com.android.launcher3.util.VibratorWrapper;
-import com.android.launcher3.views.ScrimColorsEvaluator;
 import com.android.quickstep.SystemUiProxy;
 import com.android.quickstep.util.AnimatorControllerWithResistance;
 import com.android.quickstep.util.MotionPauseDetector;
@@ -77,6 +79,7 @@ public class NoButtonNavbarToOverviewTouchController extends PortraitStatesTouch
     private final RecentsView mRecentsView;
     private final MotionPauseDetector mMotionPauseDetector;
     private final float mMotionPauseMinDisplacement;
+    private float mTrackpadOverviewThreshold;
 
     private boolean mDidTouchStartInNavBar;
     private boolean mStartedOverview;
@@ -87,10 +90,11 @@ public class NoButtonNavbarToOverviewTouchController extends PortraitStatesTouch
     private AnimatorPlaybackController mOverviewResistYAnim;
 
     // Normal to Hint animation has flag SKIP_OVERVIEW, so we update this scrim with this animator.
-    private ValueAnimator mNormalToHintOverviewScrimAnimator;
+    private ObjectAnimator mNormalToHintOverviewScrimAnimator;
 
     private final QuickstepLauncher mLauncher;
     private boolean mIsTrackpadSwipe;
+    private boolean mShouldEnableTouchpadGestures;
 
     /**
      * @param cancelSplitRunnable Called when split placeholder view needs to be cancelled.
@@ -103,6 +107,8 @@ public class NoButtonNavbarToOverviewTouchController extends PortraitStatesTouch
         mRecentsView = l.getOverviewPanel();
         mMotionPauseDetector = new MotionPauseDetector(l);
         mMotionPauseMinDisplacement = ViewConfiguration.get(l).getScaledTouchSlop();
+        mTrackpadOverviewThreshold = TaskbarThresholdUtils.getHomeOverviewThreshold(
+                l.getResources(), l.getDeviceProfile());
         mVibratorWrapper = VibratorWrapper.INSTANCE.get(l.getApplicationContext());
         mCancelSplitRunnable = cancelSplitRunnable;
     }
@@ -110,6 +116,7 @@ public class NoButtonNavbarToOverviewTouchController extends PortraitStatesTouch
     @Override
     protected boolean canInterceptTouch(MotionEvent ev) {
         mIsTrackpadSwipe = isTrackpadMotionEvent(ev);
+        mShouldEnableTouchpadGestures = Flags.enableNewTouchpadGestures();
         mLauncher.setCanShowAllAppsEducationView(!mIsTrackpadSwipe);
         if (!mIsTrackpadSwipe && DisplayController.getNavigationMode(mLauncher)
                 == THREE_BUTTONS) {
@@ -156,17 +163,16 @@ public class NoButtonNavbarToOverviewTouchController extends PortraitStatesTouch
         mMotionPauseDetector.clear();
         mMotionPauseDetector.setIsTrackpadGesture(mIsTrackpadSwipe);
 
-        if (handlingOverviewAnim()) {
+        if (canTriggerOverviewByMotionPause()) {
             InteractionJankMonitorWrapper.begin(mRecentsView, Cuj.CUJ_LAUNCHER_APP_SWIPE_TO_RECENTS,
                     "Home");
-            mMotionPauseDetector.setOnMotionPauseListener(this::onMotionPauseDetected);
+            mMotionPauseDetector.setOnMotionPauseListener(this::setupOverviewModeTransition);
         }
 
         if (mFromState == NORMAL && mToState == HINT_STATE) {
-            mNormalToHintOverviewScrimAnimator = ObjectAnimator.ofObject(
+            mNormalToHintOverviewScrimAnimator = ObjectAnimator.ofArgb(
                     mLauncher.getScrimView(),
-                    SCRIM_COLORS,
-                    ScrimColorsEvaluator.INSTANCE,
+                    VIEW_BACKGROUND_COLOR,
                     mFromState.getWorkspaceScrimColor(mLauncher),
                     mToState.getWorkspaceScrimColor(mLauncher));
         }
@@ -194,9 +200,8 @@ public class NoButtonNavbarToOverviewTouchController extends PortraitStatesTouch
         if (taskbarInteractor != null) {
             taskbarInteractor.setShouldDelayLauncherStateAnim(false);
         }
-
         if (mStartedOverview) {
-            goToOverviewOrHomeOnDragEnd(velocity);
+            goToOverviewOnDragEnd(velocity);
         } else {
             InteractionJankMonitorWrapper.cancel(Cuj.CUJ_LAUNCHER_APP_SWIPE_TO_RECENTS);
             super.onDragEnd(velocity);
@@ -229,7 +234,7 @@ public class NoButtonNavbarToOverviewTouchController extends PortraitStatesTouch
         }
     }
 
-    private void onMotionPauseDetected() {
+    private void setupOverviewModeTransition() {
         if (mCurrentAnimation == null) {
             return;
         }
@@ -237,7 +242,8 @@ public class NoButtonNavbarToOverviewTouchController extends PortraitStatesTouch
         mCurrentAnimation.getTarget().addListener(newSingleUseCancelListener(() ->
                 mLauncher.getStateManager().goToState(OVERVIEW, true, forSuccessCallback(() -> {
                     mOverviewResistYAnim = AnimatorControllerWithResistance
-                            .createRecentsResistanceFromOverviewAnim(mLauncher, null)
+                            .createRecentsResistanceFromOverviewAnim(mLauncher,
+                                    null, /* isDesktopMode */ false)
                             .createPlaybackController();
                     mReachedOverview = true;
                     maybeSwipeInteractionToOverviewComplete();
@@ -256,8 +262,11 @@ public class NoButtonNavbarToOverviewTouchController extends PortraitStatesTouch
         }
     }
 
-    private boolean handlingOverviewAnim() {
+    private boolean canTriggerOverviewByMotionPause() {
         long stateFlags = SystemUiProxy.INSTANCE.get(mLauncher).getLastSystemUiStateFlags();
+        if (mShouldEnableTouchpadGestures && mIsTrackpadSwipe) {
+            return false;
+        }
         return mDidTouchStartInNavBar && mStartState == NORMAL
                 && (stateFlags & SYSUI_STATE_OVERVIEW_DISABLED) == 0;
     }
@@ -282,7 +291,12 @@ public class NoButtonNavbarToOverviewTouchController extends PortraitStatesTouch
         }
 
         float upDisplacement = -yDisplacement;
-        mMotionPauseDetector.setDisallowPause(!handlingOverviewAnim()
+        if (mShouldEnableTouchpadGestures
+                && isTrackpadThreeFingerSwipe(event) && !mStartedOverview
+                && upDisplacement >= mTrackpadOverviewThreshold) {
+            setupOverviewModeTransition();
+        }
+        mMotionPauseDetector.setDisallowPause(!canTriggerOverviewByMotionPause()
                 || upDisplacement < mMotionPauseMinDisplacement);
         mMotionPauseDetector.addPosition(event);
 
@@ -290,12 +304,15 @@ public class NoButtonNavbarToOverviewTouchController extends PortraitStatesTouch
         return mStartedOverview || super.onDrag(yDisplacement, xDisplacement, event);
     }
 
-    private void goToOverviewOrHomeOnDragEnd(float velocity) {
-        boolean goToHomeInsteadOfOverview = !mMotionPauseDetector.isPaused();
-        if (goToHomeInsteadOfOverview) {
-            new OverviewToHomeAnim(mLauncher, () -> onSwipeInteractionCompleted(NORMAL), null)
-                    .animateWithVelocity(velocity);
-            InteractionJankMonitorWrapper.cancel(Cuj.CUJ_LAUNCHER_APP_SWIPE_TO_RECENTS);
+    private void goToOverviewOnDragEnd(float velocity) {
+        boolean goToHomeInsteadOfOverview = false;
+        if (!mShouldEnableTouchpadGestures) {
+            goToHomeInsteadOfOverview = !mMotionPauseDetector.isPaused();
+            if (goToHomeInsteadOfOverview) {
+                new OverviewToHomeAnim(mLauncher, () -> onSwipeInteractionCompleted(NORMAL), null)
+                        .animateWithVelocity(velocity);
+                InteractionJankMonitorWrapper.cancel(Cuj.CUJ_LAUNCHER_APP_SWIPE_TO_RECENTS);
+            }
         }
         if (mReachedOverview) {
             float distanceDp = dpiFromPx(Math.max(
@@ -311,6 +328,7 @@ public class NoButtonNavbarToOverviewTouchController extends PortraitStatesTouch
                     .withEndAction(goToHomeInsteadOfOverview
                             ? null
                             : this::maybeSwipeInteractionToOverviewComplete);
+
             if (!goToHomeInsteadOfOverview) {
                 // Return to normal properties for the overview state.
                 StateAnimationConfig config = new StateAnimationConfig();

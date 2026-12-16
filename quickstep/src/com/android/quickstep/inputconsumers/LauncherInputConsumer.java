@@ -125,7 +125,7 @@ public class LauncherInputConsumer<S extends BaseState<S>,
             mTargetHandledTouch = true;
             if (!mStartingInActivityBounds) {
                 mContainerInterface.closeOverlay();
-                TaskUtils.closeSystemWindowsAsync(CLOSE_SYSTEM_WINDOWS_REASON_RECENTS);
+                TaskUtils.INSTANCE.closeSystemWindowsAsync(CLOSE_SYSTEM_WINDOWS_REASON_RECENTS);
             }
             if (mInputMonitor != null) {
                 TestLogging.recordEvent(TestProtocol.SEQUENCE_PILFER, "pilferPointers");
@@ -141,7 +141,7 @@ public class LauncherInputConsumer<S extends BaseState<S>,
     }
 
     @Override
-    public void onKeyEvent(KeyEvent ev) {
+    public boolean onKeyEvent(KeyEvent ev) {
         switch (ev.getKeyCode()) {
             case KeyEvent.KEYCODE_VOLUME_DOWN:
             case KeyEvent.KEYCODE_VOLUME_UP:
@@ -150,42 +150,36 @@ public class LauncherInputConsumer<S extends BaseState<S>,
                         .getSystemService(MediaSessionManager.class);
                 mgr.dispatchVolumeKeyEventAsSystemService(ev,
                         AudioManager.USE_DEFAULT_STREAM_TYPE);
-                break;
+                return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT:
             case KeyEvent.KEYCODE_DPAD_UP:
             case KeyEvent.KEYCODE_DPAD_DOWN:
             case KeyEvent.KEYCODE_TAB:
                 View viewRoot = mContainer.getRootView();
-                if (viewRoot.isAttachedToWindow()) {
-                    if (!viewRoot.getViewRootImpl().getView().isInTouchMode()) {
-                        break;
-                    }
+                if (viewRoot.isAttachedToWindow()
+                        && viewRoot.getViewRootImpl().getView().isInTouchMode()) {
                     setTouchModeChanged(viewRoot);
-                    break;
-                }
-                if (mIsWaitingForAttachToWindow) {
-                    break;
-                }
-                mIsWaitingForAttachToWindow = true;
-                viewRoot.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                    @Override
-                    public void onViewAttachedToWindow(View view) {
-                        view.removeOnAttachStateChangeListener(this);
-                        mIsWaitingForAttachToWindow = false;
-                        setTouchModeChanged(viewRoot);
-                    }
+                } else if (!viewRoot.isAttachedToWindow() && !mIsWaitingForAttachToWindow) {
+                    mIsWaitingForAttachToWindow = true;
+                    viewRoot.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                        @Override
+                        public void onViewAttachedToWindow(View view) {
+                            view.removeOnAttachStateChangeListener(this);
+                            mIsWaitingForAttachToWindow = false;
+                            setTouchModeChanged(viewRoot);
+                        }
 
-                    @Override
-                    public void onViewDetachedFromWindow(View view) {
-                        // Do nothing
-                    }
-                });
-                break;
+                        @Override
+                        public void onViewDetachedFromWindow(View view) {
+                            // Do nothing
+                        }
+                    });
+                }
+                // fall through
             default:
-                break;
+                return mContainer.dispatchKeyEvent(ev);
         }
-        mContainer.dispatchKeyEvent(ev);
     }
 
     private void setTouchModeChanged(@NonNull View viewRoot) {

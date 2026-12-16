@@ -24,6 +24,7 @@ import com.android.launcher3.testutil.rule.TestRules.overrideApplicationInActivi
 import com.android.launcher3.util.LauncherMultivalentJUnit
 import com.android.launcher3.util.ModelTestExtensions.setModelLayout
 import com.android.launcher3.util.SandboxApplication
+import com.android.launcher3.widget.LauncherAppWidgetHostView
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,7 +60,7 @@ class OseCustomWidgetTest {
 
         launcherActivity.waitUntil("Ose Widget not added") {
             it.workspace.mapOverItems { item, view ->
-                item?.container == Favorites.CONTAINER_DESKTOP && view is OseWidgetView
+                item?.container == Favorites.CONTAINER_DESKTOP && view is LauncherAppWidgetHostView
             } != null
         }
     }

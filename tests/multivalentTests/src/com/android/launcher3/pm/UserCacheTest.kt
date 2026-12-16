@@ -16,7 +16,9 @@
 
 package com.android.launcher3.pm
 
+import android.os.Bundle
 import android.os.Process.myUserHandle
+import android.os.UserManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.launcher3.util.SandboxApplication
 import com.android.launcher3.util.UserIconInfo
@@ -27,6 +29,9 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.any
+import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.whenever
 
 @RunWith(AndroidJUnit4::class)
 class UserCacheTest {
@@ -73,5 +78,25 @@ class UserCacheTest {
         val actualSerial = userCache.getSerialNumberForUser(myUserHandle())
         // Then
         assertThat(actualSerial).isEqualTo(expectedSerial)
+    }
+
+    @Test
+    @MockUser(userType = UserType.MAIN)
+    fun `isUninstallDisabled returns true for DISALLOW_APPS_CONTROL`() {
+        val userManager = sandboxContext.spyService(UserManager::class.java)
+        val restrictions = Bundle().apply { putBoolean(UserManager.DISALLOW_APPS_CONTROL, true) }
+        doReturn(restrictions).whenever(userManager).getUserRestrictions(any())
+
+        assertThat(userCache.isUninstallDisabled(myUserHandle())).isTrue()
+    }
+
+    @Test
+    @MockUser(userType = UserType.MAIN)
+    fun `isUninstallDisabled returns true for DISALLOW_UNINSTALL_APPS`() {
+        val userManager = sandboxContext.spyService(UserManager::class.java)
+        val restrictions = Bundle().apply { putBoolean(UserManager.DISALLOW_UNINSTALL_APPS, true) }
+        doReturn(restrictions).whenever(userManager).getUserRestrictions(any())
+
+        assertThat(userCache.isUninstallDisabled(myUserHandle())).isTrue()
     }
 }

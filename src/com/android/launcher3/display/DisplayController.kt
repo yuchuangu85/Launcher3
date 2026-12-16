@@ -21,6 +21,7 @@ import androidx.annotation.AnyThread
 import com.android.launcher3.dagger.LauncherComponentProvider.appComponent
 import com.android.launcher3.util.DaggerSingletonObject
 import com.android.launcher3.util.ListenableDiffAwareRef
+import com.android.launcher3.util.ListenableStream
 import com.android.launcher3.util.NavigationMode
 import java.io.PrintWriter
 
@@ -34,6 +35,8 @@ interface DisplayController {
     @get:AnyThread
     val info: LauncherDisplayInfo
         get() = requireNotNull(getInfoForDisplay(Display.DEFAULT_DISPLAY))
+
+    @get:AnyThread val addedDisplays: ListenableStream<Int>
 
     @AnyThread
     fun getListenable(displayId: Int): ListenableDiffAwareRef<LauncherDisplayInfo, Int>? =

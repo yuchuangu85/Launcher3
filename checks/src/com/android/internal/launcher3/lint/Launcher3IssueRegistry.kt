@@ -27,7 +27,11 @@ import com.google.auto.service.AutoService
 @Suppress("UnstableApiUsage")
 class Launcher3IssueRegistry : IssueRegistry() {
     override val issues: List<Issue>
-        get() = listOf(CustomDialogDetector.ISSUE)
+        get() =
+            listOf(
+                CustomDialogDetector.ISSUE,
+                InlineFullyQualifiedImportDetector.ISSUE,
+            )
 
     override val api: Int
         get() = CURRENT_API

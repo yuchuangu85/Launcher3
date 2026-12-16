@@ -16,19 +16,7 @@
 
 package com.android.launcher3.taskbar.customization.util
 
-import android.content.Context
-import android.util.AttributeSet
-import android.view.ViewGroup
 import android.widget.LinearLayout.LayoutParams
-import com.android.launcher3.celllayout.CellInfo
 
 /** LayoutParams used for taskbar icon views within the containers. */
-class TaskbarIconContainerLayoutParams : LayoutParams {
-    var bindInfo: CellInfo? = null
-
-    constructor(width: Int, height: Int) : super(width, height)
-
-    constructor(c: Context?, attrs: AttributeSet?) : super(c, attrs)
-
-    constructor(p: ViewGroup.LayoutParams?) : super(p)
-}
+typealias TaskbarIconContainerLayoutParams = LayoutParams

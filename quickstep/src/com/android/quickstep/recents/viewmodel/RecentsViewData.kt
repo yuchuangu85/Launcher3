@@ -38,4 +38,7 @@ class RecentsViewData @Inject constructor() {
 
     // Whether we should use static screenshot instead of live tile for taskIds in [runningTaskIds]
     val runningTaskShowScreenshot = MutableStateFlow(false)
+
+    // Whether desktop task views can be dismissed
+    val canDismissDesktopTask = MutableStateFlow(false)
 }

@@ -25,6 +25,9 @@ import android.util.Log
 import android.view.Display
 import androidx.annotation.BinderThread
 import com.android.app.displaylib.PerDisplayRepository
+import com.android.launcher3.Flags
+import com.android.launcher3.Launcher
+import com.android.launcher3.LauncherState
 import com.android.launcher3.concurrent.annotations.Ui
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.taskbar.TaskbarManager
@@ -50,11 +53,12 @@ import com.android.quickstep.actioncorner.ActionCornerHandler
 import com.android.quickstep.dagger.CONNECTION_CLEANER
 import com.android.quickstep.dagger.SysUIConnectionSingleton
 import com.android.quickstep.input.QuickstepKeyGestureEventsManager
-import com.android.quickstep.util.ActivityPreloadUtil.preloadOverviewForTIS
+import com.android.quickstep.util.ActivityPreloadUtil
 import com.android.quickstep.util.ContextualSearchInvoker
 import com.android.systemui.shared.recents.ILauncherProxy.Stub
 import com.android.systemui.shared.statusbar.phone.BarTransitions.TransitionMode
 import com.android.systemui.shared.system.ActivityManagerWrapper
+import com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_NOTIFICATION_PANEL_VISIBLE
 import com.android.systemui.shared.system.QuickStepContract.SystemUiStateFlags
 import java.util.concurrent.Executor
 import javax.inject.Inject
@@ -90,7 +94,7 @@ internal constructor(
             withState {
                 sysUIProxy.setInitializationParams(bundle)
                 handler.initInputMonitor("TISBinder#onInitialize()")
-                preloadOverviewForTIS(context, fromInit = true)
+                activityPreloadUtil.preloadOverviewForTIS(context, fromInit = true)
             }
         }
 
@@ -211,6 +215,22 @@ internal constructor(
                     // they ever will, they should be taken care of.
                     sysUIProxy.lastSystemUiStateFlags = stateFlags
                     overviewComponentObserver?.setHomeDisabled(deviceState.isHomeDisabled)
+
+                    if (Flags.fixNotificationShadeIntegration()) {
+                        val panelBecameVisible =
+                            (stateFlags and SYSUI_STATE_NOTIFICATION_PANEL_VISIBLE) != 0L &&
+                                (lastFlags and SYSUI_STATE_NOTIFICATION_PANEL_VISIBLE) == 0L
+                        if (panelBecameVisible) {
+                            val launcher = Launcher.ACTIVITY_TRACKER.getCreatedContext<Launcher>()
+                            if (
+                                launcher != null &&
+                                    launcher.stateManager.state == LauncherState.ALL_APPS &&
+                                    !Flags.allAppsSurface()
+                            ) {
+                                launcher.stateManager.goToState(LauncherState.NORMAL)
+                            }
+                        }
+                    }
                 }
                 if (lockedUserState.isUserUnlocked) {
                     taskAnimationManagerRepository[displayId]?.onSystemUiFlagsChanged(
@@ -327,6 +347,10 @@ internal constructor(
     override fun onActionCornerActivated(action: Int, displayId: Int) =
         uiExecutor.execute { withState { actionCornerHandler?.handleAction(action, displayId) } }
 
+    @BinderThread
+    override fun closeSystemDialogs(displayId: Int) =
+        uiExecutor.execute { withState { taskbarManager.closeSystemDialogs(displayId) } }
+
     /**
      * Wrapper around all the objects inside the sysui connection graph. This is wrapped inside a
      * weak-reference as TISBinder can outlive sysUIConnection if the binder is held by another
@@ -344,6 +368,7 @@ internal constructor(
         val systemDecorationChangeObserver: SystemDecorationChangeObserver,
         val taskAnimationManagerRepository: PerDisplayRepository<TaskAnimationManager>,
         val lockedUserState: LockedUserState,
+        val activityPreloadUtil: ActivityPreloadUtil,
         overviewCommandHelper: PostUnlockObject<OverviewCommandHelper>,
         overviewComponentObserver: PostUnlockObject<OverviewComponentObserver>,
         actionCornerHandler: PostUnlockObject<ActionCornerHandler>,

@@ -16,11 +16,11 @@
 package com.android.launcher3.workspacefunctions
 
 import android.content.pm.LauncherActivityInfo
+import com.android.launcher3.appfunctions.debug.AppFunctionLogbook
 import com.android.launcher3.appfunctions.workspace.UnplacedAppSpec
 import com.android.launcher3.appfunctions.workspace.UnplacedWidgetSpec
 import com.android.launcher3.appfunctions.workspace.WorkspaceRepository
 import com.android.launcher3.appfunctions.workspace.WorkspaceSpec
-import com.android.launcher3.appfunctions.workspace.WorkspaceTransaction
 import com.android.launcher3.appfunctions.workspace.provider.InstalledItemsProvider
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
 import com.android.launcher3.workspacefunctions.translators.TranslatorRegistry
@@ -40,24 +40,28 @@ constructor(
     private val installedAppsProvider: InstalledItemsProvider<LauncherActivityInfo>,
     private val installedWidgetsProvider: InstalledItemsProvider<LauncherAppWidgetProviderInfo>,
     private val translators: TranslatorRegistry,
+    private val logbook: AppFunctionLogbook,
 ) : WorkspaceRepository {
 
     override suspend fun getWorkspace(): WorkspaceSpec {
+        logbook.log(TAG, "getWorkspace called")
         val workspace = workspaceProvider.getWorkspace()
         return translators.translate(workspace)
     }
 
     override suspend fun getInstalledApps(orderByUsageStats: Boolean): List<UnplacedAppSpec> {
+        logbook.log(TAG, "getInstalledApps called (orderByUsageStats=$orderByUsageStats)")
         val apps = installedAppsProvider.getInstalledItems(orderByUsageStats)
         return apps.map { translators.translate(it) }
     }
 
     override suspend fun getInstalledWidgets(orderByUsageStats: Boolean): List<UnplacedWidgetSpec> {
+        logbook.log(TAG, "getInstalledWidgets called (orderByUsageStats=$orderByUsageStats)")
         val widgets = installedWidgetsProvider.getInstalledItems(orderByUsageStats)
         return widgets.map { translators.translate(it) }
     }
 
-    override fun newTransaction(): WorkspaceTransaction {
-        TODO("Not yet implemented")
+    companion object {
+        private const val TAG = "WorkspaceRepositoryImpl"
     }
 }

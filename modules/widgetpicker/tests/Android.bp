@@ -40,24 +40,10 @@ android_app {
 
 android_test {
     name: "WidgetPickerScreenshotTests",
+    enable_ksp: true,
     manifest: "AndroidManifest.xml",
     srcs: [
-        "multivalentScreenshotTests/src/com/android/launcher3/widgetpicker/dagger/ScreenshotTestComponent.kt",
-        "multivalentScreenshotTests/src/com/android/launcher3/widgetpicker/goldenpathmanager/WidgetPickerGoldenPathManager.kt",
-        "multivalentScreenshotTests/src/com/android/launcher3/widgetpicker/ui/components/FloatingToolbarScreenshotTest.kt",
-        "multivalentScreenshotTests/src/com/android/launcher3/widgetpicker/ui/components/WidgetsGridScreenshotTest.kt",
-        "multivalentScreenshotTests/src/com/android/launcher3/widgetpicker/ui/components/WidgetsGridTestSamples.kt",
-        "multivalentScreenshotTests/src/com/android/launcher3/widgetpicker/ui/components/WidgetAppIconTest.kt",
-        "multivalentScreenshotTests/src/com/android/launcher3/widgetpicker/ui/components/WidgetAppsListHeaderScreenshotTest.kt",
-        "multivalentScreenshotTests/src/com/android/launcher3/widgetpicker/ui/components/WidgetDetailsScreenshotTest.kt",
-        "multivalentScreenshotTests/src/com/android/launcher3/widgetpicker/ui/components/WidgetsSearchBarScreenshotTest.kt",
-        "multivalentScreenshotTests/src/com/android/launcher3/widgetpicker/ui/screens/LandingScreenScreenshotTest.kt",
-        "multivalentScreenshotTests/src/com/android/launcher3/widgetpicker/ui/appcatalog/SingleAppWidgetsCatalogScreenshotTest.kt",
-        "multivalentScreenshotTests/src/com/android/launcher3/widgetpicker/ui/pin/PinAppWidgetCatalogScreenshotTest.kt",
-        "multivalentScreenshotTests/src/com/android/launcher3/widgetpicker/ui/testdata/ScreenshotTestData.kt",
-        "multivalentScreenshotTests/src/com/android/launcher3/widgetpicker/ui/testdata/ScreenshotTestWidgetAppIconsRepository.kt",
-        "multivalentScreenshotTests/src/com/android/launcher3/widgetpicker/ui/testdata/ScreenshotTestWidgetsRepository.kt",
-        "multivalentScreenshotTests/src/com/android/launcher3/widgetpicker/ui/testdata/ScreenshotTestWidgetUsersRepository.kt",
+        "multivalentScreenshotTests/src/com/android/launcher3/widgetpicker/**/*.kt",
     ],
     platform_apis: true,
     static_libs: [
@@ -99,29 +85,13 @@ android_test {
 filegroup {
     name: "widget-picker-multivalent-tests-src",
     srcs: [
-        "multivalentTests/src/com/android/launcher3/widgetpicker/TestUtils.kt",
-        "multivalentTests/src/com/android/launcher3/widgetpicker/domain/usecase/GroupWidgetAppsByProfileUseCaseTest.kt",
-        "multivalentTests/src/com/android/launcher3/widgetpicker/domain/usecase/FilterWidgetsForHostUseCaseTest.kt",
-        "multivalentTests/src/com/android/launcher3/widgetpicker/domain/interactor/WidgetsInteractorTest.kt",
-        "multivalentTests/src/com/android/launcher3/widgetpicker/domain/interactor/WidgetAppIconsInteractorTest.kt",
-        "multivalentTests/src/com/android/launcher3/widgetpicker/repository/FakeWidgetsRepository.kt",
-        "multivalentTests/src/com/android/launcher3/widgetpicker/repository/FakeWidgetUsersRepository.kt",
-        "multivalentTests/src/com/android/launcher3/widgetpicker/repository/FakeWidgetAppIconsRepository.kt",
-        "multivalentTests/src/com/android/launcher3/widgetpicker/ui/fullcatalog/screens/landing/LandingScreenTest.kt",
-        "multivalentTests/src/com/android/launcher3/widgetpicker/ui/fullcatalog/screens/landing/LandingScreenSinglePaneTest.kt",
-        "multivalentTests/src/com/android/launcher3/widgetpicker/ui/fullcatalog/screens/landing/LandingScreenTwoPaneTest.kt",
-        "multivalentTests/src/com/android/launcher3/widgetpicker/ui/fullcatalog/screens/search/SearchScreenTest.kt",
-        "multivalentTests/src/com/android/launcher3/widgetpicker/ui/appcatalog/SingleAppWidgetsCatalogTest.kt",
-        "multivalentTests/src/com/android/launcher3/widgetpicker/ui/components/WidgetInteractionsTest.kt",
-        "multivalentTests/src/com/android/launcher3/widgetpicker/ui/components/WidgetsListHeaderTest.kt",
-        "multivalentTests/src/com/android/launcher3/widgetpicker/ui/components/WidgetsSearchBarTest.kt",
-        "multivalentTests/src/com/android/launcher3/widgetpicker/ui/components/bottomsheet/TitledBottomSheetTest.kt",
-        "multivalentTests/src/com/android/launcher3/widgetpicker/ui/components/floatingsheet/TitledFloatingSheetTest.kt",
+        "multivalentTests/src/com/android/launcher3/widgetpicker/**/*.kt",
     ],
 }
 
 android_test {
     name: "WidgetPickerDeviceTests",
+    enable_ksp: true,
     manifest: "AndroidManifest.xml",
     srcs: [":widget-picker-multivalent-tests-src"],
     platform_apis: true,
@@ -141,6 +111,7 @@ android_test {
         "platform-test-rules",
         "platform-parametric-runner-lib",
         "junit",
+        "flag-junit-base",
         "androidx.test.ext.junit",
         "androidx.test.rules",
         "androidx.test.runner",
@@ -169,6 +140,7 @@ android_test {
 android_robolectric_test {
     enabled: true,
     name: "WidgetPickerRoboTests",
+    enable_ksp: true,
     srcs: [":widget-picker-multivalent-tests-src"],
     java_resource_dirs: ["config"],
     static_libs: [
@@ -186,6 +158,7 @@ android_robolectric_test {
         "testables",
         "platform-parametric-runner-lib",
         "junit",
+        "flag-junit-base",
         "androidx.test.ext.junit",
         "platform-test-annotations",
         "androidx.test.rules",

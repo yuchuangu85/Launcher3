@@ -18,7 +18,7 @@ package com.android.quickstep.recents.domain.usecase
 
 import android.graphics.Matrix
 import android.graphics.Rect
-import com.android.quickstep.recents.data.RecentsDeviceProfileRepository
+import com.android.launcher3.DeviceProfile
 import com.android.quickstep.recents.data.RecentsRotationStateRepository
 import com.android.systemui.shared.recents.model.ThumbnailData
 import com.android.systemui.shared.recents.utilities.PreviewPositionHelper
@@ -30,7 +30,7 @@ import javax.inject.Provider
 class GetThumbnailPositionUseCase
 @Inject
 constructor(
-    private val deviceProfileRepository: RecentsDeviceProfileRepository,
+    private val deviceProfileProvider: Provider<DeviceProfile>,
     private val rotationStateRepository: RecentsRotationStateRepository,
     private val previewPositionHelperProvider: Provider<PreviewPositionHelper>,
 ) {
@@ -53,7 +53,7 @@ constructor(
             thumbnailData,
             width,
             height,
-            deviceProfileRepository.getRecentsDeviceProfile().isLargeScreen,
+            deviceProfileProvider.get().deviceProperties.isLargeScreen,
             rotationStateRepository.getRecentsRotationState().activityRotation,
             isRtl,
             densityDpi,

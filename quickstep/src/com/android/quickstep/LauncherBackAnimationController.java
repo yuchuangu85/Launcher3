@@ -53,12 +53,13 @@ import android.window.BackProgressAnimator;
 import android.window.IBackAnimationHandoffHandler;
 import android.window.IOnBackInvokedCallback;
 
+import androidx.annotation.VisibleForTesting;
+
 import com.android.app.animation.Animations;
 import com.android.app.animation.Interpolators;
 import com.android.internal.view.AppearanceRegion;
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.BubbleTextView;
-import com.android.launcher3.Flags;
 import com.android.launcher3.LauncherState;
 import com.android.launcher3.QuickstepTransitionManager;
 import com.android.launcher3.testing.shared.ResourceUtils;
@@ -114,7 +115,8 @@ public class LauncherBackAnimationController {
     private final Interpolator mVerticalMoveInterpolator = new DecelerateInterpolator();
     private final PointF mInitialTouchPos = new PointF();
 
-    private RemoteAnimationTarget mBackTarget;
+    @VisibleForTesting
+    RemoteAnimationTarget mBackTarget;
     private RemoteAnimationTarget mLauncherTarget;
     private View mLauncherTargetView;
     private final SurfaceControl.Transaction mTransaction = new SurfaceControl.Transaction();
@@ -220,7 +222,7 @@ public class LauncherBackAnimationController {
         }
 
         @Override
-        public void onBackStarted(BackMotionEvent backEvent) {
+        public void onBackStarted(BackMotionEvent backEvent, boolean appGenerateProgressAllowed) {
             mHandler.post(() -> {
                 LauncherBackAnimationController controller = mControllerRef.get();
                 if (controller != null) {
@@ -500,8 +502,7 @@ public class LauncherBackAnimationController {
         //  animating when launcher is still invisible.
         boolean shouldMoveToRestState =
                 mLauncher.hasSomeInvisibleFlag(PENDING_INVISIBLE_BY_WALLPAPER_ANIMATION)
-                || (Flags.moveToRestStateForBackgroundApp()
-                        && mLauncher.isInState(LauncherState.BACKGROUND_APP));
+                || mLauncher.isInState(LauncherState.BACKGROUND_APP);
         if (shouldMoveToRestState) {
             mLauncher.addForceInvisibleFlag(INVISIBLE_BY_PENDING_FLAGS);
             mLauncher.getStateManager().moveToRestState();
@@ -634,8 +635,17 @@ public class LauncherBackAnimationController {
         mScrimAlpha = 0;
     }
 
-    private void customizeStatusBarAppearance(boolean overridingStatusBarFlags) {
+    @VisibleForTesting
+    void customizeStatusBarAppearance(boolean overridingStatusBarFlags) {
         if (mOverridingStatusBarFlags == overridingStatusBarFlags) {
+            return;
+        }
+
+        // When navigating back from an activity to the overlay (-1 screen, hosted in TaskFragment),
+        // we should not override SystemUI's status bar with Launcher workspace's decor appearance.
+        // The overlay manages status bar flags independently via its TaskFragment; overriding here
+        // Would cause a color change of status bar according to workspace background (even if overlay is shown).
+        if (overridingStatusBarFlags && mLauncher.getWorkspace().isOverlayShown()) {
             return;
         }
 

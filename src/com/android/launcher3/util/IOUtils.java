@@ -17,9 +17,6 @@
 package com.android.launcher3.util;
 
 import android.os.FileUtils;
-import android.util.Log;
-
-import com.android.launcher3.config.FeatureFlags;
 
 import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
@@ -33,9 +30,6 @@ import java.io.OutputStream;
  * Supports various IO utility functions
  */
 public class IOUtils {
-
-    private static final int BUF_SIZE = 0x1000; // 4K
-    private static final String TAG = "IOUtils";
 
     public static byte[] toByteArray(File file) throws IOException {
         try (InputStream in = new FileInputStream(file)) {
@@ -58,9 +52,7 @@ public class IOUtils {
             try {
                 c.close();
             } catch (IOException e) {
-                if (FeatureFlags.IS_STUDIO_BUILD) {
-                    Log.d(TAG, "Error closing", e);
-                }
+                // Ignore
             }
         }
     }

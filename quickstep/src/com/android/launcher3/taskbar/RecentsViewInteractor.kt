@@ -23,6 +23,7 @@ import android.os.UserHandle
 import android.view.View
 import android.window.RemoteTransition
 import androidx.annotation.AnyThread
+import androidx.annotation.UiThread
 import com.android.launcher3.Flags.enableTaskbarUiThread
 import com.android.launcher3.apppairs.AppPairIcon
 import com.android.launcher3.model.data.ItemInfo
@@ -33,6 +34,7 @@ import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.Executors.getTaskbarUiThread
 import com.android.launcher3.util.RunnableList
 import com.android.launcher3.util.SplitConfigurationOptions
+import com.android.quickstep.SplitSelectionListener
 import com.android.quickstep.split.SplitSelectStateController
 import com.android.quickstep.util.GroupTask
 import com.android.quickstep.util.SplitTask
@@ -40,6 +42,7 @@ import com.android.quickstep.views.RecentsView
 import com.android.quickstep.views.TaskView
 import com.android.systemui.shared.recents.model.Task
 import com.android.wm.shell.shared.split.SplitScreenConstants
+import java.lang.ref.WeakReference
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
 import java.util.function.Consumer
@@ -57,6 +60,56 @@ class RecentsViewInteractor(private val recentsView: RecentsView<*, *>) {
     // is already on main thread.
     private val mainExecutor: Executor =
         if (enableTaskbarUiThread()) MAIN_EXECUTOR else IMMEDIATE_EXECUTOR
+
+    @get:UiThread
+    val initialTaskId: Int
+        get() = recentsView.splitSelectController?.getInitialTaskId() ?: -1
+
+    private var splitSelectionListener: SplitSelectionListener? = null
+
+    /** Registers a [SplitSelectionListener] to the [RecentsView] split selection controller. */
+    @AnyThread
+    fun setSplitSelectionListener(listener: SplitSelectionListener) {
+        val currentListener = splitSelectionListener
+        val weakListener = WeakReference(listener)
+        val wrapperListener =
+            object : SplitSelectionListener {
+                override fun onSplitSelectionConfirmed() {
+                    val l = weakListener.get() ?: return
+                    getTaskbarUiThread().execute { l.onSplitSelectionConfirmed() }
+                }
+
+                override fun onSplitSelectionActive() {
+                    val l = weakListener.get() ?: return
+                    getTaskbarUiThread().execute { l.onSplitSelectionActive() }
+                }
+
+                override fun onSplitSelectionExit(launchedSplit: Boolean) {
+                    val l = weakListener.get() ?: return
+                    getTaskbarUiThread().execute { l.onSplitSelectionExit(launchedSplit) }
+                }
+            }
+        splitSelectionListener = wrapperListener
+        mainExecutor.execute {
+            if (currentListener != null) {
+                recentsView.splitSelectController?.unregisterSplitListener(currentListener)
+            }
+            recentsView.splitSelectController?.registerSplitListener(wrapperListener)
+        }
+    }
+
+    /**
+     * Unregisters the [SplitSelectionListener] from the [RecentsView] split selection controller.
+     */
+    @AnyThread
+    fun clearSplitSelectionListener() {
+        val currentListener = splitSelectionListener
+        if (currentListener == null) return
+        mainExecutor.execute {
+            recentsView.splitSelectController?.unregisterSplitListener(currentListener)
+        }
+        splitSelectionListener = null
+    }
 
     @AnyThread
     fun hasSameRecentsView(recentsView: RecentsView<*, *>) = this.recentsView === recentsView
@@ -88,8 +141,8 @@ class RecentsViewInteractor(private val recentsView: RecentsView<*, *>) {
     fun setTaskLaunchListener(taskLaunchListener: RecentsView.TaskLaunchListener?) {
         val wrapperListener =
             if (taskLaunchListener != null)
-                RecentsView.TaskLaunchListener {
-                    getTaskbarUiThread().execute { taskLaunchListener.onTaskLaunched() }
+                RecentsView.TaskLaunchListener { task: GroupTask ->
+                    getTaskbarUiThread().execute { taskLaunchListener.onTaskLaunched(task) }
                 }
             else null
         mainExecutor.execute { recentsView.setTaskLaunchListener(wrapperListener) }
@@ -144,7 +197,7 @@ class RecentsViewInteractor(private val recentsView: RecentsView<*, *>) {
         filter: Predicate<GroupTask>,
         resolvedTargetInfos: List<ResolvedTargetInfo>?,
         findExactPairMatch: Boolean,
-        callback: Consumer<Array<Task>>,
+        callback: Consumer<Array<Task?>>,
     ) {
         mainExecutor.execute {
             recentsView.splitSelectController?.findLastActiveTasksAndRunCallback(
@@ -202,6 +255,21 @@ class RecentsViewInteractor(private val recentsView: RecentsView<*, *>) {
     fun launchAppPair(appPairIcon: AppPairIcon, cuj: Int) {
         mainExecutor.execute {
             recentsView.splitSelectController?.appPairsController?.launchAppPair(appPairIcon, cuj)
+        }
+    }
+
+    /** Filters out the initial task ID from the list of tasks if split selection is active. */
+    @AnyThread
+    fun filterOutInitialSplitTask(tasks: List<Task>, callback: (List<Task>) -> Unit) {
+        mainExecutor.execute {
+            val initialId = initialTaskId
+            val filteredTasks =
+                if (initialId == -1 || !isSplitSelectionActive()) {
+                    tasks
+                } else {
+                    tasks.filter { it.key.id != initialId }
+                }
+            getTaskbarUiThread().execute { callback(filteredTasks) }
         }
     }
 

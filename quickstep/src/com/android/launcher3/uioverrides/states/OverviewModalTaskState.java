@@ -17,7 +17,6 @@ package com.android.launcher3.uioverrides.states;
 
 import static com.android.launcher3.logging.StatsLogManager.LAUNCHER_STATE_OVERVIEW;
 
-import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherUiState;
 import com.android.launcher3.uioverrides.QuickstepLauncher;
@@ -59,7 +58,7 @@ public class OverviewModalTaskState extends OverviewState {
     }
 
     @Override
-    public boolean isTaskbarStashed(DeviceProfile deviceProfile) {
+    public boolean isTaskbarStashed(LauncherUiState launcherUiState) {
         return true;
     }
 }

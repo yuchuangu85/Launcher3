@@ -17,11 +17,9 @@
 package com.android.launcher3.model.tasks
 
 import android.os.Process.myUserHandle
-import android.platform.test.annotations.EnableFlags
 import android.platform.test.flag.junit.SetFlagsRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
-import com.android.launcher3.Flags
 import com.android.launcher3.model.TestableModelState
 import com.android.launcher3.model.data.AppInfo
 import com.android.launcher3.model.data.WorkspaceChangeEvent
@@ -79,7 +77,6 @@ class PackageIncrementalDownloadUpdatedTaskTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MODEL_REPOSITORY)
     fun test_incremental_download_updates_repositories() {
         // Run on model executor so that no other task runs in the middle.
         TestUtil.runOnExecutorSync(MODEL_EXECUTOR) {

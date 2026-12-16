@@ -31,10 +31,6 @@ class LauncherDepthController(
     blurState: ListenableRef<Boolean>,
 ) : DepthController<LauncherState, QuickstepLauncher>(launcher, blurState) {
 
-    override fun shouldBlur(): Boolean {
-        return super.shouldBlur() && !Flags.allAppsSurface()
-    }
-
     override fun onDepthAndBlurApplied() {
         super.onDepthAndBlurApplied()
         blurWorkspaceDepthTargets()

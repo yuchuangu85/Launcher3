@@ -20,6 +20,8 @@ import android.view.View
 import com.android.launcher3.logging.StatsLogManager.EventEnum
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.IGNORE
 import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.popup.ui.StringContainer
+import com.android.launcher3.popup.ui.StringContainer.ResourceString
 import com.android.launcher3.views.ActivityContext
 
 /**
@@ -31,14 +33,53 @@ enum class PopupCategory {
     SYSTEM_SHORTCUT_FIXED,
 }
 
+/**
+ * Data class representing the state and logging information for a toggleable popup option.
+ *
+ * @property isChecked Lambda to check if the toggle state is currently enabled.
+ * @property enableEventId Event id to log when the toggle is enabled.
+ * @property disableEventId Event id to log when the toggle is disabled.
+ */
+data class PopupToggleState(
+    val isChecked: () -> Boolean,
+    val enableEventId: EventEnum,
+    val disableEventId: EventEnum,
+)
+
 /** Data class which stores all the values we need to create a long press menu shortcut. */
-data class PopupData(
+data class PopupData
+@JvmOverloads
+constructor(
+    val id: Int,
     val iconResId: Int,
-    val labelResId: Int,
+    val label: StringContainer,
     val category: PopupCategory,
     val eventId: EventEnum = IGNORE,
+    val type: String = "",
+    val toggleState: PopupToggleState? = null, // only present for toggleable options
     val popupAction: (context: ActivityContext, itemInfo: ItemInfo, view: View) -> Unit,
-)
+) {
+
+    @JvmOverloads
+    constructor(
+        iconResId: Int,
+        labelResId: Int,
+        category: PopupCategory,
+        eventId: EventEnum = IGNORE,
+        type: String = "",
+        toggleState: PopupToggleState? = null,
+        popupAction: (context: ActivityContext, itemInfo: ItemInfo, view: View) -> Unit,
+    ) : this(
+        id = labelResId,
+        iconResId = iconResId,
+        label = ResourceString(labelResId),
+        category = category,
+        eventId = eventId,
+        type = type,
+        toggleState = toggleState,
+        popupAction = popupAction,
+    )
+}
 
 /** Mapper to get all the popup data needed for the long press menu. */
 interface PopupDataMapper {

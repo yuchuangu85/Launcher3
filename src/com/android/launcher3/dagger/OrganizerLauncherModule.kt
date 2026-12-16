@@ -16,7 +16,7 @@
 
 package com.android.launcher3.dagger
 
-import com.android.launcher3.organizer.dagger.OrganizerComponent
+import com.android.launcher3.organizer.OrganizerComponent
 import dagger.Module
 
 /** A module that installs organizer for launcher. */

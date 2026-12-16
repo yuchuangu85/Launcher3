@@ -31,7 +31,6 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 
 import com.android.launcher3.AppFilter;
-import com.android.launcher3.Flags;
 import com.android.launcher3.automation.AutomationRepository;
 import com.android.launcher3.compat.AlphabeticIndexCompat;
 import com.android.launcher3.dagger.LauncherAppSingleton;
@@ -114,7 +113,7 @@ public class AllAppsList {
         boolean result = mDataChanged;
         mDataChanged = false;
 
-        if (Flags.modelRepository() && result) {
+        if (result) {
             mRepo.get().dispatchChange(getImmutableData());
         }
         return result;
@@ -202,9 +201,7 @@ public class AllAppsList {
                     appInfo.setProgressLevel(installInfo);
                     appInfo.runtimeStatusFlags =
                             runtimeFlagUpdate.apply(appInfo.runtimeStatusFlags);
-                    if (Flags.modelRepository()) {
-                        mRepo.get().dispatchIncrementationUpdate(appInfo);
-                    }
+                    mRepo.get().dispatchIncrementationUpdate(appInfo);
                     updatedAppInfos.add(appInfo);
                 }
             }

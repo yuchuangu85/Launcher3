@@ -26,7 +26,6 @@ import android.window.IRemoteTransitionFinishedCallback
 import androidx.core.animation.doOnEnd
 import com.android.app.animation.Interpolators
 import com.android.launcher3.Utilities.scaleRectAboutCenter
-import kotlin.math.roundToInt
 
 /**
  * Helper class to create and run the cross-display move animation.
@@ -51,7 +50,8 @@ class CrossDisplayMoveAnimator(
     private val launchingTransitionDurationMs: Long,
     private val unlaunchingTransitionDurationMs: Long,
     private var launcherAnimators: AnimatorSet?,
-    private val finishCallback: IRemoteTransitionFinishedCallback
+    private val finishCallback: IRemoteTransitionFinishedCallback,
+    private val dstCornerRadius: Float,
 ) {
     companion object {
         private const val TAG = "CrossDisplayMoveAnimator"
@@ -66,7 +66,7 @@ class CrossDisplayMoveAnimator(
             t: SurfaceControl.Transaction,
             leash: SurfaceControl,
             finalBounds: Rect,
-            progress: Float
+            progress: Float,
         ) {
             val scale = ANIMATION_SCALE_END - ANIMATION_SCALE_RANGE * progress
             val scaledRect = Rect(finalBounds)
@@ -78,11 +78,13 @@ class CrossDisplayMoveAnimator(
 
         /** Applies the launch state (scale-up and fade-in) to a leash. */
         @JvmStatic
+        @JvmOverloads
         fun applyLaunchState(
             t: SurfaceControl.Transaction,
             leash: SurfaceControl,
             finalBounds: Rect,
-            progress: Float
+            progress: Float,
+            cornerRadius: Float,
         ) {
             val scale = ANIMATION_SCALE_START + ANIMATION_SCALE_RANGE * progress
             val scaledRect = Rect(finalBounds)
@@ -90,13 +92,12 @@ class CrossDisplayMoveAnimator(
             t.setAlpha(leash, progress)
             t.setPosition(leash, scaledRect.left.toFloat(), scaledRect.top.toFloat())
             t.setScale(leash, scale, scale)
+            t.setCrop(leash, Rect(0, 0, finalBounds.width(), finalBounds.height()))
+            t.setCornerRadius(leash, cornerRadius)
         }
     }
 
-    private fun createUnlaunchAnimation(
-        leash: SurfaceControl,
-        finalBounds: Rect
-    ): Animator {
+    private fun createUnlaunchAnimation(leash: SurfaceControl, finalBounds: Rect): Animator {
         return ValueAnimator.ofFloat(0f, 1f).apply {
             duration = unlaunchingTransitionDurationMs
             interpolator = Interpolators.EMPHASIZED_DECELERATE
@@ -115,24 +116,27 @@ class CrossDisplayMoveAnimator(
         }
     }
 
-    private fun createLaunchAnimation(leash: SurfaceControl, finalBounds: Rect): Animator {
+    private fun createLaunchAnimation(
+        leash: SurfaceControl,
+        finalBounds: Rect,
+        cornerRadius: Float,
+    ): Animator {
         return ValueAnimator.ofFloat(0f, 1f).apply {
             duration = launchingTransitionDurationMs
             interpolator = Interpolators.EMPHASIZED
             val t = SurfaceControl.Transaction()
             addUpdateListener {
-                applyLaunchState(t, leash, finalBounds, it.animatedValue as Float)
+                val progress = it.animatedValue as Float
+                applyLaunchState(t, leash, finalBounds, progress, cornerRadius)
                 t.apply()
             }
             doOnEnd {
                 val t = SurfaceControl.Transaction()
                 t.setAlpha(leash, 1f)
                 t.setScale(leash, 1f, 1f)
-                t.setPosition(
-                    leash,
-                    finalBounds.left.toFloat(),
-                    finalBounds.top.toFloat()
-                )
+                t.setPosition(leash, finalBounds.left.toFloat(), finalBounds.top.toFloat())
+                t.setCrop(leash, Rect(0, 0, finalBounds.width(), finalBounds.height()))
+                t.setCornerRadius(leash, cornerRadius)
                 t.apply()
             }
         }
@@ -141,7 +145,7 @@ class CrossDisplayMoveAnimator(
     fun start() {
         val animators = mutableListOf<Animator>()
         srcTaskLeash?.let { animators.add(createUnlaunchAnimation(it, srcFinalBounds)) }
-        animators.add(createLaunchAnimation(dstTaskLeash, dstFinalBounds))
+        animators.add(createLaunchAnimation(dstTaskLeash, dstFinalBounds, dstCornerRadius))
         launcherAnimators?.let { animators.add(it) }
 
         val animSet = AnimatorSet()

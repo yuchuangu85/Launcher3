@@ -30,6 +30,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import com.android.launcher3.allapps.ActivityAllAppsContainerView;
 import com.android.launcher3.allapps.SearchRecyclerView;
 import com.android.launcher3.util.BaseLauncherActivityTest;
+import com.android.launcher3.util.DefaultsValueProvider;
 
 import org.junit.Before;
 import org.junit.Rule;
@@ -64,6 +65,12 @@ public class LauncherIntentTest extends BaseLauncherActivityTest<Launcher> {
         getLauncherActivity().executeOnLauncher(launcher -> launcher.onNewIntent(allAppsIntent));
         // A-Z view with Main adapter should be loaded
         assertOnMainAdapterAToZView();
+
+        if (DefaultsValueProvider.get(targetContext()).isOnDesktop()) {
+            // On desktop, the search view should regain focus by design when resetting All Apps
+            waitForLauncherCondition("Search view does not have focus on desktop after reset.",
+                    launcher -> launcher.getAppsView().getSearchView().hasFocus());
+        }
     }
 
     // Highlights the search bar, then fills text to display the SearchView.
@@ -101,9 +108,14 @@ public class LauncherIntentTest extends BaseLauncherActivityTest<Launcher> {
         waitForLauncherCondition("Not on Main Adapter View",
                 launcher -> launcher.getAppsView().getCurrentPage()
                         == ActivityAllAppsContainerView.AdapterHolder.MAIN);
-        // Search view should not be in focus
-        waitForLauncherCondition("Search view has focus.",
-                launcher -> !launcher.getAppsView().getSearchView().hasFocus());
+
+        if (!DefaultsValueProvider.get(targetContext()).isOnDesktop()) {
+            // Search view should not be in focus (except on desktop where it can be focused by
+            // design)
+            waitForLauncherCondition("Search view has focus.",
+                    launcher -> !launcher.getAppsView().getSearchView().hasFocus());
+        }
+
         // Scroller should be at top
         getLauncherActivity().executeOnLauncher(launcher ->
                 assertEquals(

@@ -28,12 +28,14 @@ import android.content.Context;
 import android.graphics.BlendMode;
 import android.graphics.BlendModeColorFilter;
 import android.graphics.Canvas;
+import android.graphics.Insets;
 import android.graphics.Paint;
 import android.graphics.PointF;
 import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
 import android.util.FloatProperty;
 import android.util.IntProperty;
+import android.util.Size;
 import android.view.LayoutInflater;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -239,17 +241,18 @@ public class TaskbarOverflowView extends FrameLayout implements Reorderable {
      * @param padding The internal padding of the overflow view.
      * @return A taskbar overflow button.
      */
-    public static TaskbarOverflowView inflateIcon(OverflowType type, ViewGroup group, int iconSize,
-            int padding) {
+    public static TaskbarOverflowView inflateIcon(OverflowType type, ViewGroup group, Size iconSize,
+            Insets padding) {
         LayoutInflater inflater = LayoutInflater.from(group.getContext());
         TaskbarOverflowView icon = (TaskbarOverflowView) inflater.inflate(
                 R.layout.taskbar_overflow_view, group, false);
         icon.mOverflowType = type;
         icon.setContentDescription(icon.getTextForTooltipPopup());
-        icon.mIconSize = iconSize;
+        icon.mIconSize = iconSize.getWidth();
 
         final float taskbarIconRadius =
-                (iconSize - padding * 2f) * IconNormalizer.ICON_VISIBLE_AREA_FACTOR / 2f;
+                (iconSize.getWidth() - padding.left - padding.right)
+                        * IconNormalizer.ICON_VISIBLE_AREA_FACTOR / 2f;
 
         icon.mLeaveBehindSizeDefault = taskbarIconRadius;  // 1/2 of taskbar app icon size
         icon.mLeaveBehindSizeScaledDown =
@@ -536,6 +539,18 @@ public class TaskbarOverflowView extends FrameLayout implements Reorderable {
                 break;
             }
         }
+    }
+
+    /** Returns whether the overflow view contains a task with the given ID. */
+    public boolean containsTask(int taskId) {
+        List<TaskbarOverflowItem> visibleItems = getVisibleItems();
+        for (int i = 0; i < visibleItems.size(); ++i) {
+            if (visibleItems.get(i) instanceof TaskWrapper taskItem
+                    && taskItem.getItemId() == taskId) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025 The Android Open Source Project
+ * Copyright (C) 2024 The Android Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -17,16 +17,21 @@
 package com.android.app.tracing
 
 public object TrackGroupUtils {
+    public const val DELIMITER: String = "##"
+
     /**
-     * Generates a track name in a way that perfetto can group tracks together.
-     *
-     * This leverages the "Create process workspace" perfetto plugin. This plugins parses all the
-     * tracks that follow the "groupName##trackName" format, nesting "trackName" under "groupName".
-     *
-     * This allows to easily group tracks that are related under a single summary track (e.g. all
-     * "shade" related tracks will appear together, under the "shade" track in the process
-     * workspace).
+     * Returns the legacy track name by joining the group and track name with the legacy delimiter
+     * "##".
      */
     @JvmStatic
-    public fun trackGroup(groupName: String, trackName: String): String = "$groupName##$trackName"
+    public fun getLegacyTrackName(trackName: String, trackGroup: String?): String {
+        return if (trackGroup != null) "$trackGroup$DELIMITER$trackName" else trackName
+    }
+
+    /** Deprecated version. Use [getLegacyTrackName] instead, noting the swapped argument order. */
+    @JvmStatic
+    @Deprecated("Use getLegacyTrackName instead")
+    public fun trackGroup(groupName: String, trackName: String): String {
+        return getLegacyTrackName(trackName, groupName)
+    }
 }

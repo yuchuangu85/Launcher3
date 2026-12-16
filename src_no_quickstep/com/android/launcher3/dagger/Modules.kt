@@ -18,6 +18,7 @@ package com.android.launcher3.dagger
 
 import android.content.Context
 import com.android.launcher3.AbstractFloatingViewHelper
+import com.android.launcher3.DeviceProfile
 import com.android.launcher3.automation.AutomationNoOpRepository
 import com.android.launcher3.automation.AutomationRepository
 import com.android.launcher3.display.DisplayController
@@ -25,18 +26,19 @@ import com.android.launcher3.display.DisplayControllerImpl
 import com.android.launcher3.dragndrop.SystemDragController
 import com.android.launcher3.dragndrop.SystemDragControllerStub
 import com.android.launcher3.homescreenfiles.HomeScreenFilesNoOpProvider
+import com.android.launcher3.homescreenfiles.HomeScreenFilesIconProvider
+import com.android.launcher3.homescreenfiles.HomeScreenFilesNoOpIconProvider
 import com.android.launcher3.homescreenfiles.HomeScreenFilesProvider
 import com.android.launcher3.qsb.QsbAppWidgetHost
-import com.android.launcher3.qsb.QsbAppWidgetHostImpl
+import com.android.launcher3.qsb.SearchRoleApi
+import com.android.launcher3.qsb.SecureSettingsRoleApiImpl
 import com.android.launcher3.util.BaseDefaultsValueProvider
 import com.android.launcher3.util.DefaultsValueProvider
 import com.android.launcher3.util.MutableListenableRef
-import com.android.launcher3.util.WindowBlurState.WINDOW_BLUR_STATE
+import com.android.launcher3.util.WindowBlurStateConstants.WINDOW_BLUR_STATE
 import com.android.launcher3.util.window.RefreshRateTracker
 import com.android.launcher3.util.window.RefreshRateTracker.RefreshRateTrackerImpl
 import com.android.launcher3.views.ActivityContext
-import com.android.launcher3.widget.LauncherWidgetHolder.WidgetHolderFactory
-import com.android.launcher3.widget.LauncherWidgetHolder.WidgetHolderFactoryImpl
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -54,7 +56,12 @@ abstract class ActivityContextModule {
         @ActivityContextSingleton
         @DisplayId
         fun provideDisplayId(activityContext: ActivityContext): Int =
-            (activityContext as Context).display.displayId
+            activityContext.asContext().displayId
+
+        @JvmStatic
+        @Provides
+        fun provideDeviceProfile(activityContext: ActivityContext): DeviceProfile =
+            activityContext.deviceProfile
     }
 }
 
@@ -64,12 +71,6 @@ abstract class ActivityContextModule {
 abstract class ApiWrapperModule {
 
     @Binds abstract fun bindDisplayController(impl: DisplayControllerImpl): DisplayController
-}
-
-@Module
-abstract class WidgetModule {
-    @Binds
-    abstract fun bindWidgetHolderFactory(factor: WidgetHolderFactoryImpl): WidgetHolderFactory
 }
 
 @Module abstract class PluginManagerWrapperModule
@@ -82,8 +83,11 @@ object StaticObjectModule {
     @Provides fun provideAbstractFloatingViewHelper() = AbstractFloatingViewHelper
 
     @Provides
-    fun provideQsbAppWidgetHost(@ApplicationContext context: Context): QsbAppWidgetHost =
-        QsbAppWidgetHostImpl.getStaticInstance(context)
+    fun provideQsbAppWidgetHost(): QsbAppWidgetHost = QsbAppWidgetHost
+
+    @Provides
+    @LauncherAppSingleton
+    fun provideSearchRoleApi(legacy: SecureSettingsRoleApiImpl): SearchRoleApi = legacy
 }
 
 @Module
@@ -116,7 +120,7 @@ object AppModule {
 
 @Module abstract class PerDisplayModule
 
-@Module abstract class LauncherConcurrencyModule {}
+@Module object RecentsModelModule
 
 /** A dagger module responsible for managing files on the home screen. */
 @Module
@@ -124,6 +128,11 @@ object HomeScreenFilesModule {
     @Provides
     @LauncherAppSingleton
     fun provideHomeScreenFilesProvider(): HomeScreenFilesProvider = HomeScreenFilesNoOpProvider()
+
+    @Provides
+    @LauncherAppSingleton
+    fun provideHomeScreenFilesIconProvider(): HomeScreenFilesIconProvider =
+        HomeScreenFilesNoOpIconProvider()
 }
 
 // This module is empty in the no_quickstep variant as desktop mode is not supported.

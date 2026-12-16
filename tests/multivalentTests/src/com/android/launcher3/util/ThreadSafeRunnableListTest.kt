@@ -66,6 +66,18 @@ class ThreadSafeRunnableListTest {
     }
 
     @Test
+    fun removeAll() {
+        list.addTask(executor1, actions[0])
+        list.addTask(executor2, actions[1])
+        list.addTask(executor2, actions[2])
+        list.removeAll()
+
+        list.complete()
+        assertThat(executor1).isEmpty()
+        assertThat(executor2).isEmpty()
+    }
+
+    @Test
     fun multiple_complete_is_no_op() {
         list.addTask(executor1, actions[0])
         list.addTask(executor1, actions[1])

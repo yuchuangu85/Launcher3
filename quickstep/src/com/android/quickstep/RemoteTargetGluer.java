@@ -28,8 +28,10 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.android.quickstep.util.AnimatorControllerWithResistance;
+import com.android.quickstep.util.DesktopTask;
 import com.android.quickstep.util.TaskViewSimulator;
 import com.android.quickstep.util.TransformParams;
+import com.android.systemui.shared.recents.model.Task;
 import com.android.wm.shell.shared.GroupedTaskInfo;
 import com.android.wm.shell.shared.split.SplitBounds;
 
@@ -120,7 +122,8 @@ public class RemoteTargetGluer {
             RemoteAnimationTarget primaryTaskTarget = targets.apps[i];
             mRemoteTargetHandles[i].mTransformParams.setTargetSet(
                     createRemoteAnimationTargetsForTarget(targets, Collections.emptyList()));
-            mRemoteTargetHandles[i].mTaskViewSimulator.setPreview(primaryTaskTarget, null);
+            mRemoteTargetHandles[i].mTaskViewSimulator.setPreview(
+                    primaryTaskTarget, /* splitInfo= */ null, /* task= */ null);
         }
         return mRemoteTargetHandles;
     }
@@ -163,14 +166,14 @@ public class RemoteTargetGluer {
                     targets,
                     targets.apps.length > 0 ? targets.apps[0] : null,
                     /* targetsToExclude = */ null, /* transitionInfo = */ null,
-                    /* splitBounds = */ null);
+                    /* splitBounds = */ null, /* task = */ null);
         } else if (!containsSplitTargets) {
             resizeRemoteTargetHandles(targets);
             // Single App + Assistant
             for (int i = 0; i < mRemoteTargetHandles.length; i++) {
                 setRemoteTargetHandle(mRemoteTargetHandles[i],
                         targets, targets.apps[i], /* targetsToExclude = */ null,
-                        /* transitionInfo = */ null, /* splitBounds = */ null);
+                        /* transitionInfo = */ null, /* splitBounds = */ null, /* task = */ null);
             }
         } else if (mSplitBounds != null) {
             setSplitRemoteTargetHandles(targets);
@@ -211,11 +214,12 @@ public class RemoteTargetGluer {
         int taskIndex = 0;
         for (final RemoteAnimationTarget target : leftTopTargets) {
             setRemoteTargetHandle(mRemoteTargetHandles[taskIndex++], targets, target,
-                    rightBottomTargets, /* transitionInfo = */ null, mSplitBounds);
+                    rightBottomTargets, /* transitionInfo = */ null, mSplitBounds,
+                    /* task = */ null);
         }
         for (final RemoteAnimationTarget target : rightBottomTargets) {
             setRemoteTargetHandle(mRemoteTargetHandles[taskIndex++], targets, target,
-                    leftTopTargets, /* transitionInfo = */ null, mSplitBounds);
+                    leftTopTargets, /* transitionInfo = */ null, mSplitBounds, /* task = */ null);
         }
         // Set the remaining overlay tasks to be their own TaskViewSimulator as fullscreen tasks
         if (!overlayTargets.isEmpty()) {
@@ -223,7 +227,8 @@ public class RemoteTargetGluer {
             targetsToExclude.addAll(rightBottomTargets);
             for (final RemoteAnimationTarget target : overlayTargets) {
                 setRemoteTargetHandle(mRemoteTargetHandles[taskIndex++], targets, target,
-                        targetsToExclude, /* transitionInfo = */ null, /* splitBounds = */ null);
+                        targetsToExclude, /* transitionInfo = */ null, /* splitBounds = */ null,
+                        /* task = */ null);
             }
         }
     }
@@ -233,11 +238,14 @@ public class RemoteTargetGluer {
      * transform params per app in {@code targets.apps} list.
      */
     public RemoteTargetHandle[] assignTargetsForDesktop(
-            RemoteAnimationTargets targets, @Nullable TransitionInfo transitionInfo) {
+            RemoteAnimationTargets targets,
+            @Nullable TransitionInfo transitionInfo,
+            @Nullable DesktopTask desktopTask) {
         resizeRemoteTargetHandles(targets);
 
         for (int i = 0; i < mRemoteTargetHandles.length; i++) {
-            assignTargetsToHandleForDesktop(mRemoteTargetHandles[i], i, targets, transitionInfo);
+            assignTargetsToHandleForDesktop(
+                    mRemoteTargetHandles[i], i, targets, transitionInfo, desktopTask);
         }
         return mRemoteTargetHandles;
     }
@@ -245,13 +253,14 @@ public class RemoteTargetGluer {
     /**
      * Creates a new RemoteTargetHandle for each app in {@code targets}, assigns targets to each
      * one, then prepends them to mRemoteTargetHandles, similar to
-     * {@link #assignTargetsForDesktop(RemoteAnimationTargets, TransitionInfo)}.
+     * {@link #assignTargetsForDesktop(RemoteAnimationTargets, TransitionInfo, DesktopTask)}.
      */
     public RemoteTargetHandle[] insertNewHandlesInFrontAndAssignTargetsForDesktop(
             Context context,
             BaseContainerInterface sizingStrategy,
             RemoteAnimationTargets targets,
-            @Nullable TransitionInfo transitionInfo
+            @Nullable TransitionInfo transitionInfo,
+            @Nullable DesktopTask desktopTask
     ) {
         // Create a new array with space for the new handles.
         RemoteTargetHandle[] tempArray =
@@ -263,7 +272,7 @@ public class RemoteTargetGluer {
 
         for (int i = 0; i < targets.apps.length; i++) {
             tempArray[i] = createHandle(context, sizingStrategy, true, i);
-            assignTargetsToHandleForDesktop(tempArray[i], i, targets, transitionInfo);
+            assignTargetsToHandleForDesktop(tempArray[i], i, targets, transitionInfo, desktopTask);
         }
 
         mRemoteTargetHandles = tempArray;
@@ -274,12 +283,19 @@ public class RemoteTargetGluer {
             RemoteTargetHandle handle,
             int handleIndex,
             RemoteAnimationTargets targets,
-            @Nullable TransitionInfo transitionInfo) {
+            @Nullable TransitionInfo transitionInfo,
+            @Nullable DesktopTask desktopTask) {
         RemoteAnimationTarget primaryTaskTarget = targets.apps[handleIndex];
         List<RemoteAnimationTarget> excludeTargets = Arrays.stream(targets.apps)
                 .filter(target -> target.taskId != primaryTaskTarget.taskId).toList();
+        final Task task;
+        if (desktopTask != null) {
+            task = desktopTask.getTaskById(primaryTaskTarget.taskId);
+        } else {
+            task = null;
+        }
         setRemoteTargetHandle(handle, targets, primaryTaskTarget,
-                excludeTargets, transitionInfo, /* splitBounds = */ null);
+                excludeTargets, transitionInfo, /* splitBounds = */ null, task);
     }
 
     private boolean isOverlayTarget(@NonNull RemoteAnimationTarget target,
@@ -327,7 +343,8 @@ public class RemoteTargetGluer {
             @Nullable RemoteAnimationTarget target,
             @Nullable List<RemoteAnimationTarget> targetsToExclude,
             @Nullable TransitionInfo transitionInfo,
-            @Nullable SplitBounds splitBounds) {
+            @Nullable SplitBounds splitBounds,
+            @Nullable Task task) {
         if (targetsToExclude != null) {
             handle.mTransformParams.setTargetSet(
                     createRemoteAnimationTargetsForTarget(targets, targetsToExclude));
@@ -338,7 +355,7 @@ public class RemoteTargetGluer {
             handle.mTransformParams.setTransitionInfo(transitionInfo);
         }
         if (target != null) {
-            handle.mTaskViewSimulator.setPreview(target, splitBounds);
+            handle.mTaskViewSimulator.setPreview(target, splitBounds, task);
         }
     }
 

@@ -85,8 +85,20 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
         requestLayout()
 
+        defaultFocusHighlightEnabled = false
         isFocusableInTouchMode = true
         requestFocus()
+    }
+
+    override fun onResizeResult(
+        success: Boolean,
+        spanX: Int,
+        spanY: Int,
+        failureReason: ResizeManager.ResizeFailureReason,
+    ) {
+        if (success) {
+            stateDescription = context.getString(R.string.widget_resize_state, spanX, spanY)
+        }
     }
 
     @VisibleForTesting fun getViewModelForTest() = viewModel
@@ -199,15 +211,80 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         PopupContainer.getOpen(launcher)?.close(/* animate= */ true)
     }
 
+    override fun onBackInvoked() {
+        dismissPopupMenu()
+        close(/* animate= */ true)
+        widgetView.requestFocus()
+    }
+
     override fun onKey(v: View, keyCode: Int, event: KeyEvent): Boolean {
-        // Clear the frame and give focus to the widget host view when a directional key is pressed.
-        if (shouldCloseResizeFrame(keyCode)) {
-            close(/* animate= */ false)
-            widgetView.requestFocus()
+        if (!event.hasNoModifiers()) return false
+
+        val isEscape = keyCode == KeyEvent.KEYCODE_ESCAPE
+        if (isEscape) {
+            if (event.action == KeyEvent.ACTION_UP) {
+                dismissPopupMenu()
+                close(/* animate= */ true)
+                widgetView.requestFocus()
+            }
             return true
         }
+
+        val isArrowKey =
+            keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+                keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+                keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+                keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+
+        if (isArrowKey) {
+            // TODO: b/525509132 - Polish keyboard resize flow to support individual
+            // handles/modifiers.
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> handleResize(Edge.Left, preferExpand = false)
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> handleResize(Edge.Right, preferExpand = true)
+                    KeyEvent.KEYCODE_DPAD_UP -> handleResize(Edge.Top, preferExpand = false)
+                    KeyEvent.KEYCODE_DPAD_DOWN -> handleResize(Edge.Bottom, preferExpand = true)
+                }
+            }
+            return true
+        }
+
         return false
     }
+
+    private fun handleResize(preferredEdge: Edge, preferExpand: Boolean) {
+        val horizontal = preferredEdge == Edge.Left || preferredEdge == Edge.Right
+        val expandDirHorizontal =
+            when (preferredEdge) {
+                Edge.Left -> ResizeManager.DIRECTION_X_LEFT
+                Edge.Right -> ResizeManager.DIRECTION_X_RIGHT
+                else -> ResizeManager.DIRECTION_NONE
+            }
+        val expandDirVertical =
+            when (preferredEdge) {
+                Edge.Top -> ResizeManager.DIRECTION_Y_TOP
+                Edge.Bottom -> ResizeManager.DIRECTION_Y_BOTTOM
+                else -> ResizeManager.DIRECTION_NONE
+            }
+
+        val canExpand = resizeManager.canExpandInDirection(expandDirHorizontal, expandDirVertical)
+        val canShrink = resizeManager.canShrink(horizontal)
+
+        if (canExpand && (preferExpand || !canShrink)) {
+            resizeManager.runAtomicResizeSession(preferredEdge, 1) {}
+        } else if (canShrink) {
+            resizeManager.runAtomicResizeSession(preferredEdge.opposite(), -1) {}
+        }
+    }
+
+    private fun Edge.opposite(): Edge =
+        when (this) {
+            Edge.Left -> Edge.Right
+            Edge.Right -> Edge.Left
+            Edge.Top -> Edge.Bottom
+            Edge.Bottom -> Edge.Top
+        }
 
     companion object {
         fun show(
@@ -235,8 +312,16 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                     activityContext
                         .asContext()
                         .getString(
-                            R.string.widget_frame_name,
+                            R.string.widget_resize_frame_keyboard_instruction,
                             (widgetView.tag as ItemInfo).contentDescription,
+                        )
+                stateDescription =
+                    activityContext
+                        .asContext()
+                        .getString(
+                            R.string.widget_resize_state,
+                            (widgetView.tag as ItemInfo).spanX,
+                            (widgetView.tag as ItemInfo).spanY,
                         )
                 (layoutParams as BaseDragLayer.LayoutParams).apply { customPosition = true }
 

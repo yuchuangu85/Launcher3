@@ -21,9 +21,12 @@ import android.view.View;
 
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.android.launcher3.Flags;
 import com.android.launcher3.R;
 import com.android.launcher3.allapps.ActivityAllAppsContainerView;
 import com.android.launcher3.allapps.BaseAllAppsAdapter.AdapterItem;
+import com.android.launcher3.search.SearchAlgorithm;
+import com.android.launcher3.util.DefaultsValueProvider;
 import com.android.launcher3.views.ActivityContext;
 
 import java.util.List;
@@ -71,10 +74,18 @@ public class AllAppsSearchUiDelegate {
 
     /** Inflate the search bar for All Apps. */
     public View inflateSearchBar() {
+        if (Flags.allAppsFloatingSearchBar() && DefaultsValueProvider.get(
+                mAppsView.getContext()).getSupportsAllAppsFloatingSearchBar()) {
+            return getLayoutInflater().inflate(
+                    R.layout.floating_search_bar, mAppsView, false);
+        }
         return getLayoutInflater().inflate(R.layout.search_container_all_apps, mAppsView, false);
     }
 
-    /** Whether the search box is floating above the apps surface (inset by the IME). */
+    /**
+     * Whether the search box floats between Launcher states in DragLayer
+     * (legacy prototype gated by Flags.floatingSearchBar(), tracked by b/346408388).
+     */
     public boolean isSearchBarFloating() {
         return false;
     }
@@ -82,5 +93,11 @@ public class AllAppsSearchUiDelegate {
     /** Creates the adapter provider for the main section. */
     public SearchAdapterProvider<?> createMainAdapterProvider() {
         return new DefaultSearchAdapterProvider(mActivityContext);
+    }
+
+    /** Creates and returns a new {@link SearchAlgorithm}. */
+    public SearchAlgorithm<AdapterItem> createSearchAlgorithm() {
+        return new DefaultAppSearchAlgorithm(mAppsView.getContext(),
+                mActivityContext.getUiExecutor(), /* addNoResultsMessage= */ true);
     }
 }

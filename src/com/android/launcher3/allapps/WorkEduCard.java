@@ -19,14 +19,21 @@ import static com.android.launcher3.LauncherPrefs.WORK_EDU_STEP;
 import static com.android.launcher3.workprofile.PersonalWorkSlidingTabStrip.getTabWidth;
 
 import android.content.Context;
+import android.graphics.drawable.Drawable;
+import android.text.method.LinkMovementMethod;
 import android.util.AttributeSet;
+import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.Animation;
 import android.view.animation.AnimationUtils;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 
+import com.android.launcher3.BadgeProvider;
+import com.android.launcher3.Flags;
+import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.model.StringCache;
@@ -124,7 +131,37 @@ public class WorkEduCard extends FrameLayout implements
         StringCache cache = mActivityContext.getStringCache();
         if (cache != null) {
             TextView title = findViewById(R.id.work_apps_paused_title);
-            title.setText(cache.workProfileEdu);
+            if (title != null && cache.workProfileEdu != null) {
+                title.setText(cache.workProfileEdu);
+            }
+            TextView subtextView = findViewById(R.id.work_apps_edu_subtext);
+            if (subtextView != null && cache.workProfileEduSubtext != null) {
+                subtextView.setText(cache.workProfileEduSubtext);
+            }
+        }
+
+        if (Flags.enableDesktopWorkProfileEducationCard()
+                && mActivityContext.getDeviceProfile().inv.deviceType
+                        == InvariantDeviceProfile.TYPE_DESKTOP) {
+            TextView title = findViewById(R.id.work_apps_paused_title);
+            if (title != null) {
+                // The title may contain a link, so we need to set the movement method to
+                // LinkMovementMethod.
+                title.setMovementMethod(LinkMovementMethod.getInstance());
+            }
+            // Set the badge icon (BadgeProvider handles dynamic DPM loading)
+            ImageView iconView = findViewById(R.id.work_apps_edu_icon);
+            if (iconView != null) {
+                try {
+                    Drawable badge = BadgeProvider.DefaultBadgeProvider.INSTANCE.getDrawable(
+                            getContext(), BadgeProvider.BadgeType.WORK, 0);
+                    iconView.setImageDrawable(badge);
+                } catch (Exception e) {
+                    Log.e("WorkEduCard", "Failed to load badge icon", e);
+                    // Fallback to vector if badge provider fails
+                    iconView.setImageResource(R.drawable.ic_work_app_badge);
+                }
+            }
         }
     }
 }

@@ -21,6 +21,7 @@ import static android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM;
 import static android.view.Display.DEFAULT_DISPLAY;
 
 import static com.android.internal.jank.Cuj.CUJ_DESKTOP_MODE_MOVE_TO_SPLIT_SCREEN;
+import static com.android.launcher3.Flags.enableRecentsWindowVisibleState;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_DESKTOP_MODE_SPLIT_LEFT_TOP;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_DESKTOP_MODE_SPLIT_RIGHT_BOTTOM;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_KEYBOARD_SHORTCUT_SPLIT_LEFT_TOP;
@@ -34,6 +35,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.app.ActivityManager;
 import android.app.ActivityOptions;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -49,6 +51,7 @@ import android.window.WindowContainerTransaction;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
 import com.android.launcher3.R;
 import com.android.launcher3.anim.PendingAnimation;
@@ -63,6 +66,7 @@ import com.android.quickstep.RecentsAnimationController;
 import com.android.quickstep.RecentsAnimationTargets;
 import com.android.quickstep.RemoteAnimationTargets;
 import com.android.quickstep.SystemUiProxy;
+import com.android.quickstep.fallback.RecentsState;
 import com.android.quickstep.util.ActiveGestureLog;
 import com.android.quickstep.util.ExternalDisplaysKt;
 import com.android.quickstep.util.ScalingWorkspaceRevealAnim;
@@ -72,15 +76,19 @@ import com.android.quickstep.views.FloatingDesktopTaskView;
 import com.android.quickstep.views.FloatingTaskView;
 import com.android.quickstep.views.RecentsView;
 import com.android.quickstep.views.RecentsViewContainer;
-import com.android.quickstep.window.RecentsWindowManager;
+import com.android.quickstep.window.RecentsSurfaceManager;
 import com.android.systemui.shared.system.InteractionJankMonitorWrapper;
 import com.android.wm.shell.splitscreen.ISplitSelectListener;
+
+import dagger.Lazy;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+
+import javax.inject.Inject;
 
 /**
  * Handles the transition from a fullscreen app to split select, when triggered from desktop mode
@@ -91,8 +99,8 @@ public class SplitFromRunningTaskController {
     private static final boolean SPLIT_SELECT_ON_EXTERNAL_DISPLAY_ENABLED =
             DesktopExperienceFlags.ENABLE_NON_DEFAULT_DISPLAY_SPLIT_BUGFIX.isTrue();
     private final QuickstepLauncher mLauncher;
-    private final RecentsWindowManager mRecentsWindowManager;
-    private final OverviewComponentObserver mOverviewComponentObserver;
+    private final RecentsSurfaceManager mRecentsSurfaceManager;
+    private final Lazy<OverviewComponentObserver> mOverviewComponentObserver;
     private final int mSplitPlaceholderSize;
     private final int mSplitPlaceholderInset;
     private final Context mContext;
@@ -101,30 +109,34 @@ public class SplitFromRunningTaskController {
     private ActivityManager.RunningTaskInfo mTaskInfo;
     private SafeCloseable mSplitSelectListenerCleanup;
     private Drawable mAppIcon;
+    private boolean mShowingRecentsSurface;
     @Nullable
     private RecentsAnimationController mRecentsAnimationController;
 
-    public SplitFromRunningTaskController(RecentsViewContainer recentsViewContainer) {
+    @Inject
+    public SplitFromRunningTaskController(
+            RecentsViewContainer recentsViewContainer,
+            Lazy<OverviewComponentObserver> overviewComponentObserver) {
         mContainer = recentsViewContainer;
+        mOverviewComponentObserver = overviewComponentObserver;
         if (recentsViewContainer instanceof QuickstepLauncher) {
             mLauncher = (QuickstepLauncher) recentsViewContainer;
-            mRecentsWindowManager = null;
-        } else if (recentsViewContainer instanceof RecentsWindowManager) {
-            mRecentsWindowManager = (RecentsWindowManager) recentsViewContainer;
+            mRecentsSurfaceManager = null;
+        } else if (recentsViewContainer instanceof RecentsSurfaceManager) {
+            mRecentsSurfaceManager = (RecentsSurfaceManager) recentsViewContainer;
             mLauncher = null;
         } else {
             // Unsupported for 3P launcher, no-op and we don't register the listener (below)
-            mRecentsWindowManager = null;
+            mRecentsSurfaceManager = null;
             mLauncher = null;
         }
 
         mContext = mContainer.asContext();
-        mOverviewComponentObserver = OverviewComponentObserver.INSTANCE.get(mContext);
         mSplitPlaceholderSize = mContext.getResources()
                 .getDimensionPixelSize(R.dimen.split_placeholder_size);
         mSplitPlaceholderInset = mContext.getResources()
                 .getDimensionPixelSize(R.dimen.split_placeholder_inset);
-        if (mRecentsWindowManager == null && mLauncher == null) {
+        if (mRecentsSurfaceManager == null && mLauncher == null) {
             return;
         }
         mSplitSelectListenerCleanup = SystemUiProxy.INSTANCE.get(mContext).getSplitSelectListeners()
@@ -155,8 +167,11 @@ public class SplitFromRunningTaskController {
      */
     public boolean ableToStartSplitSelectAnimation(ActivityManager.RunningTaskInfo taskInfo) {
         int displayId = ExternalDisplaysKt.getSafeDisplayId(taskInfo);
-        return (displayId == DEFAULT_DISPLAY && mLauncher != null)
-                || (displayId != DEFAULT_DISPLAY && mRecentsWindowManager != null);
+        if (displayId == DEFAULT_DISPLAY) {
+            return mLauncher != null;
+        } else {
+            return displayId == mContext.getDisplayId();
+        }
     }
 
     /**
@@ -173,22 +188,27 @@ public class SplitFromRunningTaskController {
      */
     public void enterSplitSelect(ActivityManager.RunningTaskInfo taskInfo,
             int splitPosition, Rect taskBounds, StatsLogManager.EventEnum logEvent,
-            boolean startRecents, @Nullable WindowContainerTransaction withRecentsWct) {
+            boolean startRecents, @Nullable WindowContainerTransaction withRecentsWct,
+            boolean skipHomeRevealAnimation) {
         Log.v(TAG, "enterSplitSelect, startRecents=" + startRecents);
+
+        if (mSplitSelectStateController.isSplitSelectActive()) {
+            mSplitSelectStateController.resetState();
+        }
 
         mTaskInfo = taskInfo;
         PackageManager pm = mContext.getPackageManager();
         IconProvider provider = new IconProvider(mContext);
         int displayId = ExternalDisplaysKt.getSafeDisplayId(taskInfo);
 
+        ComponentName activityToLoad = mTaskInfo.realActivity != null
+                ? mTaskInfo.realActivity : mTaskInfo.baseActivity;
+
         try {
-            mAppIcon = provider.getIcon(pm.getActivityInfo(mTaskInfo.baseActivity,
+            mAppIcon = provider.getIcon(pm.getActivityInfo(activityToLoad,
                     PackageManager.ComponentInfoFlags.of(0)));
         } catch (PackageManager.NameNotFoundException e) {
-            final String packageName =
-                    mTaskInfo.realActivity == null
-                            ? "(null)"
-                            : mTaskInfo.realActivity.getPackageName();
+            final String packageName = activityToLoad.getPackageName();
             Log.w(TAG, "Package not found: " + packageName, e);
         }
 
@@ -209,20 +229,24 @@ public class SplitFromRunningTaskController {
                         RecentsAnimationTargets targets,
                         @Nullable TransitionInfo transitionInfo) {
                     mRecentsAnimationController = controller;
-                    animation.start(targets, () ->
-                            controller.finish(
-                                    /* toHome= */ true,
-                                    updateTaskbarRunnable,
-                                    /* sendUserLeaveHint= */ false,
-                                    /* reason= */ new ActiveGestureLog.CompoundString(
-                                            "SplitSelectStateController.enterSplitController")));
+                    animation.start(targets,
+                            () -> {
+                                controller.finish(
+                                        true /* toHome= */ ,
+                                        updateTaskbarRunnable,
+                                        false /* sendUserLeaveHint= */,
+                                        new ActiveGestureLog.CompoundString(
+                                                "SplitSelectStateController.enterSplitController"));
+                            },
+                            false /* skipHomeRevealAnimation */);
                 }
             });
 
+            OverviewComponentObserver observer = mOverviewComponentObserver.get();
             Intent intent = (SPLIT_SELECT_ON_EXTERNAL_DISPLAY_ENABLED
                     && displayId != DEFAULT_DISPLAY)
-                    ? mOverviewComponentObserver.getHomeIntent(displayId)
-                    : mOverviewComponentObserver.getOverviewIntent();
+                    ? observer.getHomeIntent(displayId)
+                    : observer.getOverviewIntent();
 
             UI_HELPER_EXECUTOR.execute(() -> {
                 // Transition from app to enter stage split in launcher with recents animation
@@ -239,7 +263,7 @@ public class SplitFromRunningTaskController {
                                 displayId);
             });
         } else {
-            animation.start(/* targets= */null, updateTaskbarRunnable);
+            animation.start(/* targets= */null, updateTaskbarRunnable, skipHomeRevealAnimation);
         }
     }
 
@@ -247,6 +271,17 @@ public class SplitFromRunningTaskController {
     public void resetState() {
         mTaskInfo = null;
         mAppIcon = null;
+        if (mRecentsSurfaceManager != null) {
+            if (enableRecentsWindowVisibleState()) {
+                mRecentsSurfaceManager.goToRecentsState(
+                        RecentsState.HIDDEN,
+                        /* animated= */ false,
+                        /* listener= */ null);
+            } else if (mShowingRecentsSurface) {
+                mRecentsSurfaceManager.hideRecentsSurface();
+                mShowingRecentsSurface = false;
+            }
+        }
     }
 
     /**
@@ -268,11 +303,20 @@ public class SplitFromRunningTaskController {
 
         void start(
                 @Nullable RecentsAnimationTargets targets,
-                @NonNull Runnable finishController) {
+                @NonNull Runnable finishController,
+                boolean skipHomeRevealAnimation) {
             mSplitSelectStateController.setInitialTaskSelect(mTaskInfo, mSplitPosition,
                     null, mLogEvent);
-            if (mRecentsWindowManager != null) {
-                mRecentsWindowManager.showRecentsWindow(null);
+            if (mRecentsSurfaceManager != null) {
+                if (enableRecentsWindowVisibleState()) {
+                    mRecentsSurfaceManager.goToRecentsState(
+                            RecentsState.RECENTS_SURFACE_VISIBLE,
+                            /* animated= */ false,
+                            /* listener= */ null);
+                } else if (!mShowingRecentsSurface) {
+                    mRecentsSurfaceManager.showRecentsSurface(null);
+                    mShowingRecentsSurface = true;
+                }
             }
 
             final SurfaceTransactionApplier surfaceApplier =
@@ -290,11 +334,14 @@ public class SplitFromRunningTaskController {
                     setUpClosingWindowViews(anim, targets);
             final FloatingTaskView floatingTaskView = setUpStagingTaskView(anim);
 
+            mSplitSelectStateController.setStagingAnimationRunning(true);
             anim.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationStart(Animator animation) {
                     InteractionJankMonitorWrapper.begin(
                             floatingTaskView, CUJ_DESKTOP_MODE_MOVE_TO_SPLIT_SCREEN);
+                    SystemUiProxy.INSTANCE.get(mContext)
+                            .onSplitSelectAnimationStarted(mTaskInfo.taskId);
                     if (targets == null) {
                         return;
                     }
@@ -309,6 +356,7 @@ public class SplitFromRunningTaskController {
                 }
                 @Override
                 public void onAnimationEnd(Animator animation) {
+                    mSplitSelectStateController.setStagingAnimationRunning(false);
                     InteractionJankMonitorWrapper.end(CUJ_DESKTOP_MODE_MOVE_TO_SPLIT_SCREEN);
                     for (FloatingDesktopTaskView taskView : closingTaskViews) {
                         mContainer.getDragLayer().removeView(taskView);
@@ -317,6 +365,7 @@ public class SplitFromRunningTaskController {
                 }
                 @Override
                 public void onAnimationCancel(Animator animation) {
+                    mSplitSelectStateController.setStagingAnimationRunning(false);
                     InteractionJankMonitorWrapper.cancel(CUJ_DESKTOP_MODE_MOVE_TO_SPLIT_SCREEN);
                     mContainer.getDragLayer().removeView(floatingTaskView);
                     mSplitSelectStateController.getSplitAnimationController()
@@ -330,7 +379,7 @@ public class SplitFromRunningTaskController {
             });
             anim.add(mSplitSelectStateController.getSplitAnimationController()
                     .getShowSplitInstructionsAnim(mContainer).buildAnim());
-            if (mContainer instanceof QuickstepLauncher) {
+            if (mContainer instanceof QuickstepLauncher && !skipHomeRevealAnimation) {
                 // TODO: b/438065072 - Support createHomeRevealAnimation in non-default display
                 //  when there is no launcher.
                 anim.add(createHomeRevealAnimation());
@@ -396,7 +445,8 @@ public class SplitFromRunningTaskController {
 
         private AnimatorSet createHomeRevealAnimation() {
             return new ScalingWorkspaceRevealAnim(mLauncher, /* siblingAnimation= */ null,
-                    /* windowTargetRect= */ null, true /* playAlphaReveal */,
+                    /* windowTargetRect= */ null, false /* startImminent */,
+                    true /* forceScalingAnimation */, true /* playAlphaReveal */,
                     true /* playBlur */)
                     .getAnimators();
         }
@@ -417,7 +467,8 @@ public class SplitFromRunningTaskController {
      * Wrapper for the ISplitSelectListener stub to prevent lingering references to the launcher
      * activity via the controller.
      */
-    private static class SplitSelectListenerImpl extends ISplitSelectListener.Stub {
+    @VisibleForTesting
+    static class SplitSelectListenerImpl extends ISplitSelectListener.Stub {
 
         private final SplitFromRunningTaskController mController;
 
@@ -428,7 +479,8 @@ public class SplitFromRunningTaskController {
         @Override
         public void onRequestSplitSelect(ActivityManager.RunningTaskInfo taskInfo,
                 int splitPosition, Rect taskBounds, boolean startRecents,
-                @Nullable WindowContainerTransaction withRecentsWct) {
+                @Nullable WindowContainerTransaction withRecentsWct,
+                boolean skipHomeRevealAnimation) {
             if (!mController.ableToStartSplitSelectAnimation(taskInfo)) {
                 Log.v(TAG, "onRequestSplitSelect, controller not able to start "
                         + "animation for taskId: " + taskInfo.taskId);
@@ -447,7 +499,7 @@ public class SplitFromRunningTaskController {
                             : LAUNCHER_KEYBOARD_SHORTCUT_SPLIT_RIGHT_BOTTOM;
                 }
                 mController.enterSplitSelect(taskInfo, splitPosition, taskBounds,
-                        logEvent, startRecents, withRecentsWct);
+                        logEvent, startRecents, withRecentsWct, skipHomeRevealAnimation);
             });
         }
     }

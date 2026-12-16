@@ -23,6 +23,7 @@ import com.android.app.animation.Interpolators
 import com.android.launcher3.DeviceProfile
 import com.android.launcher3.LauncherState
 import com.android.launcher3.LauncherState.FLAG_CLOSE_POPUPS
+import com.android.launcher3.OverviewFlags.enableHomeAsDefaultDeskForRecents
 import com.android.launcher3.R
 import com.android.launcher3.anim.AnimatorPlaybackController
 import com.android.launcher3.anim.PendingAnimation
@@ -35,7 +36,6 @@ import com.android.launcher3.statemanager.BaseState.FLAG_DISABLE_RESTORE_EXCEPT_
 import com.android.launcher3.statemanager.BaseState.FLAG_IS_TASK_VIEW_INTERACTIVE
 import com.android.launcher3.util.Themes
 import com.android.launcher3.views.ActivityContext
-import com.android.launcher3.views.ScrimColors
 import com.android.quickstep.views.RecentsView
 import com.android.quickstep.views.RecentsViewContainer
 
@@ -57,6 +57,7 @@ open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
             BG_LAUNCHER_ORDINAL -> "RECENTS_BG_LAUNCHER"
             OVERVIEW_SPLIT_SELECT_ORDINAL -> "RECENTS_SPLIT_SELECT"
             HIDDEN_ORDINAL -> "RECENTS_HIDDEN"
+            RECENTS_SURFACE_VISIBLE_ORDINAL -> "RECENTS_SURFACE_VISIBLE"
             else -> "RECENTS Unknown Ordinal-$ordinal"
         }
 
@@ -86,14 +87,13 @@ open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
     /** For this state, whether live tile should be shown. */
     fun hasLiveTile() = hasFlag(FLAG_LIVE_TILE)
 
+    /** For this state, whether the scrim should be shown */
+    fun canShowEmptyMessage() = hasFlag(FLAG_EMPTY_MESSAGE)
+
     /** For this state, what color scrim should be drawn behind overview. */
     fun getScrimColor(context: Context) =
-        ScrimColors(
-            backgroundColor =
-                if (hasFlag(FLAG_SCRIM)) Themes.getAttrColor(context, R.attr.overviewScrimColor)
-                else Color.TRANSPARENT,
-            foregroundColor = Color.TRANSPARENT,
-        )
+        if (hasFlag(FLAG_SCRIM)) Themes.getAttrColor(context, R.attr.overviewScrimColor)
+        else Color.TRANSPARENT
 
     open fun getOverviewScaleAndOffset(container: RecentsViewContainer) =
         floatArrayOf(NO_SCALE, NO_OFFSET)
@@ -109,6 +109,13 @@ open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
     /** True if the state has overview panel visible. */
     fun isRecentsViewVisible() = hasFlag(FLAG_RECENTS_VIEW_VISIBLE)
 
+    /** True if the state has the recents surface's root view visible. */
+    fun isRecentsSurfaceVisible() =
+        hasFlag(FLAG_RECENTS_SURFACE_VISIBLE or FLAG_RECENTS_VIEW_VISIBLE)
+
+    /** True if task borders should be drawn in this state. */
+    override fun isTaskBorderEnabled() = hasFlag(FLAG_TASK_BORDER_ENABLED)
+
     /**
      * Handles the back invocation. If a live task is present and visible, launch it; if present but
      * not fully visible, snap scroll to it; otherwise, return home.
@@ -119,15 +126,18 @@ open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
      */
     open fun onBackInvoked(container: RecentsViewContainer) {
         val recentsView = container.getOverviewPanel<RecentsView<*, *>>()
-        val runningTaskView = recentsView.runningTaskView
+        val entryTaskView = recentsView.entryTaskView
         when {
             recentsView.stateManager.isInTransition -> {} // NO-OP.
-            runningTaskView == null || runningTaskView.isBeingDismissed -> recentsView.startHome()
-            recentsView.isTaskViewFullyVisible(runningTaskView) ->
-                runningTaskView.launchWithAnimation()
+            entryTaskView == null || entryTaskView.isBeingDismissed -> recentsView.startHome()
+            (!enableHomeAsDefaultDeskForRecents() &&
+                recentsView.isTaskViewFullyVisible(entryTaskView)) ||
+                (enableHomeAsDefaultDeskForRecents() &&
+                    recentsView.isTaskViewVisible(entryTaskView)) ->
+                entryTaskView.launchWithAnimation()
             else -> {
                 backAnimationController?.reverse()
-                recentsView.snapToPage(recentsView.indexOfChild(runningTaskView))
+                recentsView.snapToPage(recentsView.indexOfChild(entryTaskView))
             }
         }
     }
@@ -249,9 +259,12 @@ open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
         private val FLAG_SCRIM = BaseState.getFlag(5)
         private val FLAG_LIVE_TILE = BaseState.getFlag(6)
         private val FLAG_RECENTS_VIEW_VISIBLE = BaseState.getFlag(7)
-        private val FLAG_TASK_THUMBNAIL_SPLASH = BaseState.getFlag(8)
-        private val FLAG_ADD_DESK_BUTTON = BaseState.getFlag(9)
-        private val FLAG_IS_IN_OVERVIEW = BaseState.getFlag(10)
+        private val FLAG_RECENTS_SURFACE_VISIBLE = BaseState.getFlag(8)
+        private val FLAG_TASK_THUMBNAIL_SPLASH = BaseState.getFlag(9)
+        private val FLAG_ADD_DESK_BUTTON = BaseState.getFlag(10)
+        private val FLAG_IS_IN_OVERVIEW = BaseState.getFlag(11)
+        private val FLAG_TASK_BORDER_ENABLED = BaseState.getFlag(12)
+        private val FLAG_EMPTY_MESSAGE = BaseState.getFlag(13)
 
         private const val PREDICTIVE_BACK_DURATION = 1000L
         private const val PREDICTIVE_BACK_MAX_RECENTS_SCALE_LAUNCH = 1.1f
@@ -267,8 +280,9 @@ open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
         const val BG_LAUNCHER_ORDINAL = 4
         const val OVERVIEW_SPLIT_SELECT_ORDINAL = 5
         const val HIDDEN_ORDINAL = 6
+        const val RECENTS_SURFACE_VISIBLE_ORDINAL = 7
 
-        private val sAllStates = arrayOfNulls<RecentsState>(7)
+        private val sAllStates = arrayOfNulls<RecentsState>(8)
 
         @JvmField
         val DEFAULT: RecentsState =
@@ -280,10 +294,13 @@ open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
                     FLAG_SHOW_AS_GRID or
                     FLAG_SCRIM or
                     FLAG_LIVE_TILE or
+                    FLAG_RECENTS_SURFACE_VISIBLE or
                     FLAG_RECENTS_VIEW_VISIBLE or
                     FLAG_ADD_DESK_BUTTON or
                     FLAG_IS_IN_OVERVIEW or
-                    FLAG_IS_TASK_VIEW_INTERACTIVE),
+                    FLAG_IS_TASK_VIEW_INTERACTIVE or
+                    FLAG_TASK_BORDER_ENABLED or
+                    FLAG_EMPTY_MESSAGE),
             )
         @JvmField
         val MODAL_TASK: RecentsState =
@@ -295,6 +312,7 @@ open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
                     FLAG_SHOW_AS_GRID or
                     FLAG_SCRIM or
                     FLAG_LIVE_TILE or
+                    FLAG_RECENTS_SURFACE_VISIBLE or
                     FLAG_RECENTS_VIEW_VISIBLE or
                     FLAG_IS_IN_OVERVIEW),
             )
@@ -305,13 +323,14 @@ open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
                 (FLAG_DISABLE_RESTORE_ABSOLUTE or
                     BaseState.FLAG_NON_INTERACTIVE or
                     FLAG_FULL_SCREEN or
+                    FLAG_RECENTS_SURFACE_VISIBLE or
                     FLAG_RECENTS_VIEW_VISIBLE or
                     FLAG_TASK_THUMBNAIL_SPLASH),
             )
-        @Deprecated("Use HIDDEN instead for RecentsWindowManager")
+        @Deprecated("Use HIDDEN instead for RecentsSurfaceManager")
         @JvmField
         val HOME: RecentsState = RecentsState(HOME_STATE_ORDINAL, 0)
-        @Deprecated("Use HIDDEN instead for RecentsWindowManager")
+        @Deprecated("Use HIDDEN instead for RecentsSurfaceManager")
         @JvmField
         val BG_LAUNCHER: RecentsState = BgLauncherState(BG_LAUNCHER_ORDINAL, 0)
         @JvmField
@@ -320,12 +339,21 @@ open class RecentsState(@JvmField val ordinal: Int, private val mFlags: Int) :
                 OVERVIEW_SPLIT_SELECT_ORDINAL,
                 (FLAG_SHOW_AS_GRID or
                     FLAG_SCRIM or
+                    FLAG_RECENTS_SURFACE_VISIBLE or
                     FLAG_RECENTS_VIEW_VISIBLE or
                     FLAG_CLOSE_POPUPS or
                     FLAG_DISABLE_RESTORE_EXCEPT_UI_MODE_CHANGE or
-                    FLAG_IS_IN_OVERVIEW),
+                    FLAG_IS_IN_OVERVIEW or
+                    FLAG_TASK_BORDER_ENABLED),
             )
         @JvmField val HIDDEN: RecentsState = HiddenState(HIDDEN_ORDINAL, flags = 0)
+
+        @JvmField
+        val RECENTS_SURFACE_VISIBLE: RecentsState =
+            RecentsState(
+                RECENTS_SURFACE_VISIBLE_ORDINAL,
+                (FLAG_RECENTS_SURFACE_VISIBLE or FLAG_DISABLE_RESTORE_EXCEPT_UI_MODE_CHANGE),
+            )
 
         private val SYSTEM_OVERVIEW_BLUR_ENABLED =
             SystemProperties.getBoolean("ro.launcher.depth.overview", true)

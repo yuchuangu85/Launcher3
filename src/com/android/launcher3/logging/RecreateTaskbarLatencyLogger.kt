@@ -16,9 +16,11 @@
 
 package com.android.launcher3.logging
 
+import android.os.Looper
 import android.os.SystemClock
 import com.android.launcher3.Alarm
 import com.android.launcher3.logging.StatsLogManager.LauncherLatencyEvent.LAUNCHER_LATENCY_RECREATE_TASKBAR
+import com.android.launcher3.logging.StatsLogManager.StatsLatencyLogger.LatencyType
 import com.android.launcher3.util.Executors.getTaskbarUiThread
 import com.android.launcher3.util.Preconditions
 
@@ -30,11 +32,14 @@ import com.android.launcher3.util.Preconditions
 class RecreateTaskbarLatencyLogger {
 
     private var startTime: Long = 0
+    private var currentThreadIsMain = false
     private val alarm = Alarm(getTaskbarUiThread().looper)
 
     /** Starts tracking the latency. */
     fun logStart() {
         Preconditions.assertTaskbarUiThread()
+
+        currentThreadIsMain = Looper.myLooper() == Looper.getMainLooper()
 
         if (alarm.alarmPending()) {
             // Cancel the pending log action to merge with the next window
@@ -51,11 +56,18 @@ class RecreateTaskbarLatencyLogger {
 
         val endTime = SystemClock.elapsedRealtime()
 
+        // Only depend on the latencyLogger - not statsLogManager - in the lambda that is passed to
+        // the alarm. StatsLogManager would keep the ActivityContext alive.
+        val latencyLogger = statsLogManager.latencyLogger()
+
         // Set the listener to log the total duration from the original startTime
         alarm.setOnAlarmListener {
-            statsLogManager
-                .latencyLogger()
+            latencyLogger
                 .withLatency(endTime - startTime)
+                // This is for short-term trunkfood partial experiment, where CONTROLLED means
+                // latency is on main thread and HOT means taskbar ui thread. Once flag is out of
+                // trunkfood partial, we can remove this line.
+                .withType(if (currentThreadIsMain) LatencyType.CONTROLLED else LatencyType.HOT)
                 .log(LAUNCHER_LATENCY_RECREATE_TASKBAR)
 
             startTime = 0

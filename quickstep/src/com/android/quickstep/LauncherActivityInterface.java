@@ -22,8 +22,11 @@ import static com.android.launcher3.LauncherState.ALL_APPS;
 import static com.android.launcher3.LauncherState.BACKGROUND_APP;
 import static com.android.launcher3.LauncherState.NORMAL;
 import static com.android.launcher3.LauncherState.OVERVIEW;
+import static com.android.launcher3.OverviewFlags.enableDismissWidgetPickerAsSystemDialog;
+import static com.android.launcher3.OverviewFlags.enableHomeAsDefaultDeskForRecents;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.MultiPropertyFactory.MULTI_PROPERTY_VALUE;
+import static com.android.window.flags.Flags.enableHomeScreenPeeking;
 
 import android.animation.Animator;
 import android.content.Context;
@@ -42,15 +45,17 @@ import com.android.launcher3.LauncherState;
 import com.android.launcher3.anim.PendingAnimation;
 import com.android.launcher3.dagger.LauncherAppSingleton;
 import com.android.launcher3.display.DisplayController;
+import com.android.launcher3.statehandlers.DesktopVisibilityController;
 import com.android.launcher3.statehandlers.LauncherDepthController;
 import com.android.launcher3.statemanager.StateManager;
+import com.android.launcher3.states.StateAnimationConfig;
 import com.android.launcher3.taskbar.TaskbarInteractor;
 import com.android.launcher3.uioverrides.QuickstepLauncher;
+import com.android.launcher3.util.ContextTracker.ActivityTracker;
 import com.android.launcher3.util.DaggerSingletonObject;
 import com.android.launcher3.util.JoinedAnimator;
 import com.android.launcher3.util.NavigationMode;
 import com.android.launcher3.util.ThreadedAnimator;
-import com.android.launcher3.views.ScrimColors;
 import com.android.quickstep.GestureState.GestureEndTarget;
 import com.android.quickstep.dagger.QuickstepBaseAppComponent;
 import com.android.quickstep.orientation.RecentsPagedOrientationHandler;
@@ -79,17 +84,24 @@ public final class LauncherActivityInterface extends
     private final DesktopState mDesktopState;
     private final TopTaskTracker mTopTaskTracker;
     private final SystemUiProxy mSystemUiProxy;
+    private final DesktopVisibilityController mDesktopVisibilityController;
+    private final ActivityTracker<Launcher> mActivityTracker;
 
     @Inject
     public LauncherActivityInterface(
             @NonNull DesktopState desktopState,
             @NonNull TopTaskTracker topTaskTracker,
             @NonNull SystemUiProxy systemUiProxy,
-            @NonNull PerDisplayRepository<TaskAnimationManager> taskAnimationManagerRepo) {
+            @NonNull PerDisplayRepository<TaskAnimationManager> taskAnimationManagerRepo,
+            @NonNull DesktopVisibilityController desktopVisibilityController,
+            @NonNull ActivityTracker<Launcher> activityTracker
+    ) {
         super(true, OVERVIEW, BACKGROUND_APP, taskAnimationManagerRepo.get(DEFAULT_DISPLAY));
         mDesktopState = desktopState;
         mTopTaskTracker = topTaskTracker;
         mSystemUiProxy = systemUiProxy;
+        mDesktopVisibilityController = desktopVisibilityController;
+        mActivityTracker = activityTracker;
     }
 
     @Override
@@ -132,9 +144,11 @@ public final class LauncherActivityInterface extends
 
     @Override
     public AnimationFactory prepareRecentsUI(
-            boolean activityVisible, Consumer<AnimatorControllerWithResistance> callback) {
+            @NonNull QuickstepLauncher container,
+            boolean activityVisible,
+            Consumer<AnimatorControllerWithResistance> callback) {
         notifyRecentsOfOrientation();
-        DefaultAnimationFactory factory = new DefaultAnimationFactory(callback) {
+        DefaultAnimationFactory factory = new DefaultAnimationFactory(container, callback) {
             @Override
             protected void createBackgroundToOverviewAnim(QuickstepLauncher activity,
                     PendingAnimation pa) {
@@ -147,6 +161,10 @@ public final class LauncherActivityInterface extends
                         new LauncherAnimUtils.ClampedProperty<>(
                                 MULTI_PROPERTY_VALUE, fromDepthRatio, toDepthRatio),
                         fromDepthRatio, toDepthRatio, LINEAR);
+                if (activity.shouldUseWorkspaceFadeAnimation()) {
+                    activity.getWorkspace()
+                            .setStateWithAnimation(OVERVIEW, new StateAnimationConfig(), pa);
+                }
             }
         };
 
@@ -162,7 +180,7 @@ public final class LauncherActivityInterface extends
             Predicate<Boolean> onInitListener) {
         return new ContextInitListener<>(
                 (activity, alreadyOnHome) -> onInitListener.test(alreadyOnHome),
-                Launcher.ACTIVITY_TRACKER);
+                mActivityTracker);
     }
 
     @Override
@@ -174,10 +192,10 @@ public final class LauncherActivityInterface extends
         launcher.setOnDeferredActivityLaunchCallback(r);
     }
 
-    @Nullable
     @Override
-    public QuickstepLauncher getCreatedContainer() {
-        return QuickstepLauncher.ACTIVITY_TRACKER.getCreatedContext();
+    @SuppressWarnings("unchecked")
+    protected ActivityTracker<QuickstepLauncher> getActivityTracker() {
+        return (ActivityTracker) mActivityTracker;
     }
 
     @Nullable
@@ -228,19 +246,23 @@ public final class LauncherActivityInterface extends
         if (isInMinusOne()) {
             return launcher;
         }
+        if (enableDismissWidgetPickerAsSystemDialog()
+                && launcher.getActivityComponent().getWidgetPickerTracker().isWidgetPickerOpen()) {
+            return launcher;
+        }
 
         return null;
     }
 
     @Override
-    public boolean switchToRecentsIfVisible(Animator.AnimatorListener animatorListener) {
+    public boolean switchToRecentsIfLauncherIsVisible(Animator.AnimatorListener animatorListener) {
         QuickstepLauncher launcher = getVisibleLauncher();
         if (launcher == null) {
             return false;
         }
-        if (mDesktopState.getShouldShowHomeBehindDesktop() && !launcher.hasWindowFocus()) {
-            // Home is always shown behind desktop, but it is currently not the top task, so treat
-            // it as if it is not visible.
+        if ((mDesktopState.shouldShowHomeBehindDesktop(launcher.getDisplayId())
+                || enableHomeScreenPeeking())
+                && isInDesktopMode(launcher.getDisplayId())) {
             return false;
         }
         if (isInLiveTileMode()) {
@@ -255,6 +277,16 @@ public final class LauncherActivityInterface extends
                 launcher.getStateManager().shouldAnimateStateChange(),
                 animatorListener);
         return true;
+    }
+
+    private boolean isInDesktopMode(int displayId) {
+        if (enableHomeAsDefaultDeskForRecents()) {
+            return mTopTaskTracker
+                    .getCachedTopTask(/* filterOnlyVisibleRecents= */ false, displayId)
+                    .isDesktopTask();
+        } else {
+            return mDesktopVisibilityController.isInDesktopMode(displayId);
+        }
     }
 
 
@@ -321,7 +353,9 @@ public final class LauncherActivityInterface extends
 
     @Override
     public @Nullable ThreadedAnimator getParallelAnimationToGestureEndTarget(
-            GestureEndTarget endTarget, long duration, RecentsAnimationCallbacks callbacks) {
+            GestureEndTarget endTarget,
+            long duration,
+            @Nullable RecentsAnimationCallbacks callbacks) {
         TaskbarInteractor interactor = getTaskbarInteractor();
         ThreadedAnimator superAnimator = super.getParallelAnimationToGestureEndTarget(
                 endTarget, duration, callbacks);
@@ -332,14 +366,15 @@ public final class LauncherActivityInterface extends
                 .getParallelAnimationToGestureEndTarget(endTarget, duration, callbacks);
         if (superAnimator == null) {
             return taskbarAnimator;
+        } else if (taskbarAnimator == null) {
+            return superAnimator;
         } else {
             return new JoinedAnimator(superAnimator, taskbarAnimator);
         }
     }
 
     @Override
-    protected ScrimColors getOverviewScrimColorForState(QuickstepLauncher activity,
-            LauncherState state) {
+    protected int getOverviewScrimColorForState(QuickstepLauncher activity, LauncherState state) {
         return state.getWorkspaceScrimColor(activity);
     }
 
@@ -355,7 +390,7 @@ public final class LauncherActivityInterface extends
 
     @Override
     public boolean isLauncherOverlayShowing() {
-        Launcher launcher = Launcher.ACTIVITY_TRACKER.getCreatedContext();
+        Launcher launcher = mActivityTracker.getCreatedContext();
 
         return launcher != null && launcher.getWorkspace().isOverlayShown();
     }

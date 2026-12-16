@@ -22,8 +22,11 @@ import com.android.launcher3.R
 // DesktopTaskView thumbnail's corner radius is independent of fullscreenProgress.
 open class DesktopFullscreenDrawParams
 @JvmOverloads
-constructor(context: Context, cornerRadiusProvider: (Context) -> Float = ::computeCornerRadius) :
-    FullscreenDrawParams(context, cornerRadiusProvider, cornerRadiusProvider) {
+constructor(
+    context: Context,
+    windowCornerRadiusProvider: (Context) -> Float = ::computeCornerRadius,
+    taskCornerRadiusProvider: (Context) -> Float = ::computeCornerRadius,
+) : FullscreenDrawParams(context, windowCornerRadiusProvider, taskCornerRadiusProvider) {
     companion object {
         // computeCornerRadius is used as cornerRadiusProvider, so
         // QuickStepContract::getWindowCornerRadius can be mocked properly.

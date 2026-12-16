@@ -17,11 +17,14 @@
 package com.android.quickstep.dagger
 
 import com.android.launcher3.dagger.BaseActivityContextComponent
+import com.android.launcher3.popup.PinToTaskbarShortcut
 import com.android.launcher3.taskbar.TaskbarEduTooltipController
 import com.android.launcher3.taskbar.allapps.TaskbarSearchSessionController
 import com.android.launcher3.taskbar.customization.TaskbarFeatureEvaluator
 import com.android.quickstep.fallback.FallbackActivityRecentsView
-import com.android.quickstep.fallback.FallbackWindowRecentsView
+import com.android.quickstep.fallback.SurfaceRecentsView
+import com.android.quickstep.split.SplitFromRunningTaskController
+import com.android.quickstep.util.WidgetPickerTracker
 import com.android.quickstep.views.DesktopTaskView
 import com.android.quickstep.views.GroupedTaskView
 import com.android.quickstep.views.LauncherRecentsView
@@ -29,12 +32,17 @@ import com.android.quickstep.views.TaskView
 
 /** Activity Quickstep base component for Dagger injection. */
 interface QuickstepBaseActivityComponent : BaseActivityContextComponent {
+    fun getWidgetPickerTracker(): WidgetPickerTracker
+
+    val pinToTaskbarShortcut: PinToTaskbarShortcut
 
     fun createTaskbarSearchSessionController(): TaskbarSearchSessionController
 
     fun createTaskbarEduTooltipController(): TaskbarEduTooltipController
 
     fun getTaskbarFeatureEvaluator(): TaskbarFeatureEvaluator
+
+    fun createSplitFromRunningTaskController(): SplitFromRunningTaskController
 
     /** Recents Specific methods */
     fun inject(taskView: TaskView)
@@ -47,5 +55,5 @@ interface QuickstepBaseActivityComponent : BaseActivityContextComponent {
 
     fun inject(recentsView: FallbackActivityRecentsView)
 
-    fun inject(recentsView: FallbackWindowRecentsView)
+    fun inject(recentsView: SurfaceRecentsView)
 }

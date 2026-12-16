@@ -19,9 +19,6 @@ package com.android.launcher3.config;
 import static com.android.launcher3.config.FeatureFlags.BooleanFlag.DISABLED;
 import static com.android.launcher3.config.FeatureFlags.BooleanFlag.ENABLED;
 
-import androidx.annotation.VisibleForTesting;
-
-import com.android.launcher3.BuildConfig;
 import com.android.launcher3.Flags;
 
 /**
@@ -32,13 +29,6 @@ import com.android.launcher3.Flags;
 public final class FeatureFlags {
 
     private FeatureFlags() { }
-
-    /**
-     * True when the build has come from Android Studio and is being used for local debugging.
-     * @deprecated Use {@link BuildConfig#IS_STUDIO_BUILD} directly
-     */
-    @Deprecated
-    public static final boolean IS_STUDIO_BUILD = BuildConfig.IS_STUDIO_BUILD;
 
     /**
      * Feature flag to handle define config changes dynamically instead of killing the process.
@@ -70,17 +60,6 @@ public final class FeatureFlags {
     public static final BooleanFlag ENABLE_DEVICE_SEARCH_PERFORMANCE_LOGGING = getReleaseFlag(
             270391397, "ENABLE_DEVICE_SEARCH_PERFORMANCE_LOGGING", DISABLED,
             "Allows on device search in all apps logging");
-
-    // TODO(Block 14): Cleanup flags
-    public static final BooleanFlag NOTIFY_CRASHES = getDebugFlag(270393108, "NOTIFY_CRASHES",
-            DISABLED, "Sends a notification whenever launcher encounters an uncaught exception.");
-
-
-    // TODO(Block 16): Clean up flags
-    // Aconfig migration complete for ENABLE_EXPANDING_PAUSE_WORK_BUTTON.
-    public static final BooleanFlag ENABLE_EXPANDING_PAUSE_WORK_BUTTON = getDebugFlag(270390779,
-            "ENABLE_EXPANDING_PAUSE_WORK_BUTTON", DISABLED,
-            "Expand and collapse pause work button while scrolling");
 
     public static final BooleanFlag INJECT_FALLBACK_APP_CORPUS_RESULTS = getReleaseFlag(270391706,
             "INJECT_FALLBACK_APP_CORPUS_RESULTS", DISABLED,
@@ -128,18 +107,6 @@ public final class FeatureFlags {
     public static final BooleanFlag USE_SEARCH_REQUEST_TIMEOUT_OVERRIDES = getDebugFlag(270395010,
             "USE_SEARCH_REQUEST_TIMEOUT_OVERRIDES", DISABLED,
             "Use local overrides for search request timeout");
-
-    // TODO(Block 31): Clean up flags
-
-    // TODO(Block 32): Clean up flags
-    // Aconfig migration complete for ENABLE_RESPONSIVE_WORKSPACE.
-    @VisibleForTesting
-    public static final BooleanFlag ENABLE_RESPONSIVE_WORKSPACE = getDebugFlag(241386436,
-            "ENABLE_RESPONSIVE_WORKSPACE", DISABLED,
-            "Enables new workspace grid calculations method.");
-    public static boolean enableResponsiveWorkspace() {
-        return ENABLE_RESPONSIVE_WORKSPACE.get() || Flags.enableResponsiveWorkspace();
-    }
 
     public static BooleanFlag getDebugFlag(
             int bugId, String key, BooleanFlag flagState, String description) {

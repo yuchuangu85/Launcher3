@@ -74,3 +74,11 @@
     <fields>;
     <init>(...);
 }
+
+# Force keep the MainDispatcherFactory interface and all implementations
+# to prevent ExceptionInInitializerError ("Module with the Main dispatcher
+# is missing") in tests.
+-keep interface kotlinx.coroutines.internal.MainDispatcherFactory { *; }
+-keep class * implements kotlinx.coroutines.internal.MainDispatcherFactory {
+    public <init>();
+}

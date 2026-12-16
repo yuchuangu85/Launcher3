@@ -20,18 +20,17 @@ import static com.android.launcher3.AbstractFloatingView.TYPE_FOLDER;
 import static com.android.launcher3.AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME;
 import static com.android.launcher3.BubbleTextView.DISPLAY_FOLDER;
 import static com.android.launcher3.Flags.enableCursorDrivenWorkflows;
+import static com.android.launcher3.Flags.enableDragStartEndMultiDispatch;
 import static com.android.launcher3.Flags.enableFileSystemFoldersAsDropTargets;
 import static com.android.launcher3.Flags.enableSystemDragToOtherApps;
 import static com.android.launcher3.Flags.enableTaskbarDragAndDrop;
+import static com.android.launcher3.InvariantDeviceProfile.TYPE_DESKTOP;
 import static com.android.launcher3.LauncherAnimUtils.SPRING_LOADED_EXIT_DELAY;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS_PREDICTION;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT_PREDICTION;
 import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET;
-import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FILE_SYSTEM_FILE;
-import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FILE_SYSTEM_FOLDER;
-import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_SYSTEM_DRAG;
 import static com.android.launcher3.LauncherState.ALL_APPS;
 import static com.android.launcher3.LauncherState.DESKTOP_DRAG_MODE;
 import static com.android.launcher3.LauncherState.EDIT_MODE;
@@ -45,7 +44,16 @@ import static com.android.launcher3.LauncherState.SPRING_LOADED;
 import static com.android.launcher3.MotionEventsUtils.isTrackpadMultiFingerSwipe;
 import static com.android.launcher3.anim.AnimatorListeners.forSuccessCallback;
 import static com.android.launcher3.config.FeatureFlags.FOLDABLE_SINGLE_PAGE;
+import static com.android.launcher3.dragndrop.BaseItemDragListener.EXTRA_WRAPPED_ITEM_INFO;
+import static com.android.launcher3.homescreenfiles.HomeScreenFilesProvider.CanCopyOrMoveToHomeScreen.FALSE_MAX_BATCH_SIZE_EXCEEDED;
+import static com.android.launcher3.homescreenfiles.HomeScreenFilesProvider.CanCopyOrMoveToHomeScreen.FALSE_UNSUPPORTED_DESTINATION;
+import static com.android.launcher3.homescreenfiles.HomeScreenFilesProvider.CanCopyOrMoveToHomeScreen.FALSE_UNSUPPORTED_SOURCE;
+import static com.android.launcher3.homescreenfiles.HomeScreenFilesUtilsKt.isFileSystemItem;
 import static com.android.launcher3.logging.StatsLogManager.LAUNCHER_STATE_HOME;
+import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_HOME_SCREEN_FILES_DRAG_AND_DROP_MAX_BATCH_SIZE_EXCEEDED;
+import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_HOME_SCREEN_FILES_DRAG_AND_DROP_UNSUPPORTED_DESTINATION;
+import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_HOME_SCREEN_FILES_DRAG_AND_DROP_UNSUPPORTED_SOURCE;
+import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_HOME_SCREEN_FILES_DRAG_AND_DROP_UNSUPPORTED_UNSPECIFIED;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SWIPELEFT;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SWIPERIGHT;
 
@@ -101,7 +109,7 @@ import com.android.launcher3.celllayout.CellInfo;
 import com.android.launcher3.celllayout.CellLayoutLayoutParams;
 import com.android.launcher3.celllayout.CellPosMapper;
 import com.android.launcher3.celllayout.CellPosMapper.CellPos;
-import com.android.launcher3.config.FeatureFlags;
+import com.android.launcher3.composelib.components.Direction;
 import com.android.launcher3.dragndrop.BaseItemDragListener;
 import com.android.launcher3.dragndrop.DragController;
 import com.android.launcher3.dragndrop.DragLayer;
@@ -109,8 +117,12 @@ import com.android.launcher3.dragndrop.DragOptions;
 import com.android.launcher3.dragndrop.DragView;
 import com.android.launcher3.dragndrop.DraggableView;
 import com.android.launcher3.dragndrop.LauncherDragController;
+import com.android.launcher3.dragndrop.ResizeParams;
 import com.android.launcher3.dragndrop.SpringLoadedDragController;
 import com.android.launcher3.dragndrop.SystemDragItemInfo;
+import com.android.launcher3.dragndrop.SystemDragItemInfo.ItemInfoPayload;
+import com.android.launcher3.dragndrop.SystemDragItemInfo.Payload;
+import com.android.launcher3.dragndrop.SystemDragItemInfo.UriListPayload;
 import com.android.launcher3.dragndrop.SystemDragParams;
 import com.android.launcher3.folder.Folder;
 import com.android.launcher3.folder.FolderIcon;
@@ -118,6 +130,7 @@ import com.android.launcher3.folder.PreviewBackground;
 import com.android.launcher3.graphics.DragPreviewProvider;
 import com.android.launcher3.homescreenfiles.HomeScreenFile;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesProvider;
+import com.android.launcher3.homescreenfiles.HomeScreenFilesProvider.CanCopyOrMoveToHomeScreen;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUpdate;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtilsKt;
@@ -131,10 +144,8 @@ import com.android.launcher3.model.data.FolderInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
 import com.android.launcher3.model.data.LauncherAppWidgetInfo;
-import com.android.launcher3.model.data.WorkspaceItemCoordinates;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.pageindicators.PageIndicator;
-import com.android.launcher3.pageindicators.PageIndicatorDotsWithArrows;
 import com.android.launcher3.popup.Poppable;
 import com.android.launcher3.popup.Popup;
 import com.android.launcher3.statemanager.StateManager;
@@ -145,6 +156,7 @@ import com.android.launcher3.testing.shared.ResourceUtils;
 import com.android.launcher3.touch.WorkspaceTouchListener;
 import com.android.launcher3.util.EdgeEffectCompat;
 import com.android.launcher3.util.Executors;
+import com.android.launcher3.util.FutureUtilKt;
 import com.android.launcher3.util.IntArray;
 import com.android.launcher3.util.IntSet;
 import com.android.launcher3.util.IntSparseArrayMap;
@@ -152,12 +164,14 @@ import com.android.launcher3.util.LauncherBindableItemsContainer;
 import com.android.launcher3.util.MSDLPlayerWrapper;
 import com.android.launcher3.util.ObjectWrapper;
 import com.android.launcher3.util.OverlayEdgeEffect;
+import com.android.launcher3.util.PluralMessageFormat;
 import com.android.launcher3.util.RunnableList;
+import com.android.launcher3.util.SafeCloseable;
 import com.android.launcher3.util.Thunk;
+import com.android.launcher3.util.TraceHelper;
 import com.android.launcher3.util.ViewEx;
 import com.android.launcher3.util.WallpaperOffsetInterpolator;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
-import com.android.launcher3.widget.NavigableAppWidgetHostView;
 import com.android.launcher3.widget.PendingAddShortcutInfo;
 import com.android.launcher3.widget.PendingAddWidgetInfo;
 import com.android.launcher3.widget.util.WidgetSizeHandler;
@@ -166,15 +180,19 @@ import com.android.systemui.plugins.shared.LauncherOverlayManager.LauncherOverla
 
 import com.google.android.msdl.data.model.MSDLToken;
 
+import kotlin.Pair;
+import kotlin.collections.CollectionsKt;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /**
  * The workspace is a wide area with a wallpaper and a finite number of pages.
@@ -185,8 +203,9 @@ import java.util.function.Predicate;
  */
 public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         implements DropTarget, DragSource, View.OnTouchListener, CellLayoutContainer,
-        DragController.DragListener, Insettable, StateHandler<LauncherState>,
-        WorkspaceLayoutManager, LauncherBindableItemsContainer, LauncherOverlayCallbacks {
+        DragController.DragListener, DragController.DragSessionListener, Insettable,
+        StateHandler<LauncherState>, WorkspaceLayoutManager, LauncherBindableItemsContainer,
+        LauncherOverlayCallbacks {
 
     /**
      * The value that {@link #mTransitionProgress} must be greater than for
@@ -210,13 +229,15 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     private final int mAllAppsIconSize;
 
+    private SafeCloseable mPageTransitionTraceToken = null;
+
     private LayoutTransition mLayoutTransition;
     @Thunk
     final WallpaperManager mWallpaperManager;
 
     protected ShortcutAndWidgetContainer mDragSourceInternal;
 
-    @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
+    @VisibleForTesting
     @Thunk
     public final IntSparseArrayMap<CellLayout> mWorkspaceScreens = new IntSparseArrayMap<>();
 
@@ -388,7 +409,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             };
 
     @Nullable
-    private DragController.DragListener mAccessibilityDragListener;
+    private DragController.DragSessionListener mAccessibilityDragListener;
 
     /**
      * Used to inflate the Workspace from XML.
@@ -429,14 +450,14 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     @Override
     public void initParentViews(View parent) {
         super.initParentViews(parent);
-        if (mPageIndicator instanceof PageIndicatorDotsWithArrows) {
-            ((PageIndicatorDotsWithArrows) mPageIndicator).setOnNextArrowClickedListener(v ->
-                    snapToPage(getCurrentPage() + 1)
-            );
-            ((PageIndicatorDotsWithArrows) mPageIndicator).setOnPrevArrowClickedListener(v ->
-                    snapToPage(getCurrentPage() - 1)
-            );
-        }
+        mPageIndicator.setArrowClickListener(
+                direction -> {
+                    if (direction == Direction.START) {
+                        snapToPage(getCurrentPage() - 1);
+                    } else {
+                        snapToPage(getCurrentPage() + 1);
+                    }
+                });
     }
 
     @Override
@@ -471,6 +492,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     private void setPageIndicatorInset() {
         DeviceProfile grid = mLauncher.getDeviceProfile();
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) mPageIndicator.getLayoutParams();
+        lp.height = mLauncher.getResources().getDimensionPixelSize(
+                grid.inv.deviceType == TYPE_DESKTOP
+                        ? R.dimen.workspace_page_indicator_height_desktop
+                        : R.dimen.workspace_page_indicator_height);
         // Set insets for page indicator
         lp.topMargin = lp.leftMargin = lp.rightMargin = 0;
         lp.gravity = Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM;
@@ -560,9 +585,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     @Override
-    public void onDragStart(DragObject dragObject, DragOptions options) {
+    public void onDragSessionStart(DragObject dragObject, DragOptions options) {
         if (ENFORCE_DRAG_EVENT_ORDER) {
-            enforceDragParity("onDragStart", 0, 0);
+            enforceDragParity("onDragSessionStart", 0, 0);
         }
 
         if (mDragInfo != null && mDragInfo.cell != null) {
@@ -594,7 +619,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 int currentPage = getDestinationPage();
                 for (int pageIndex = currentPage; pageIndex < getPageCount(); pageIndex++) {
                     CellLayout page = (CellLayout) getPageAt(pageIndex);
-                    if (page.hasReorderSolution(dragObject.dragInfo)) {
+                    if (page.hasReorderSolution(dragObject.dragInfo, dragObject.resizeParams)) {
                         setCurrentPage(pageIndex);
                         break;
                     }
@@ -603,16 +628,35 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
 
         if (mAccessibilityDragListener != null) {
-            mAccessibilityDragListener.onDragStart(dragObject, options);
+            mAccessibilityDragListener.onDragSessionStart(dragObject, options);
         }
-        if (!mLauncher.isInState(EDIT_MODE)) {
-            mLauncher.getStateManager().goToState(
-                    (enableCursorDrivenWorkflows() && options.isMouseDrag)
-                            ? DESKTOP_DRAG_MODE : SPRING_LOADED);
+
+        if (!enableDragStartEndMultiDispatch()) {
+            if (!mLauncher.isInState(EDIT_MODE)) {
+                mLauncher.getStateManager().goToState(
+                        (enableCursorDrivenWorkflows() && options.isMouseDrag)
+                                ? DESKTOP_DRAG_MODE : SPRING_LOADED);
+            }
         }
+
         mStatsLogManager.logger().withItemInfo(dragObject.dragInfo)
                 .withInstanceId(dragObject.logInstanceId)
                 .log(LauncherEvent.LAUNCHER_ITEM_DRAG_STARTED);
+    }
+
+    @Override
+    public void onDragStart(DragObject dragObject, DragOptions options) {
+        if (ENFORCE_DRAG_EVENT_ORDER) {
+            enforceDragParity("onDragStart", 0, 0);
+        }
+
+        if (enableDragStartEndMultiDispatch()) {
+            if (!mLauncher.isInState(EDIT_MODE)) {
+                mLauncher.getStateManager().goToState(
+                        (enableCursorDrivenWorkflows() && options.isMouseDrag)
+                                ? DESKTOP_DRAG_MODE : SPRING_LOADED);
+            }
+        }
     }
 
     private boolean isTwoPanelEnabled() {
@@ -629,23 +673,35 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             enforceDragParity("onDragEnd", 0, 0);
         }
 
+        if (enableDragStartEndMultiDispatch()) {
+            if (!mLauncher.isInState(EDIT_MODE)) {
+                mLauncher.getStateManager().goToState(NORMAL);
+            }
+        }
+    }
+
+    @Override
+    public void onDragSessionEnd() {
+        if (ENFORCE_DRAG_EVENT_ORDER) {
+            enforceDragParity("onDragSessionEnd", 0, 0);
+        }
+
         updateChildrenLayersEnabled();
-        StateManager<LauncherState, Launcher> stateManager = mLauncher.getStateManager();
-        stateManager.addStateListener(new StateManager.StateListener<LauncherState>() {
-            @Override
-            public void onStateTransitionComplete(LauncherState finalState) {
-                if (finalState == NORMAL) {
-                    if (!mDeferRemoveExtraEmptyScreen) {
-                        removeExtraEmptyScreen(true /* stripEmptyScreens */);
-                    }
-                    stateManager.removeStateListener(this);
-                }
+
+        if (mDropToLayout != null && mDropToLayout.getDeferResetSolution()) {
+            mDropToLayout.clearPreviousDragSolution();
+        }
+
+        runOnLauncherState(NORMAL, ()-> {
+            if (!mDeferRemoveExtraEmptyScreen) {
+                removeExtraEmptyScreen(true /* stripEmptyScreens */);
             }
         });
 
         if (mAccessibilityDragListener != null) {
-            mAccessibilityDragListener.onDragEnd();
+            mAccessibilityDragListener.onDragSessionEnd();
         }
+
         mDragInfo = null;
         mDragSourceInternal = null;
     }
@@ -661,6 +717,23 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
         // Set the wallpaper dimensions when Launcher starts up
         setWallpaperDimension();
+        mLauncher.getActivityComponent().getItemDeleteHandler()
+                .setRestoreStateProvider(this::onPrepareToUndo);
+    }
+
+    @NonNull
+    private Runnable onPrepareToUndo(ItemInfo item) {
+        var pageItem = item;
+        if (item.container >= 0) {
+            var parent = getViewByItemId(item.container);
+            if (parent != null) {
+                pageItem = (ItemInfo) parent.getTag();
+            }
+        }
+        IntSet padeIds = pageItem.container == CONTAINER_DESKTOP
+                ? IntSet.wrap(pageItem.screenId)
+                : getCurrentPageScreenIds();
+        return () -> mLauncher.setPagesToBindSynchronously(padeIds);
     }
 
     private void setupLayoutTransition() {
@@ -1131,6 +1204,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         return getScreenWithId(getScreenPair(screenId));
     }
 
+    @Override
     public void stripEmptyScreens() {
         if (mLauncher.isWorkspaceLoading()) {
             // Don't strip empty screens if the workspace is still loading.
@@ -1352,12 +1426,17 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             | TYPE_FOLDER);
 
         super.onPageBeginTransition();
+        endPageTransitionTrace();
+        mPageTransitionTraceToken =
+                TraceHelper.INSTANCE.beginAsyncSection("Workspace#pageTransition");
         updateChildrenLayersEnabled();
     }
 
     protected void onPageEndTransition() {
         super.onPageEndTransition();
         updateChildrenLayersEnabled();
+
+        endPageTransitionTrace();
 
         if (mDragController.isDragging()) {
             if (workspaceInModalState()) {
@@ -1589,6 +1668,14 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (mLayoutTransition != null) {
             mLayoutTransition.removeTransitionListener(mTransitionListener);
         }
+        endPageTransitionTrace();
+    }
+
+    private void endPageTransitionTrace() {
+        if (mPageTransitionTraceToken != null) {
+            mPageTransitionTraceToken.close();
+            mPageTransitionTraceToken = null;
+        }
     }
 
     @Override
@@ -1818,15 +1905,17 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 new DragPreviewProvider(child), options);
     }
 
-    // Gets ClipData to used for system drag if dragging the item is expected to start a system
-    // drag. Returns null otherwise.
+    /**
+     * Returns ClipData to be used for system drag if dragging the item is expected to start a
+     * system drag. Returns null otherwise.
+     */
     @Nullable
     private ClipData getClipDataForSystemDrag(ItemInfo item) {
         if (!enableSystemDragToOtherApps()) {
             return null;
         }
 
-        if (HomeScreenFilesUtilsKt.isFileSystemItem(item)) {
+        if (isFileSystemItem(item)) {
             final HomeScreenFile file = HomeScreenFilesUtilsKt.getHomeScreenFile(item);
             if (file == null) {
                 return null;
@@ -1841,6 +1930,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (!enableTaskbarDragAndDrop()) {
             return null;
         }
+
         String internalMimeType = BaseItemDragListener.getInternalMimeTypeForItem(item);
         if (internalMimeType == null) {
             return null;
@@ -1849,11 +1939,21 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         ClipDescription clipDescription = new ClipDescription("", new String[]{internalMimeType});
         Intent intent = new Intent();
         Bundle wrappedItem = new Bundle();
-        wrappedItem.putBinder(BaseItemDragListener.EXTRA_WRAPPED_ITEM_INFO,
-                ObjectWrapper.wrap(item));
-        intent.putExtra(BaseItemDragListener.EXTRA_WRAPPED_ITEM_INFO, wrappedItem);
+        wrappedItem.putBinder(EXTRA_WRAPPED_ITEM_INFO, ObjectWrapper.wrap(item));
+        intent.putExtra(EXTRA_WRAPPED_ITEM_INFO, wrappedItem);
 
         return new ClipData(clipDescription, new ClipData.Item(intent));
+    }
+
+    /** Returns extra drag flags to be used for system drag. */
+    private int getExtraDragFlagsForSystemDrag(ItemInfo item) {
+        if (HomeScreenFilesUtilsKt.isFileSystemItem(item)) {
+            final int uriFlags = DRAG_FLAG_GLOBAL_URI_READ | DRAG_FLAG_GLOBAL_URI_WRITE;
+            return item.isDisabled()
+                    ? DRAG_FLAG_GLOBAL_SAME_APPLICATION | uriFlags
+                    : DRAG_FLAG_GLOBAL | uriFlags;
+        }
+        return DRAG_FLAG_GLOBAL_SAME_APPLICATION;
     }
 
     /**
@@ -1910,17 +2010,16 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
 
         if (child.getTag() instanceof ItemInfo item) {
-            if (child instanceof BubbleTextView && !HomeScreenFilesUtilsKt.isFileSystemItem(item)) {
-                BubbleTextView btv = (BubbleTextView) child;
+            if (child instanceof BubbleTextView btv && !isFileSystemItem(item)) {
                 if (!dragOptions.isAccessibleDrag && !dragOptions.isMouseDrag) {
+                    Popup popup = mLauncher.getPopupControllerForAppIcons().show(btv);
                     dragOptions.preDragCondition =
-                            btv.startLongPressAction(mLauncher.getPopupControllerForAppIcons());
+                            popup != null ? popup.createPreDragCondition() : null;
                 }
                 if (btv.isDisplaySearchResult()) {
                     dragOptions.preDragEndScale = (float) mAllAppsIconSize / btv.getIconSize();
                 }
-            } else if (((Flags.homeScreenEditImprovements() && child instanceof Poppable)
-                    || HomeScreenFilesUtilsKt.isFileSystemItem(item))
+            } else if ((child instanceof Poppable || isFileSystemItem(item))
                     && !dragOptions.isAccessibleDrag && !dragOptions.isMouseDrag) {
                 Popup popup = mLauncher.getPopupControllerForHomeScreenItems()
                         .show(child);
@@ -1930,14 +2029,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             }
         }
 
-        if (dragOptions.preDragCondition != null) {
-            int xDragOffSet = dragOptions.preDragCondition.getDragOffset().x;
-            int yDragOffSet = dragOptions.preDragCondition.getDragOffset().y;
-            if (xDragOffSet != 0 || yDragOffSet != 0) {
-                dragLayerX += xDragOffSet;
-                dragLayerY += yDragOffSet;
-            }
-        }
+        dragLayerX += (int) dragOptions.startDragOffset.x;
+        dragLayerY += (int) dragOptions.startDragOffset.y;
 
         DragView dv = null;
         // TODO(458058227): Move this entire code block to [DragController].
@@ -1946,10 +2039,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             dv = mLauncher.getActivityComponent().getSystemDragController().startDrag(
                     new SystemDragParams(
                             systemDragClipData,
-                            HomeScreenFilesUtilsKt.isFileSystemItem(dragObject)
-                                    ? DRAG_FLAG_GLOBAL | DRAG_FLAG_GLOBAL_URI_READ
-                                            | DRAG_FLAG_GLOBAL_URI_WRITE
-                                    : DRAG_FLAG_GLOBAL_SAME_APPLICATION,
+                            getExtraDragFlagsForSystemDrag(dragObject),
                             /*closeAllOpenViews=*/ false,
                             requireNonNull(drawable),
                             dragObject,
@@ -1965,8 +2055,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
         if (dv == null) {
             if (contentView != null) {
-                if (Flags.homeScreenEditImprovements()
-                        && ((ItemInfo) child.getTag()).itemType == ITEM_TYPE_APPWIDGET
+                if (((ItemInfo) child.getTag()).itemType == ITEM_TYPE_APPWIDGET
                         && mDragController instanceof LauncherDragController dragController) {
                     dragOptions.deferDragToPreDragEnd = true;
                     dragOptions.preDragEndScale = (contentView.getMeasuredWidth()
@@ -1985,8 +2074,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                         scale,
                         dragOptions);
             } else {
-                if (Flags.homeScreenEditImprovements()
-                        && child.getTag() instanceof ItemInfo childItemInfo
+                if (child.getTag() instanceof ItemInfo childItemInfo
                         && childItemInfo.itemType == ITEM_TYPE_APPWIDGET
                         && mDragController instanceof LauncherDragController dragController) {
                     dragOptions.preDragEndScale = (drawable.getIntrinsicWidth()
@@ -2030,18 +2118,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             if (!transitionStateShouldAllowDrop()) return false;
 
             // Reject system-level drops if we cannot handle the payload.
-            if (d.dragInfo instanceof SystemDragItemInfo dragInfo) {
-                final SystemDragItemInfo.Payload payload = dragInfo.getPayload();
-                if (!payload.isAcceptable()) {
-                    return false;
-                }
-                // NOTE: Workspace currently only supports dropping URIs.
-                if (!(payload instanceof SystemDragItemInfo.UriListPayload uriListPayload)
-                        || !HomeScreenFilesProvider.INSTANCE
-                                .get(mLauncher)
-                                .canMoveToHomeScreen(uriListPayload.getUriList())) {
-                    return false;
-                }
+            if (d.dragInfo instanceof SystemDragItemInfo dragInfo && !acceptDrop(dragInfo)) {
+                return false;
             }
 
             mDragViewVisualCenter = d.getVisualCenter(mDragViewVisualCenter);
@@ -2060,12 +2138,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 spanY = d.dragInfo.spanY;
             }
 
-            int minSpanX = spanX;
-            int minSpanY = spanY;
-            if (d.dragInfo instanceof PendingAddWidgetInfo) {
-                minSpanX = ((PendingAddWidgetInfo) d.dragInfo).minSpanX;
-                minSpanY = ((PendingAddWidgetInfo) d.dragInfo).minSpanY;
-            }
+            int minSpanX = d.resizeParams.minSpanX;
+            int minSpanY = d.resizeParams.minSpanY;
 
             mTargetCell = findNearestArea((int) mDragViewVisualCenter[0],
                     (int) mDragViewVisualCenter[1], minSpanX, minSpanY, dropTargetLayout,
@@ -2103,6 +2177,67 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         return true;
     }
 
+    private boolean acceptDrop(SystemDragItemInfo systemDragItemInfo) {
+        final Payload payload = systemDragItemInfo.getPayload();
+        if (!payload.isAcceptable()) {
+            Log.e(TAG, "System-level drag-and-drop not acceptable");
+            Toast.makeText(mLauncher, R.string.something_went_wrong, Toast.LENGTH_SHORT).show();
+            return false;
+        }
+
+        if (payload instanceof ItemInfoPayload) {
+            return true;
+        }
+
+        if (!(payload instanceof UriListPayload uriListPayload)) {
+            Log.e(TAG, "System-level drag-and-drop did not contain URI list");
+            Toast.makeText(mLauncher, R.string.something_went_wrong, Toast.LENGTH_SHORT).show();
+            return false;
+        }
+
+        final CanCopyOrMoveToHomeScreen canCopyOrMoveToHomeScreen =
+                HomeScreenFilesProvider.INSTANCE.get(mLauncher)
+                        .canCopyOrMoveToHomeScreen(
+                                systemDragItemInfo.getClipDescription(),
+                                uriListPayload.getUriList());
+
+        if (canCopyOrMoveToHomeScreen.getAllowed()) {
+            return true;
+        }
+
+        // TODO(b/530390325): Make error logging easier to scale.
+        final String log;
+        final CharSequence toast;
+        final StatsLogManager.EventEnum event;
+        if (canCopyOrMoveToHomeScreen == FALSE_MAX_BATCH_SIZE_EXCEEDED) {
+            log = "System-level drag-and-drop contained too many files";
+            toast = PluralMessageFormat.getIcuPluralString(
+                    mLauncher,
+                    R.string.home_screen_files_drag_and_drop_max_batch_size_exceeded,
+                    HomeScreenFilesProvider.MAX_BATCH_SIZE);
+            event = LAUNCHER_HOME_SCREEN_FILES_DRAG_AND_DROP_MAX_BATCH_SIZE_EXCEEDED;
+        } else if (canCopyOrMoveToHomeScreen == FALSE_UNSUPPORTED_DESTINATION) {
+            log = "System-level drag-and-drop contained unsupported destination";
+            toast = mLauncher.getString(
+                    R.string.home_screen_files_drag_and_drop_unsupported_destination);
+            event = LAUNCHER_HOME_SCREEN_FILES_DRAG_AND_DROP_UNSUPPORTED_DESTINATION;
+        } else if (canCopyOrMoveToHomeScreen == FALSE_UNSUPPORTED_SOURCE) {
+            log = "System-level drag-and-drop contained unsupported source(s)";
+            toast = mLauncher.getString(
+                    R.string.home_screen_files_drag_and_drop_unsupported_source);
+            event = LAUNCHER_HOME_SCREEN_FILES_DRAG_AND_DROP_UNSUPPORTED_SOURCE;
+        } else {
+            log = "System-level drag-and-drop did not contain copy-/move-able files";
+            toast = mLauncher.getString(R.string.something_went_wrong);
+            event = LAUNCHER_HOME_SCREEN_FILES_DRAG_AND_DROP_UNSUPPORTED_UNSPECIFIED;
+        }
+
+        Log.e(TAG, log);
+        Toast.makeText(mLauncher, toast, Toast.LENGTH_SHORT).show();
+        mStatsLogManager.logger().log(event);
+        return false;
+    }
+
     boolean willCreateUserFolder(ItemInfo info, CellLayout target, int[] targetCell,
                                  float distance, boolean considerTimeout) {
         if (distance > target.getFolderCreationRadius(targetCell)) return false;
@@ -2128,9 +2263,14 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             return false;
         }
 
+        final int itemType =
+                info instanceof SystemDragItemInfo systemDragInfo
+                    ? Objects.requireNonNullElse(systemDragInfo.getItemTypeHint(), info.itemType)
+                    : info.itemType;
+
         boolean aboveShortcut = Folder.willAccept(dropOverView.getTag())
                 && ((ItemInfo) dropOverView.getTag()).container != CONTAINER_HOTSEAT_PREDICTION;
-        boolean willBecomeShortcut = FolderInfo.willAcceptItemType(info.itemType);
+        boolean willBecomeShortcut = FolderInfo.willAcceptItemType(itemType);
 
         return (aboveShortcut && willBecomeShortcut);
     }
@@ -2159,13 +2299,23 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
 
         if (enableFileSystemFoldersAsDropTargets()
+                && !dragInfo.isDisabled()
                 && dropOverView != null
                 && dropOverView.getTag() instanceof ItemInfo dropOverInfo
-                && dropOverInfo.itemType == ITEM_TYPE_FILE_SYSTEM_FOLDER) {
+                && !dropOverInfo.isDisabled()
+                && HomeScreenFilesUtilsKt.isFileSystemFolderItem(dropOverInfo)) {
             final boolean hasMoved = mDragInfo == null || dropOverView != mDragInfo.cell;
-            if (hasMoved && (dragInfo.itemType == ITEM_TYPE_SYSTEM_DRAG
-                    || HomeScreenFilesUtilsKt.isFileSystemItem(dragInfo))) {
-                return true;
+            if (hasMoved) {
+                final boolean isFileSystemItem;
+                if (dragInfo instanceof SystemDragItemInfo systemDragItemInfo) {
+                    final Integer itemTypeHint = systemDragItemInfo.getItemTypeHint();
+                    isFileSystemItem = HomeScreenFilesUtils.isFileSystemItemType(itemTypeHint);
+                } else {
+                    isFileSystemItem = isFileSystemItem(dragInfo);
+                }
+                if (isFileSystemItem) {
+                    return true;
+                }
             }
         }
 
@@ -2196,7 +2346,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             ItemInfo destInfo = (ItemInfo) v.getTag();
             // if the drag started here, we need to remove it from the workspace
             if (!external) {
-                getParentCellLayoutForView(mDragInfo.cell).removeView(mDragInfo.cell);
+                getParentCellLayoutForView(newView).removeView(newView);
             }
 
             Rect folderLocation = new Rect();
@@ -2237,10 +2387,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (!mAddToExistingFolderOnDrop) return false;
         mAddToExistingFolderOnDrop = false;
 
-        return addToExistingFolder(dropOverView, d, external);
+        return addToExistingFolder(dropOverView, newView, d, external);
     }
 
-    boolean addToExistingFolder(View dropOverView, DragObject d, boolean external) {
+    boolean addToExistingFolder(View dropOverView, View newView, DragObject d, boolean external) {
         if (dropOverView instanceof FolderIcon) {
             FolderIcon fi = (FolderIcon) dropOverView;
             if (fi.acceptDrop(d.dragInfo)) {
@@ -2249,24 +2399,32 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 fi.onDrop(d, false /* itemReturnedOnFailedDrop */);
                 // if the drag started here, we need to remove it from the workspace
                 if (!external) {
-                    getParentCellLayoutForView(mDragInfo.cell).removeView(mDragInfo.cell);
+                    getParentCellLayoutForView(newView).removeView(newView);
                 }
                 return true;
             }
         }
 
         if (enableFileSystemFoldersAsDropTargets()
+                && !d.dragInfo.isDisabled()
                 && dropOverView != null
                 && dropOverView.getTag() instanceof ItemInfo dropOverInfo
-                && dropOverInfo.itemType == ITEM_TYPE_FILE_SYSTEM_FOLDER) {
+                && !dropOverInfo.isDisabled()
+                && HomeScreenFilesUtilsKt.isFileSystemFolderItem(dropOverInfo)) {
             final List<Uri> uriList;
+            final @Nullable Integer metaState;
+            final @Nullable ClipDescription clipDescription;
 
             if (d.originalDragInfo instanceof SystemDragItemInfo dragInfo
-                    && dragInfo.getPayload() instanceof SystemDragItemInfo.UriListPayload payload) {
+                    && dragInfo.getPayload() instanceof UriListPayload payload) {
                 uriList = payload.getUriList();
+                metaState = dragInfo.getMetaState();
+                clipDescription = dragInfo.getClipDescription();
             } else {
                 final HomeScreenFile file = HomeScreenFilesUtilsKt.getHomeScreenFile(d.dragInfo);
                 uriList = file != null ? Collections.singletonList(file.getUri()) : null;
+                metaState = null;
+                clipDescription = null;
             }
 
             if (uriList != null) {
@@ -2274,17 +2432,22 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                         requireNonNull(HomeScreenFilesUtilsKt.getHomeScreenFile(dropOverInfo))
                                 .getDisplayName();
 
+                final HomeScreenFilesUpdate.Extras extras =
+                        HomeScreenFilesUpdate.Extras.builder()
+                                .findSpaceStartingFrom(dropOverInfo)
+                                .build();
+
                 final List<CompletableFuture<Boolean>> results =
                         HomeScreenFilesProvider.INSTANCE.get(mLauncher)
-                                .moveToHomeScreen(uriList,
-                                        HomeScreenFilesUpdate.Extras.builder()
-                                                .findSpaceStartingFrom(new WorkspaceItemCoordinates(
-                                                        dropOverInfo.screenId, dropOverInfo.cellX,
-                                                        dropOverInfo.cellY, dropOverInfo.container))
-                                                .build(),
-                                        relativeFolderPath);
+                                .copyOrMoveToHomeScreen(
+                                        clipDescription,
+                                        uriList.stream()
+                                                .map(uri -> new Pair<>(uri, extras))
+                                                .collect(Collectors.toList()),
+                                        relativeFolderPath,
+                                        metaState);
 
-                runOnFirstFailure(
+                FutureUtilKt.runOnFirstFailure(
                         results,
                         () -> mLauncher.runOnUiThread(() ->
                                 Toast.makeText(
@@ -2378,12 +2541,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 // Aside from the special case where we're dropping a shortcut onto a shortcut,
                 // we need to find the nearest cell location that is vacant
                 ItemInfo item = d.dragInfo;
-                int minSpanX = item.spanX;
-                int minSpanY = item.spanY;
-                if (item.minSpanX > 0 && item.minSpanY > 0) {
-                    minSpanX = item.minSpanX;
-                    minSpanY = item.minSpanY;
-                }
+                int minSpanX = d.resizeParams.minSpanX;
+                int minSpanY = d.resizeParams.minSpanY;
 
                 CellPos originalPresenterPos = getCellPosMapper().mapModelToPresenter(item);
                 droppedOnOriginalCell = originalPresenterPos.screenId == screenId
@@ -2427,7 +2586,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                         snapToPage(snapScreen);
                         snappedToNewPage = true;
                     }
+
                     final ItemInfo info = (ItemInfo) cell.getTag();
+                    mLauncher.getModelWriter().modifyItemInDatabase(info, container, screenId,
+                            mTargetCell[0], mTargetCell[1], item.spanX, item.spanY);
+
                     if (hasMovedLayouts) {
                         // Reparent the view
                         CellLayout parentCell = getParentCellLayoutForView(cell);
@@ -2435,7 +2598,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                             parentCell.removeView(cell);
                         } else if (mDragInfo.cell instanceof LauncherAppWidgetHostView) {
                             d.dragView.detachContentView(/* reattachToPreviousParent= */ false);
-                        } else if (FeatureFlags.IS_STUDIO_BUILD) {
+                        } else if (BuildConfig.IS_STUDIO_BUILD) {
                             throw new NullPointerException("mDragInfo.cell has null parent");
                         }
                         addInScreen(cell, container, screenId, mTargetCell[0], mTargetCell[1],
@@ -2460,8 +2623,6 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                         onCompleteRunnable = getWidgetResizeFrameRunnable(options,
                                 (LauncherAppWidgetHostView) cell, dropTargetLayout);
                     }
-                    mLauncher.getModelWriter().modifyItemInDatabase(info, container, screenId,
-                            lp.getCellX(), lp.getCellY(), item.spanX, item.spanY);
                 } else {
                     if (!returnToOriginalCellToPreventShuffling) {
                         onNoCellFound(dropTargetLayout, d.dragInfo, d.logInstanceId);
@@ -2535,6 +2696,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             }
             parent.onDropChild(cell);
 
+            Folder openFolder = Folder.getOpen(mLauncher);
+            if (openFolder != null) {
+                openFolder.completeDragExitIfScheduled();
+            }
             if (!mLauncher.isInState(EDIT_MODE)) {
                 mLauncher.getStateManager().goToState(NORMAL, SPRING_LOADED_EXIT_DELAY,
                         onCompleteRunnable == null ? null : forSuccessCallback(onCompleteRunnable));
@@ -2628,6 +2793,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             mAddToExistingFolderOnDrop = true;
         }
 
+        // When dropping an item, keep the calculated layout solution in the target CellLayout
+        // until the drag session has ended, so it can be used during recorder.
+        if (d.dragComplete && mDragTargetLayout != null) {
+            mDragTargetLayout.setDeferResetSolution(true);
+        }
         // Reset the previous drag target
         setCurrentDropLayout(null);
         setCurrentDragOverlappingLayout(null);
@@ -2770,7 +2940,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
         ItemInfo item = d.dragInfo;
         if (item == null) {
-            if (FeatureFlags.IS_STUDIO_BUILD) {
+            if (BuildConfig.IS_STUDIO_BUILD) {
                 throw new NullPointerException("DragObject has null info");
             }
             return;
@@ -2794,12 +2964,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             // We want the point to be mapped to the dragTarget.
             mapPointFromDropLayout(mDragTargetLayout, mDragViewVisualCenter);
 
-            int minSpanX = item.spanX;
-            int minSpanY = item.spanY;
-            if (item.minSpanX > 0 && item.minSpanY > 0) {
-                minSpanX = item.minSpanX;
-                minSpanY = item.minSpanY;
-            }
+            int minSpanX = d.resizeParams.minSpanX;
+            int minSpanY = d.resizeParams.minSpanY;
 
             mTargetCell = findNearestArea((int) mDragViewVisualCenter[0],
                     (int) mDragViewVisualCenter[1], item.spanX, item.spanY,
@@ -3000,9 +3166,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         ItemInfo info = dragObject.dragInfo;
         boolean userFolderPending = willCreateUserFolder(info, mDragOverView, false);
         if (mDragMode == DRAG_MODE_NONE && userFolderPending) {
-            if (Flags.msdlFeedback()) {
-                mMSDLPlayerWrapper.playToken(MSDLToken.DRAG_INDICATOR_DISCRETE);
-            }
+            mMSDLPlayerWrapper.playToken(MSDLToken.DRAG_INDICATOR_DISCRETE);
             mFolderCreateBg = new PreviewBackground(getContext());
             mFolderCreateBg.setup(mLauncher, mLauncher, null,
                     mDragOverView.getMeasuredWidth(), mDragOverView.getPaddingTop());
@@ -3121,28 +3285,40 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 ? CONTAINER_HOTSEAT
                 : CONTAINER_DESKTOP;
 
-        Optional<SystemDragItemInfo.UriListPayload> systemDragUriListPayload = Optional.empty();
+        boolean markFileSystemItemPlaceholderIfAddingToWorkspace = false;
+        Optional<SystemDragItemInfo> systemDragItemInfo = Optional.empty();
+        Optional<UriListPayload> systemDragUriListPayload = Optional.empty();
 
         if (d.dragInfo instanceof PendingAddShortcutInfo) {
             WorkspaceItemInfo si = ((PendingAddShortcutInfo) d.dragInfo)
                     .getActivityInfo(mLauncher).createWorkspaceItemInfo();
             if (si != null) {
                 d.dragInfo = si;
+                d.resizeParams = ResizeParams.forItemInfo(d.dragInfo);
                 si.container = container;
             }
-        } else if (d.dragInfo instanceof SystemDragItemInfo dragInfo
-                && dragInfo.getPayload() instanceof SystemDragItemInfo.UriListPayload payload) {
-            systemDragUriListPayload = Optional.of(payload);
+        } else if (d.dragInfo instanceof SystemDragItemInfo dragInfo) {
+            systemDragItemInfo = Optional.of(dragInfo);
+            if (dragInfo.getPayload() instanceof ItemInfoPayload payload) {
+                d.dragInfo = payload.getItemInfo();
+                d.resizeParams = ResizeParams.forItemInfo(d.dragInfo);
 
-            // NOTE: If necessary, the [itemType] for the created item will be updated to
-            // [ITEM_TYPE_FILE_SYSTEM_FOLDER] during the resulting [HomeScreenFilesUpdateTask] which
-            // is privy to more information about the underlying file system metadata.
-            final WorkspaceItemInfo info = new WorkspaceItemInfo();
-            info.itemType = ITEM_TYPE_FILE_SYSTEM_FILE;
-            info.intent = HomeScreenFilesUtils.Companion.buildLaunchIntent(
-                    requireNonNull(payload.getUriList()).get(0));
+            } else if (dragInfo.getPayload() instanceof UriListPayload payload) {
+                // NOTE: If necessary, the [itemType] for the created item will be updated to
+                // during the resulting [HomeScreenFilesUpdateTask] which is privy to more
+                // information about the underlying file system metadata.
+                final List<Uri> uriList = requireNonNull(payload.getUriList());
+                final WorkspaceItemInfo info = new WorkspaceItemInfo();
+                info.itemType = Objects.requireNonNull(dragInfo.getItemTypeHint());
+                info.intent = HomeScreenFilesUtils.buildLaunchIntent(uriList.get(0));
+                d.dragInfo = info;
+                d.resizeParams = ResizeParams.forItemInfo(d.dragInfo);
 
-            d.dragInfo = info;
+                // NOTE: The file system item is a placeholder if and only if it is being added to
+                // the workspace and not to an existing file system folder.
+                markFileSystemItemPlaceholderIfAddingToWorkspace = true;
+                systemDragUriListPayload = Optional.of(payload);
+            }
         }
 
         ItemInfo info = d.dragInfo;
@@ -3182,12 +3358,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             final ItemInfo item = d.dragInfo;
             boolean updateWidgetSize = false;
             if (findNearestVacantCell) {
-                int minSpanX = item.spanX;
-                int minSpanY = item.spanY;
-                if (item.minSpanX > 0 && item.minSpanY > 0) {
-                    minSpanX = item.minSpanX;
-                    minSpanY = item.minSpanY;
-                }
+                int minSpanX = d.resizeParams.minSpanX;
+                int minSpanY = d.resizeParams.minSpanY;
                 int[] resultSpan = new int[2];
                 mTargetCell = cellLayout.performReorder((int) mDragViewVisualCenter[0],
                         (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
@@ -3240,6 +3412,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             // TODO(b/414409465) We could just create a new info making a copy with all the new
             //  needed values instead of choosing on each case what to modify.
             View view = mLauncher.getItemInflater().inflateItem(info, cellLayout, container);
+            d.resizeParams = ResizeParams.forView(view);
             d.dragInfo = info = (ItemInfo) view.getTag();
 
             // First we find the cell nearest to point at which the item is
@@ -3267,6 +3440,15 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             } else {
                 cellLayout.findCellForSpan(mTargetCell, 1, 1);
             }
+
+            // NOTE: After determining that a file system item is being added to the workspace and
+            // not to an existing file system folder, it must be marked as a placeholder prior to
+            // updating the model and being added to the view hierarchy.
+            if (markFileSystemItemPlaceholderIfAddingToWorkspace
+                    && info instanceof ItemInfoWithIcon infoWithIcon) {
+                HomeScreenFilesUtilsKt.setFileSystemItemPlaceholder(infoWithIcon, true);
+            }
+
             // Add the item to DB before adding to screen ensures that the container and other
             // values of the info is properly updated.
             mLauncher.getModelWriter().addOrMoveItemInDatabase(info, container, screenId,
@@ -3286,27 +3468,44 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 resetTransitionTransform();
             }
 
-            final View firstItemView = view;
             final ItemInfo firstItemInfo = info;
+            final @Nullable ClipDescription clipDescription;
+            final @Nullable Integer metaState;
+
+            if (systemDragItemInfo.isPresent()) {
+                clipDescription = systemDragItemInfo.get().getClipDescription();
+                metaState = systemDragItemInfo.get().getMetaState();
+            } else {
+                clipDescription = null;
+                metaState = null;
+            }
+
             systemDragUriListPayload.ifPresent((payload) -> {
+                List<Uri> uriList = requireNonNull(payload.getUriList());
+                List<HomeScreenFilesUpdate.Extras> extrasList = new ArrayList<>(uriList.size());
+
+                // NOTE: A placeholder has already been created for the [firstItemInfo].
+                for (int i = 0; i < uriList.size(); ++i) {
+                    extrasList.add(HomeScreenFilesUpdate.Extras.builder()
+                            .createPlaceholder(i != 0)
+                            .findSpaceStartingFrom(firstItemInfo)
+                            .placeholderItemId(i == 0 ? firstItemInfo.id : ItemInfo.NO_ID)
+                            .build());
+                }
 
                 // After having created the workspace item for the first URI dropped in a system-
-                // level drag-and-drop sequence, attempt to move all dropped URIs to the home screen
-                // folder in the local file system. This will result in:
+                // level drag-and-drop sequence, attempt to copy or move all dropped URIs to the
+                // home screen folder in the local file system. This will result in:
                 // (1) an update to the created workspace item for the first dropped URI, and
                 // (2) the creation of new workspace items for any additionally dropped URIs.
-                List<Uri> uriList = requireNonNull(payload.getUriList());
-                HomeScreenFilesProvider provider = HomeScreenFilesProvider.INSTANCE.get(mLauncher);
                 List<CompletableFuture<Boolean>> results =
-                        provider.moveToHomeScreen(uriList,
-                                HomeScreenFilesUpdate.Extras.builder()
-                                        .findSpaceStartingFrom(new WorkspaceItemCoordinates(
-                                                firstItemInfo.screenId, firstItemInfo.cellX,
-                                                firstItemInfo.cellY, firstItemInfo.container))
-                                        .build(),
-                                /*relativeFolderPath=*/ null);
+                        HomeScreenFilesProvider.INSTANCE.get(mLauncher).copyOrMoveToHomeScreen(
+                                clipDescription,
+                                CollectionsKt.zip(uriList, extrasList),
+                                /*relativeFolderPath=*/ null,
+                                metaState);
 
-                runOnFirstFailure(
+                FutureUtilKt.runOnFirstFailure(
                         results,
                         () -> mLauncher.runOnUiThread(() ->
                                 Toast.makeText(
@@ -3314,16 +3513,19 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                                         R.string.something_went_wrong,
                                         Toast.LENGTH_SHORT).show()));
 
-                // NOTE: On failure to move the first dropped URI, we must explicitly remove its
-                // associated workspace item to keep launcher state in sync with file system state.
+                // NOTE: On failure to copy or move the first dropped URI, we must explicitly remove
+                // its associated workspace item to keep launcher state in sync with file system
+                // state.
                 results.get(0).whenComplete((result, throwable) ->
                         mLauncher.runOnUiThread(() -> {
                             if (throwable != null || !result) {
-                                mLauncher.removeItem(firstItemView, firstItemInfo, true);
+                                mLauncher.getActivityComponent().getItemDeleteHandler()
+                                        .removeItem(firstItemInfo, true);
                             }
                         }));
 
-                // NOTE: On completion of all move attempts we can release any held URI permissions.
+                // NOTE: On completion of all copy or move attempts we can release any held URI
+                // permissions.
                 CompletableFuture.allOf(results.toArray(new CompletableFuture[0]))
                         .whenComplete((result, throwable) ->
                                 mLauncher.runOnUiThread(() -> {
@@ -3367,7 +3569,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         Rect r = estimateItemPosition(layout, targetCell[0], targetCell[1], spanX, spanY);
         if (info.itemType == LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET) {
             DeviceProfile profile = mLauncher.getDeviceProfile();
-            if (finalView instanceof NavigableAppWidgetHostView) {
+            if (finalView instanceof LauncherAppWidgetHostView) {
                 Rect widgetPadding = profile.getWorkspaceProfile().getWidgetPadding();
                 r.left -= widgetPadding.left;
                 r.right += widgetPadding.right;
@@ -3514,11 +3716,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     /**
      * Called at the end of a drag which originated on the workspace.
      */
-    public void onDropCompleted(final View target, final DragObject d,
+    public void onDropCompleted(final @Nullable View target, final DragObject d,
                                 final boolean success) {
         if (success) {
-            if (target != this && mDragInfo != null) {
-                removeWorkspaceItem(mDragInfo.cell);
+            if (target != this && d.originalDragInfo != null) {
+                bindItemRemoved(d.originalDragInfo);
             }
         } else if (mDragInfo != null) {
             // When drag is cancelled, reattach content view back to its original parent.
@@ -3529,7 +3731,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     mDragInfo.container, mDragInfo.screenId);
             if (cellLayout != null) {
                 cellLayout.onDropChild(mDragInfo.cell);
-            } else if (FeatureFlags.IS_STUDIO_BUILD) {
+            } else if (BuildConfig.IS_STUDIO_BUILD) {
                 throw new RuntimeException("Invalid state: cellLayout == null in "
                         + "Workspace#onDropCompleted. Please file a bug. ");
             }
@@ -3544,36 +3746,37 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     /**
      * For opposite operation. See {@link #addInScreen}.
      */
-    public void removeWorkspaceItem(View v) {
-        CellLayout parentCell = getParentCellLayoutForView(v);
-        if (parentCell != null) {
-            parentCell.removeView(v);
-        } else if (FeatureFlags.IS_STUDIO_BUILD) {
+    @Override
+    public void bindItemRemoved(@NonNull ItemInfo item) {
+        for (CellLayout layout : getWorkspaceAndHotseatCellLayouts()) {
+            View v = layout.mapOverItems((info, view) -> item == info);
+            if (v != null) {
+                layout.removeView(v);
+                if (v instanceof DropTarget dt) {
+                    mDragController.removeDropTarget(dt);
+                }
+                return;
+            }
+        }
+        if (BuildConfig.IS_STUDIO_BUILD) {
             // When an app is uninstalled using the drop target, we wait until resume to remove
             // the icon. We also remove all the corresponding items from the workspace at
             // {@link Launcher#bindComponentsRemoved}. That call can come before or after
             // {@link Launcher#mOnResumeCallbacks} depending on how busy the worker thread is.
             Log.e(TAG, "mDragInfo.cell has null parent");
         }
-        if (v instanceof DropTarget) {
-            mDragController.removeDropTarget((DropTarget) v);
-        }
     }
 
-    /**
-     * Removed widget from workspace by appWidgetId
-     *
-     * @param appWidgetId
-     */
+    /** Removed widget from workspace by appWidgetId */
     public void removeWidget(int appWidgetId) {
         mapOverItems((info, view) -> {
-            if (info instanceof LauncherAppWidgetInfo) {
-                LauncherAppWidgetInfo appWidgetInfo = (LauncherAppWidgetInfo) info;
-                if (appWidgetInfo.appWidgetId == appWidgetId) {
-                    mLauncher.removeItem(view, appWidgetInfo, true,
-                            "widget is removed in response to widget remove broadcast");
-                    return true;
-                }
+            if (info instanceof LauncherAppWidgetInfo appWidgetInfo
+                    && appWidgetInfo.appWidgetId == appWidgetId) {
+                mLauncher.getActivityComponent().getItemDeleteHandler().removeItem(
+                        appWidgetInfo,
+                        true,
+                        "widget is removed in response to widget remove broadcast");
+                return true;
             }
             return false;
         });
@@ -3720,7 +3923,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 } else if (info instanceof AppPairInfo api) {
                     // If an app pair's member apps are being removed, delete the whole app pair.
                     if (api.anyMatch(matcher)) {
-                        mLauncher.removeItem(child, info, persistChanges);
+                        mLauncher.getActivityComponent().getItemDeleteHandler().removeItem(
+                                info, true);
                     }
                 }
             }
@@ -3932,15 +4136,21 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
     }
 
-    private void runOnFirstFailure(List<CompletableFuture<Boolean>> futures, Runnable runnable) {
-        final AtomicBoolean failure = new AtomicBoolean(false);
-        for (final CompletableFuture<Boolean> future : futures) {
-            future.whenComplete((result, throwable) -> {
-                if ((throwable != null || !result) && failure.compareAndSet(false, true)) {
-                    runnable.run();
-                }
-            });
+    private void runOnLauncherState(LauncherState state, Runnable block) {
+        final StateManager<LauncherState, Launcher> stateManager = mLauncher.getStateManager();
+        if (stateManager.getState() == state) {
+            block.run();
+            return;
         }
+        stateManager.addStateListener(new StateManager.StateListener<>() {
+            @Override
+            public void onStateTransitionComplete(LauncherState finalState) {
+                if (finalState == state) {
+                    block.run();
+                    stateManager.removeStateListener(this);
+                }
+            }
+        });
     }
 
     /** Interface implemented by a view to indicate that it can scroll horizontally */

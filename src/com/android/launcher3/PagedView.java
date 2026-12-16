@@ -17,9 +17,8 @@
 package com.android.launcher3;
 
 import static com.android.app.animation.Interpolators.SCROLL;
-import static com.android.launcher3.RemoveAnimationSettingsTracker.WINDOW_ANIMATION_SCALE_URI;
-import static com.android.launcher3.Utilities.shouldEnableMouseInteractionChanges;
 import static com.android.launcher3.MotionEventsUtils.isTrackpadMotionEvent;
+import static com.android.launcher3.Utilities.shouldEnableMouseInteractionChanges;
 import static com.android.launcher3.compat.AccessibilityManagerCompat.isAccessibilityEnabled;
 import static com.android.launcher3.compat.AccessibilityManagerCompat.isObservedEventType;
 import static com.android.launcher3.testing.shared.TestProtocol.SCROLL_FINISHED_MESSAGE;
@@ -55,7 +54,7 @@ import android.widget.ScrollView;
 import androidx.annotation.Nullable;
 
 import com.android.launcher3.compat.AccessibilityManagerCompat;
-import com.android.launcher3.config.FeatureFlags;
+import com.android.launcher3.pageindicators.HorizontalPagerDotsView;
 import com.android.launcher3.pageindicators.PageIndicator;
 import com.android.launcher3.touch.PagedOrientationHandler;
 import com.android.launcher3.touch.PagedOrientationHandler.ChildBounds;
@@ -71,8 +70,10 @@ import java.util.function.Consumer;
 /**
  * An abstraction of the original Workspace which supports browsing through a
  * sequential list of "pages"
+ *
+ * @param <T> Class that extends View
  */
-public abstract class PagedView<T extends View & PageIndicator> extends ViewGroup {
+public abstract class PagedView<T extends View> extends ViewGroup {
     private static final String TAG = "PagedView";
     private static final boolean DEBUG = false;
     public static final boolean DEBUG_FAILED_QUICKSWITCH = false;
@@ -203,8 +204,15 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
 
     public void initParentViews(View parent) {
         if (mPageIndicatorViewId > -1) {
-            mPageIndicator = parent.findViewById(mPageIndicatorViewId);
-            mPageIndicator.setMarkersCount(getChildCount() / getPanelCount());
+            View indicator = parent.findViewById(mPageIndicatorViewId);
+            if (indicator != null) {
+                // We replace the XML-defined view at runtime to avoid duplicating dozens of layout
+                // files during the Compose migration. This centralized factory handles the
+                // View-to-Compose transition while preserving LayoutParams and ID references.
+                PageIndicator pi = HorizontalPagerDotsView.replaceWithComposeIfNeeded(indicator);
+                mPageIndicator = (T) pi;
+                pi.setMarkersCount(getChildCount() / getPanelCount());
+            }
         }
     }
 
@@ -481,9 +489,23 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
         mPageSwitchListeners.remove(listener);
     }
 
+    /**
+     * Sets the edge effect for the end of the PagedView (right for LTR, left for RTL).
+     */
+    public void setEndEdgeEffect(@Nullable EdgeEffectCompat edgeEffect) {
+        EdgeEffectCompat effect = edgeEffect != null
+                ? edgeEffect
+                : new EdgeEffectCompat(getContext());
+        if (mIsRtl) {
+            mEdgeGlowLeft = effect;
+        } else {
+            mEdgeGlowRight = effect;
+        }
+    }
+
     private void updatePageIndicator() {
-        if (mPageIndicator != null) {
-            mPageIndicator.setActiveMarker(getNextPage());
+        if (mPageIndicator instanceof PageIndicator pi) {
+            pi.setActiveMarker(getNextPage());
         }
     }
     protected void pageBeginTransition() {
@@ -662,11 +684,6 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
         mMinFlingVelocity = res.getDimensionPixelSize(R.dimen.min_fling_velocity);
         mMinSnapVelocity = res.getDimensionPixelSize(R.dimen.min_page_snap_velocity);
         mPageSnapAnimationDuration = res.getInteger(R.integer.config_pageSnapAnimationDuration);
-        onVelocityValuesUpdated();
-    }
-
-    protected void onVelocityValuesUpdated() {
-        // Overridden in RecentsView
     }
 
     @Override
@@ -734,7 +751,7 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
         setMeasuredDimension(widthSize, heightSize);
     }
 
-    /** Returns true iff this PagedView's scroll amounts are initialized to each page index. */
+    /** Returns true if this PagedView's scroll amounts are initialized to each page index. */
     protected boolean isPageScrollsInitialized() {
         return mPageScrolls != null && mPageScrolls.length == getChildCount();
     }
@@ -909,8 +926,8 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
     }
 
     private void dispatchPageCountChanged() {
-        if (mPageIndicator != null) {
-            mPageIndicator.setMarkersCount(getChildCount() / getPanelCount());
+        if (mPageIndicator instanceof PageIndicator pi) {
+            pi.setMarkersCount(getChildCount() / getPanelCount());
         }
         // This ensures that when children are added, they get the correct transforms / alphas
         // in accordance with any scroll effects.
@@ -1694,7 +1711,10 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
         return childCenter - screenCenter;
     }
 
-    protected int getDisplacementFromScreenCenter(int childIndex) {
+    /**
+     * Returns the displacement of the child from the screen center
+     */
+    public int getDisplacementFromScreenCenter(int childIndex) {
         int primaryScroll = mOrientationHandler.getPrimaryScroll(this);
         int screenCenter = getScreenCenter(primaryScroll);
         return getDisplacementFromScreenCenter(childIndex, screenCenter);
@@ -1722,13 +1742,15 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
         return (float) Math.sin(f);
     }
 
+    public int getScrollDelta(int whichPage) {
+        return getScrollForPage(whichPage) - mOrientationHandler.getPrimaryScroll(this);
+    }
+
     protected boolean snapToPageWithVelocity(int whichPage, int velocity) {
         whichPage = validateNewPage(whichPage);
         int halfScreenSize = mOrientationHandler.getMeasuredSize(this) / 2;
 
-        final int newLoc = getScrollForPage(whichPage);
-        int delta = newLoc - mOrientationHandler.getPrimaryScroll(this);
-        int duration = 0;
+        int delta = getScrollDelta(whichPage);
 
         if (Math.abs(velocity) < mMinFlingVelocity) {
             // If the velocity is low enough, then treat this more as an automatic page advance
@@ -1750,7 +1772,7 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
         // we want the page's snap velocity to approximately match the velocity at which the
         // user flings, so we scale the duration by a value near to the derivative of the scroll
         // interpolator at zero, ie. 5. We use 4 to make it a little slower.
-        duration = 4 * Math.round(1000 * Math.abs(distance / velocity));
+        int duration = 4 * Math.round(1000 * Math.abs(distance / velocity));
 
         return snapToPage(whichPage, delta, duration);
     }
@@ -1774,9 +1796,7 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
     protected boolean snapToPage(int whichPage, int duration, boolean immediate) {
         whichPage = validateNewPage(whichPage);
 
-        int newLoc = getScrollForPage(whichPage);
-        final int delta = newLoc - mOrientationHandler.getPrimaryScroll(this);
-        return snapToPage(whichPage, delta, duration, immediate);
+        return snapToPage(whichPage, getScrollDelta(whichPage), duration, immediate);
     }
 
     protected boolean snapToPage(int whichPage, int delta, int duration) {
@@ -1787,11 +1807,6 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
         if (mFirstLayout) {
             setCurrentPage(whichPage);
             return false;
-        }
-
-        if (FeatureFlags.IS_STUDIO_BUILD && !Utilities.isRunningInTestHarness()) {
-            duration *= RemoveAnimationSettingsTracker.INSTANCE.get(getContext()).getValue(
-                    WINDOW_ANIMATION_SCALE_URI);
         }
 
         whichPage = validateNewPage(whichPage);

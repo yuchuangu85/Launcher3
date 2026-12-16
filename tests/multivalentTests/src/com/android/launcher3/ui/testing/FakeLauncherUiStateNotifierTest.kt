@@ -18,7 +18,6 @@ package com.android.launcher3.ui.testing
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.launcher3.model.BgDataModel
 import com.android.launcher3.model.IModelWriter
-import com.android.launcher3.model.data.ItemInfo
 import com.google.common.truth.Truth.assertThat
 import org.junit.Before
 import org.junit.Test
@@ -48,13 +47,6 @@ class FakeLauncherUiStateNotifierTest {
         fakeNotifier.addCallback(callback)
         fakeNotifier.removeCallback(callback)
         assertThat(fakeNotifier.receivedCallbacks).isEmpty()
-    }
-
-    @Test
-    fun notifyItemModifiedOptimistically_shouldRecordModification() {
-        val itemInfo = ItemInfo()
-        fakeNotifier.notifyItemModifiedOptimistically(itemInfo)
-        assertThat(fakeNotifier.optimisticModifications).containsExactly(itemInfo)
     }
 
     @Test

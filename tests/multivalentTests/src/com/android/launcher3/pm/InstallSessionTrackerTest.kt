@@ -25,7 +25,6 @@ import android.platform.test.flag.junit.SetFlagsRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.filters.SmallTest
-import com.android.launcher3.Flags.FLAG_ENABLE_SUPPORT_FOR_ARCHIVING
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.android.launcher3.util.PackageUserKey
 import com.android.launcher3.util.SandboxApplication
@@ -87,7 +86,6 @@ class InstallSessionTrackerTest {
     }
 
     @Test
-    @EnableFlags(FLAG_ENABLE_SUPPORT_FOR_ARCHIVING)
     fun `onCreated for unarchival triggers onPackageStateChanged`() {
         // Given
         val expectedSessionId = 1

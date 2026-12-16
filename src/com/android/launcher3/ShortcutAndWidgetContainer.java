@@ -26,6 +26,7 @@ import static com.android.launcher3.util.MultiTranslateDelegate.INDEX_WIDGET_CEN
 
 import android.app.WallpaperManager;
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Point;
 import android.graphics.PointF;
 import android.graphics.Rect;
@@ -43,10 +44,12 @@ import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.views.ActivityContext;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
-import com.android.launcher3.widget.NavigableAppWidgetHostView;
 
 public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.FolderIconParent {
     static final String TAG = "ShortcutAndWidgetContainer";
+
+    private static final int WIDGET_LAYER_MANUAL = 1 << 0;
+    private static final int WIDGET_LAYER_PARENT_ALPHA = 1 << 1;
 
     // These are temporary variables to prevent having to allocate a new object just to
     // return an (x, y) value from helper functions. Do NOT use them to maintain other state.
@@ -66,6 +69,7 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
     private final ActivityContext mActivity;
     private boolean mInvertIfRtl = false;
     public boolean mHasOnLayoutBeenCalled = false;
+    private int mWidgetLayerEnabledMask = 0;
 
     @Nullable
     private TranslationProvider mTranslationProvider = null;
@@ -131,7 +135,7 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
 
     public void setupLp(View child) {
         CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
-        if (child instanceof NavigableAppWidgetHostView) {
+        if (child instanceof LauncherAppWidgetHostView) {
             DeviceProfile profile = mActivity.getDeviceProfile();
             final PointF appWidgetScale = profile.getAppWidgetScale((ItemInfo) child.getTag());
             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
@@ -157,7 +161,7 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
         final DeviceProfile dp = mActivity.getDeviceProfile();
 
-        if (child instanceof NavigableAppWidgetHostView) {
+        if (child instanceof LauncherAppWidgetHostView) {
             final PointF appWidgetScale = dp.getAppWidgetScale((ItemInfo) child.getTag());
             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
                     appWidgetScale.x, appWidgetScale.y, mBorderSpace,
@@ -224,8 +228,8 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
      */
     public void layoutChild(View child) {
         CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
-        if (child instanceof NavigableAppWidgetHostView) {
-            NavigableAppWidgetHostView nahv = (NavigableAppWidgetHostView) child;
+        if (child instanceof LauncherAppWidgetHostView) {
+            LauncherAppWidgetHostView nahv = (LauncherAppWidgetHostView) child;
 
             // Scale and center the widget to fit within its cells.
             DeviceProfile profile = mActivity.getDeviceProfile();
@@ -242,16 +246,6 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
 
         int childLeft = lp.x;
         int childTop = lp.y;
-
-        // We want to get the layout position of the widget, but layout() is a final function in
-        // ViewGroup which makes it impossible to be overridden. Overriding onLayout() will have no
-        // effect since it will not be called when the transition is enabled. The only possible
-        // solution here seems to be sending the positions when CellLayout is laying out the views
-        if (child instanceof LauncherAppWidgetHostView widgetView
-                && widgetView.getCellChildViewPreLayoutListener() != null) {
-            widgetView.getCellChildViewPreLayoutListener().notifyBoundChangeOnPreLayout(child,
-                    childLeft, childTop, childLeft + lp.width, childTop + lp.height);
-        }
         child.layout(childLeft, childTop, childLeft + lp.width, childTop + lp.height);
         if (mTranslationProvider != null) {
             final float tx = mTranslationProvider.getTranslationX(lp.getCellX());
@@ -276,6 +270,56 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         }
     }
 
+
+    @Override
+    protected void dispatchDraw(Canvas canvas) {
+        Trace.beginSection("ShortcutAndWidgetContainer#dispatchDraw");
+        try {
+            super.dispatchDraw(canvas);
+        } finally {
+            Trace.endSection();
+        }
+    }
+
+    @Override
+    public boolean hasOverlappingRendering() {
+        return !Flags.enableIndividualHwLayersOnSwipe() && super.hasOverlappingRendering();
+    }
+
+    @Override
+    protected boolean onSetAlpha(int alpha) {
+        if (Flags.enableIndividualHwLayersOnSwipe()) {
+            setWidgetLayer(WIDGET_LAYER_PARENT_ALPHA, alpha < 0xFF);
+        }
+        return super.onSetAlpha(alpha);
+    }
+
+    private void setWidgetLayer(int mask, boolean enabled) {
+        boolean hadLayers = mWidgetLayerEnabledMask != 0;
+        mWidgetLayerEnabledMask = enabled
+                ? (mWidgetLayerEnabledMask | mask)
+                : (mWidgetLayerEnabledMask & ~mask);
+        boolean hasLayers = mWidgetLayerEnabledMask != 0;
+
+        if (hadLayers == hasLayers) {
+            return;
+        }
+
+        int layerType = hasLayers ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE;
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child instanceof LauncherAppWidgetHostView) {
+                child.setLayerType(layerType, null);
+            }
+        }
+    }
+
+    /**
+     * Enables or disables hardware layer caching on all widget views in this container.
+     */
+    public void setWidgetLayersEnabled(boolean enabled) {
+        setWidgetLayer(WIDGET_LAYER_MANUAL, enabled);
+    }
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {

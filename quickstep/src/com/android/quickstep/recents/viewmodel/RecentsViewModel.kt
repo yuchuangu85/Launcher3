@@ -16,7 +16,6 @@
 
 package com.android.quickstep.recents.viewmodel
 
-import com.android.launcher3.Flags.enableLowResThumbnailPreloading
 import com.android.launcher3.dagger.DisplayId
 import com.android.quickstep.recents.data.AppTimersRepository
 import com.android.quickstep.recents.data.RecentTasksRepository
@@ -81,9 +80,7 @@ constructor(
 
     fun onReset() {
         updateVisibleTasks(emptyList())
-        if (enableLowResThumbnailPreloading()) {
-            appTimersRepository.invalidateCache()
-        }
+        appTimersRepository.invalidateCache()
     }
 
     fun updateRunningTask(taskIds: Set<Int>) {
@@ -92,5 +89,9 @@ constructor(
 
     fun setRunningTaskShowScreenshot(showScreenshot: Boolean) {
         recentsViewData.runningTaskShowScreenshot.value = showScreenshot
+    }
+
+    fun updateCanDismissDesktopTask(canDismiss: Boolean) {
+        recentsViewData.canDismissDesktopTask.value = canDismiss
     }
 }

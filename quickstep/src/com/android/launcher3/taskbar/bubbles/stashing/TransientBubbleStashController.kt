@@ -66,6 +66,7 @@ import com.android.wm.shell.Flags
 import com.android.wm.shell.shared.animation.PhysicsAnimator
 import com.android.wm.shell.shared.bubbles.BubbleBarLocation
 import com.android.wm.shell.shared.bubbles.ContextUtils.isRtl
+import com.android.wm.shell.shared.bubbles.logging.BubbleLog
 import java.io.PrintWriter
 import kotlin.math.max
 
@@ -172,15 +173,31 @@ constructor(
             }
             // Only stash if we're in an app, otherwise we're in home or overview where we should
             // be un-stashed
-            val stash = field == BubbleLauncherState.IN_APP
+            var stash = field == BubbleLauncherState.IN_APP
+
+            val isPinningOverTaskLaunchesEnabled =
+                Flags.enableBubblePinOverTaskReorganization() &&
+                    taskbarInsetsController.context.isBubblePinningEnabled
+
+            if (isPinningOverTaskLaunchesEnabled && bubbleBarViewController.isExpanded) {
+                // If pinning is enabled and the bubble is expanded, do stash the bubble bar
+                // when transitioning into an app.
+                stash = false
+            }
+
             val expand =
-                if (stash) {
-                    // Always collapse when we are stashing
+                if (stash && !isPinningOverTaskLaunchesEnabled) {
+                    // Always collapse when we are stashing, unless pinning is enabled
                     false
                 } else {
-                    // If unstashing, keep the current state
+                    // If unstashing or pinning is enabled, keep the current expanded state
                     bubbleBarViewController.isExpanded
                 }
+            BubbleLog.d(
+                "TransientBubbleStashController bubbleLauncherState=IN_APP stash=%b expand=%b",
+                stash,
+                expand,
+            )
             updateStashedAndExpandedState(stash, expand)
         }
 
@@ -203,6 +220,14 @@ constructor(
 
     override val bubbleBarTranslationYForTaskbar: Float =
         -taskbarHotseatDimensionsProvider.getTaskbarBottomSpace().toFloat()
+
+    override val targetTranslationYForState: Float
+        get() =
+            if (isBubblesShowingOnHome) {
+                bubbleBarTranslationYForHotseat
+            } else {
+                bubbleBarTranslationYForTaskbar
+            }
 
     /** Not supported in transient mode */
     override var inAppDisplayOverrideProgress: Float = 0f
@@ -244,15 +269,15 @@ constructor(
                 bubbleBarAlpha.animateToValue(1f),
                 bubbleBarBubbleAlpha.animateToValue(1f),
                 bubbleBarBackgroundAlpha.animateToValue(1f),
+                bubbleBarBubbleTranslationY.animateToValue(0f),
+                stashHandleViewAlpha?.animateToValue(0f),
             )
         } else {
             isStashed = true
             stashHandleViewAlpha?.let { animatorSet.playTogether(it.animateToValue(1f)) }
         }
-        if (Flags.fixBubblesStashingOnHome()) {
-            cancelAnimation()
-            animator = animatorSet
-        }
+        cancelAnimation()
+        animator = animatorSet
         animatorSet
             .updateBarVisibility(isStashed)
             .updateTouchRegionOnAnimationEnd()
@@ -271,6 +296,7 @@ constructor(
     }
 
     private fun showBubbleBarImmediateVisually(bubbleBarTranslationY: Float) {
+        cancelAnimation()
         bubbleStashedHandleViewController?.setTranslationYForSwipe(0f)
         stashHandleViewAlpha?.value = 0f
         this.bubbleBarTranslationYAnimator.updateValue(bubbleBarTranslationY)
@@ -279,6 +305,8 @@ constructor(
         bubbleBarBackgroundAlpha.updateValue(1f)
         bubbleBarBackgroundScaleX.updateValue(1f)
         bubbleBarBackgroundScaleY.updateValue(1f)
+        bubbleBarBubbleTranslationY.updateValue(0f)
+        stashHandleViewAlpha?.value = 0f
         isStashed = false
         bubbleBarViewController.setHiddenForStashed(false)
     }
@@ -333,8 +361,8 @@ constructor(
         bubbleStashedHandleViewController?.setBubbleBarLocation(bubbleBarLocation)
     }
 
-    override fun stashBubbleBar() {
-        updateStashedAndExpandedState(stash = true, expand = false)
+    override fun stashBubbleBar(forced: Boolean) {
+        updateStashedAndExpandedState(stash = true, expand = false, forced = forced)
     }
 
     override fun stashBubbleBarToLocation(
@@ -635,6 +663,7 @@ constructor(
         expand: Boolean,
         bubbleBarGesture: Boolean = false,
         updateTouchRegionOnEnd: Boolean = true,
+        forced: Boolean = false,
     ) {
         if (bubbleBarViewController.isHiddenForNoBubbles) {
             // If there are no bubbles the bar and handle are invisible, nothing to do here.
@@ -642,7 +671,7 @@ constructor(
             unregisterBubbleBarSystemAction()
             return
         }
-        val isStashed = stash && allowStashing
+        val isStashed = stash && (forced || allowStashing)
         if (this.isStashed != isStashed) {
             this.isStashed = isStashed
 

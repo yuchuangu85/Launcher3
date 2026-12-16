@@ -61,7 +61,9 @@ class FolderOpenCloseAnimationListener(val folder: Folder, val isOpening: Boolea
         with(folder) {
             translationX = 0.0f
             translationY = 0.0f
-            translationZ = 0.0f
+            if (isOpening) {
+                translationZ = 0.0f
+            }
             content.scaleX = 1f
             content.scaleY = 1f
             mFooter.scaleX = 1f

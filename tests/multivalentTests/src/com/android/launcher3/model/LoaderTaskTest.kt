@@ -1,19 +1,21 @@
 package com.android.launcher3.model
 
+import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherActivityInfo
+import android.content.pm.LauncherApps
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.os.Process
-import android.platform.test.annotations.DisableFlags
-import android.platform.test.annotations.EnableFlags
+import android.os.UserHandle
 import android.platform.test.flag.junit.SetFlagsRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
+import androidx.test.platform.app.InstrumentationRegistry
 import com.android.launcher3.Flags
 import com.android.launcher3.LauncherModel
 import com.android.launcher3.LauncherModel.LoaderTransaction
@@ -37,14 +39,16 @@ import com.android.launcher3.icons.cache.CachingLogic
 import com.android.launcher3.icons.cache.IconCacheUpdateHandler
 import com.android.launcher3.model.FirstScreenBroadcastHelper.Companion.DISABLE_INSTALLED_APPS_BROADCAST
 import com.android.launcher3.model.LoaderTask.LoaderTaskFactory
+import com.android.launcher3.model.LoaderTaskTest.TestComponent
 import com.android.launcher3.model.data.AppInfo
+import com.android.launcher3.model.data.AppsListData.Companion.FLAG_HAS_SHORTCUT_PERMISSION
 import com.android.launcher3.model.data.AppsListData.Companion.FLAG_PRIVATE_PROFILE_QUIET_MODE_ENABLED
 import com.android.launcher3.model.data.AppsListData.Companion.FLAG_QUIET_MODE_ENABLED
 import com.android.launcher3.model.data.AppsListData.Companion.FLAG_WORK_PROFILE_QUIET_MODE_ENABLED
 import com.android.launcher3.model.data.IconRequestInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.pm.UserCache
-import com.android.launcher3.provider.RestoreDbTask
+import com.android.launcher3.provider.RestoreStateManager
 import com.android.launcher3.testutil.rule.LazyInitRule.Companion.lazyRule
 import com.android.launcher3.util.AllModulesForTest
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
@@ -61,14 +65,17 @@ import com.android.launcher3.util.ModelTestExtensions.setModelLayout
 import com.android.launcher3.util.MutableListenableRef
 import com.android.launcher3.util.SandboxApplication
 import com.android.launcher3.util.SettingsCache
-import com.android.launcher3.util.TestUtil
 import com.android.launcher3.util.WidgetUtils
 import com.android.launcher3.util.rule.MockUsersRule
 import com.android.launcher3.util.rule.MockUsersRule.MockUser
+import com.android.tools.dagger.mutation.annotations.BindValue
+import com.android.tools.dagger.mutation.annotations.MutatedComponent
 import com.android.users.UserType
 import com.google.common.truth.Truth.assertThat
 import dagger.BindsInstance
 import dagger.Component
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletableFuture.completedFuture
 import java.util.concurrent.CountDownLatch
 import junit.framework.Assert.assertEquals
 import junit.framework.Assert.assertTrue
@@ -97,6 +104,7 @@ import org.mockito.kotlin.whenever
 
 @SmallTest
 @RunWith(AndroidJUnit4::class)
+@MutatedComponent(target = TestComponent::class)
 class LoaderTaskTest {
     @get:Rule val setFlagsRule = SetFlagsRule()
     @get:Rule val mockitoRule = MockitoJUnit.rule()
@@ -115,6 +123,8 @@ class LoaderTaskTest {
             installedWorkspaceItems = mutableSetOf("installedWorkspaceItem"),
             installedWidgets = linkedSetOf("installedFirstScreenWidget"),
         )
+
+    @BindValue @Mock lateinit var homeScreenFilesProvider: HomeScreenFilesProvider
 
     @Mock private lateinit var bgAllAppsList: AllAppsList
     @Mock private lateinit var modelDelegate: ModelDelegate
@@ -179,8 +189,10 @@ class LoaderTaskTest {
         val listenableRef = MutableListenableRef(false)
         `when`(settingsCache.getListenableRef(any())).thenReturn(listenableRef)
 
+        whenever(homeScreenFilesProvider.onReady()).thenReturn(CompletableFuture())
+
         context.initDaggerComponent(
-            DaggerLoaderTaskTest_TestComponent.builder()
+            mutatedComponentBuilder()
                 .bindIconCache(iconCache)
                 .bindLauncherModel(launcherModel)
                 .bindAllAppsList(bgAllAppsList)
@@ -192,7 +204,9 @@ class LoaderTaskTest {
             numColumns = 6
             numDatabaseHotseatIcons = 5
         }
-        TestUtil.grantWriteSecurePermission()
+        InstrumentationRegistry.getInstrumentation()
+            .uiAutomation
+            .adoptShellPermissionIdentity(Manifest.permission.WRITE_SECURE_SETTINGS)
     }
 
     @After
@@ -371,7 +385,7 @@ class LoaderTaskTest {
             .whenever(broadcastHelper)
             .createModelsForFirstScreenBroadcast(any(), any(), any(), any())
 
-        RestoreDbTask.setPending(context)
+        RestoreStateManager.setPending(context, false)
 
         // When
         testComponent
@@ -438,7 +452,7 @@ class LoaderTaskTest {
         doReturn(listOf(expectedBroadcastModel))
             .whenever(broadcastHelper)
             .createModelsForFirstScreenBroadcast(any(), any(), any(), any())
-        RestoreDbTask.setPending(context)
+        RestoreStateManager.setPending(context, false)
 
         // When
         testComponent
@@ -451,8 +465,7 @@ class LoaderTaskTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_RESTORE_ARCHIVED_APP_ICONS_FROM_DB)
-    fun `When flag on and restore then archived AllApps icons on Workspace load from db`() {
+    fun `When restore then archived AllApps icons on Workspace load from db`() {
         // Given
         val activityInfo: LauncherActivityInfo = mock()
         val applicationInfo: ApplicationInfo = mock<ApplicationInfo>().apply { isArchived = true }
@@ -487,8 +500,7 @@ class LoaderTaskTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_RESTORE_ARCHIVED_APP_ICONS_FROM_DB)
-    fun `When flag on and not restore then archived AllApps icons do not load from db`() {
+    fun `When not restore then archived AllApps icons do not load from db`() {
         // Given
         val activityInfo: LauncherActivityInfo = mock()
         val applicationInfo: ApplicationInfo = mock<ApplicationInfo>().apply { isArchived = true }
@@ -523,8 +535,7 @@ class LoaderTaskTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_RESTORE_ARCHIVED_APP_ICONS_FROM_DB)
-    fun `When flag on and restore then unarchived AllApps icons not loaded from db`() {
+    fun `When restore then unarchived AllApps icons not loaded from db`() {
         // Given
         val activityInfo: LauncherActivityInfo = mock()
         val applicationInfo: ApplicationInfo = mock<ApplicationInfo>().apply { isArchived = false }
@@ -559,8 +570,7 @@ class LoaderTaskTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_RESTORE_ARCHIVED_APP_ICONS_FROM_DB)
-    fun `When flag on and restore then all apps icon not on workspace is not loaded from db`() {
+    fun `When restore then all apps icon not on workspace is not loaded from db`() {
         // Given
         val activityInfo: LauncherActivityInfo = mock()
         val applicationInfo: ApplicationInfo = mock<ApplicationInfo>().apply { isArchived = true }
@@ -596,55 +606,45 @@ class LoaderTaskTest {
     }
 
     @Test
-    @DisableFlags(Flags.FLAG_RESTORE_ARCHIVED_APP_ICONS_FROM_DB)
-    fun `When flag off and restore then archived AllApps icons not loaded from db`() {
-        // Given
-        val activityInfo: LauncherActivityInfo = mock()
-        val applicationInfo: ApplicationInfo = mock<ApplicationInfo>().apply { isArchived = true }
-        whenever(activityInfo.applicationInfo).thenReturn(applicationInfo)
-        val expectedIconBlob = byteArrayOf(0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08)
-        val workspaceIconRequests =
-            listOf(
-                IconRequestInfo<WorkspaceItemInfo>(
-                    WorkspaceItemInfo(),
-                    activityInfo,
-                    expectedIconBlob,
-                    /* isBlobFullBleed **/ false,
-                    DEFAULT_LOOKUP_FLAG.withUseLowRes(false),
-                )
-            )
-        val expectedAppInfo = AppInfo()
-        // When
-        val loader = testComponent.getLoaderTaskFactory().newLoaderTask("test", launcherBinder)
-        val actualIconRequest =
-            loader.getAppInfoIconRequestInfo(
-                expectedAppInfo,
-                activityInfo,
-                workspaceIconRequests,
-                /* isRestoreFromBackup */ true,
-            )
-        // Then
-        assertThat(actualIconRequest.iconBlob).isNull()
-        assertThat(actualIconRequest.itemInfo).isEqualTo(expectedAppInfo)
-    }
-
-    @Test
     fun `When home screen files init is delayed then task is enqueued`() {
+        // Given.
+        whenever(homeScreenFilesProvider.onReady()).thenReturn(completedFuture(null))
+        whenever(homeScreenFilesProvider.query()).thenReturn(completedFuture(emptyMap()))
+
         // When.
         testComponent
             .getLoaderTaskFactory()
             .newLoaderTask("test", launcherBinder)
             .runSyncOnBackgroundThread()
 
-        // NOTE: The update task would be enqueued only after home screen files become available.
-        val homeScreenFilesProvider = HomeScreenFilesProvider.INSTANCE.get(context)
-        homeScreenFilesProvider.onReady().thenCompose { homeScreenFilesProvider.query() }.get()
-
         // Then.
         val task = argumentCaptor<HomeScreenFilesUpdateTask>()
         verify(launcherModel).enqueueModelUpdateTask(task.capture())
-        assertTrue(task.firstValue.update.extras.isDelayedInit)
+        assertTrue(task.firstValue.update.isDelayedInit)
     }
+
+    @Test
+    @MockUser(userType = UserType.MAIN)
+    @MockUser(userType = UserType.WORK)
+    fun loadAllAppsCompletesAndBindsAppsWhenSecondaryWorkProfileThrowsException() =
+        with(bgDataModel) {
+            val launcherApps = context.spyServiceForChildren(LauncherApps::class.java) { mock() }
+            doReturn(true).whenever(launcherApps).hasShortcutHostPermission()
+            doReturn(emptyList<LauncherActivityInfo>()).whenever(launcherApps)
+                .getShortcutConfigActivityList(anyOrNull(), any())
+
+            val workUser: UserHandle = contextSpy.get<MockUsersRule>().findUser { it.isWork }
+            whenever(launcherApps.getActivityList(anyOrNull<String>(), eq(workUser)))
+                .thenThrow(RuntimeException("UnavailableProfileException: Permission not granted"))
+
+            testComponent
+                .getLoaderTaskFactory()
+                .newLoaderTask("test", launcherBinder)
+                .runSyncOnBackgroundThread()
+
+            verify(launcherBinder).bindAllApps()
+            verify(bgAllAppsList).setFlags(eq(FLAG_HAS_SHORTCUT_PERMISSION), eq(true))
+        }
 
     @LauncherAppSingleton
     @Component(modules = [AllModulesForTest::class])

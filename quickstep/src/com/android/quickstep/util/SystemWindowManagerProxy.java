@@ -17,8 +17,11 @@ package com.android.quickstep.util;
 
 import static android.view.Display.DEFAULT_DISPLAY;
 
+import static com.android.window.flags.Flags.hide3buttonNavOnExternalDisplay;
+
 import android.content.Context;
 import android.graphics.Rect;
+import android.provider.Settings.Secure;
 import android.util.ArrayMap;
 import android.view.DisplayCutout;
 import android.view.Surface;
@@ -26,6 +29,7 @@ import android.view.WindowManager;
 import android.view.WindowMetrics;
 
 import com.android.launcher3.dagger.LauncherAppSingleton;
+import com.android.launcher3.util.NavigationMode;
 import com.android.launcher3.util.WindowBounds;
 import com.android.launcher3.util.window.CachedDisplayInfo;
 import com.android.launcher3.util.window.WindowManagerProxy;
@@ -46,11 +50,13 @@ import javax.inject.Inject;
 public class SystemWindowManagerProxy extends WindowManagerProxy {
 
     private final DesktopState mDesktopState;
+    private final ActiveTrackpadList mActiveTrackPadList;
 
     @Inject
-    public SystemWindowManagerProxy(DesktopState desktopState) {
+    public SystemWindowManagerProxy(DesktopState desktopState, ActiveTrackpadList trackpadList) {
         super(true);
         mDesktopState = desktopState;
+        mActiveTrackPadList = trackpadList;
     }
 
     @Override
@@ -143,5 +149,28 @@ public class SystemWindowManagerProxy extends WindowManagerProxy {
         } catch (ReflectiveOperationException ignored) {
             return super.rotateCutout(original, startWidth, startHeight, fromRotation, toRotation);
         }
+    }
+
+    @Override
+    public NavigationMode getNavigationMode(Context displayInfoContext) {
+        if (!hide3buttonNavOnExternalDisplay()
+                || getDisplayId(displayInfoContext) == DEFAULT_DISPLAY) {
+            return super.getNavigationMode(displayInfoContext);
+        }
+
+        // TODO(b/515378779): Using Secure directly to avoid risky changes to SettingsCache to adapt
+        // integer setting value. This should be updated to use SettingsCache in a future cleanup.
+        int navMode =
+                Secure.getInt(
+                        displayInfoContext.getContentResolver(),
+                        Secure.EXTERNAL_DISPLAY_NAVBAR_MODE,
+                        Secure.EXTERNAL_DISPLAY_NAVBAR_MODE_AUTO);
+        return switch (navMode) {
+            case Secure.EXTERNAL_DISPLAY_NAVBAR_MODE_NEVER -> NavigationMode.NO_BUTTON;
+            case Secure.EXTERNAL_DISPLAY_NAVBAR_MODE_ALWAYS -> NavigationMode.THREE_BUTTONS;
+            default -> mActiveTrackPadList.getConnected().getValue()
+                    ? NavigationMode.NO_BUTTON
+                    : NavigationMode.THREE_BUTTONS;
+        };
     }
 }

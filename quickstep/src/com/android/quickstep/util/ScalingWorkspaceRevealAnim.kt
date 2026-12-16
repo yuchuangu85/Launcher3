@@ -56,13 +56,22 @@ const val TAG = "ScalingWorkspaceRevealAnim"
 /**
  * Creates an animation where the workspace and hotseat fade in while revealing from the center of
  * the screen outwards radially. This is used in conjunction with the swipe up to home animation.
+ *
+ * @param startImminent should be set if the calling code will imminently call `start()`, and update
+ *   the current launcher state animation, thus replacing state animation potentially canceled while
+ *   creating this `ScalingWorkspaceRevealAnimation` instance.
+ * @param forceScalingAnimation ensures that reveal animation has a scaling component by
+ *   initializing workspace scale to `MIN_SCALE` when the workspace scale is already at the target
+ *   value.
  */
 class ScalingWorkspaceRevealAnim(
     private val launcher: QuickstepLauncher,
     siblingAnimation: RectFSpringAnim?,
     windowTargetRect: RectF?,
-    playAlphaReveal: Boolean = true,
-    playBlur: Boolean = true,
+    startImminent: Boolean,
+    forceScalingAnimation: Boolean,
+    playAlphaReveal: Boolean,
+    playBlur: Boolean,
 ) {
     companion object {
         private const val FADE_DURATION_MS = 200L
@@ -95,8 +104,16 @@ class ScalingWorkspaceRevealAnim(
         SurfaceTransactionApplier(launcher.dragLayer)
 
     init {
-        // Interrupt the current animations, if any.
-        cancelAnimations()
+        // Interrupt the current animations, if any. If the scaling reveal animation is not expected
+        // to be started calling `start`, reapply the current launcher state to ensure any launcher
+        // state set when starting the current animation gets reset. If call to `start()` is
+        // imminent, the launcher state will be updated once this animation completes (the launcher
+        // will track this animation as the current state animation).
+        if (startImminent) {
+            launcher.stateManager.cancelAnimation()
+        } else {
+            launcher.stateManager.reapplyState(true)
+        }
 
         val workspace = launcher.workspace
         val hotseat = launcher.hotseat
@@ -121,28 +138,30 @@ class ScalingWorkspaceRevealAnim(
         }
 
         val fromSize =
-            if (workspace.scaleX != MAX_SIZE) {
-                workspace.scaleX
-            } else {
+            if (forceScalingAnimation && workspace.scaleX == MAX_SIZE) {
                 MIN_SIZE
+            } else {
+                workspace.scaleX
             }
 
         // Scale the Workspace and Hotseat around the same pivot.
-        workspace.setPivotToScaleWithSelf(hotseat)
-        animation.addFloat(
-            workspace,
-            WORKSPACE_SCALE_PROPERTY_FACTORY[SCALE_INDEX_WORKSPACE_STATE],
-            fromSize,
-            MAX_SIZE,
-            SCALE_INTERPOLATOR,
-        )
-        animation.addFloat(
-            hotseat,
-            HOTSEAT_SCALE_PROPERTY_FACTORY[SCALE_INDEX_WORKSPACE_STATE],
-            fromSize,
-            MAX_SIZE,
-            SCALE_INTERPOLATOR,
-        )
+        if (fromSize != MAX_SIZE) {
+            workspace.setPivotToScaleWithSelf(hotseat)
+            animation.addFloat(
+                workspace,
+                WORKSPACE_SCALE_PROPERTY_FACTORY[SCALE_INDEX_WORKSPACE_STATE],
+                fromSize,
+                MAX_SIZE,
+                SCALE_INTERPOLATOR,
+            )
+            animation.addFloat(
+                hotseat,
+                HOTSEAT_SCALE_PROPERTY_FACTORY[SCALE_INDEX_WORKSPACE_STATE],
+                fromSize,
+                MAX_SIZE,
+                SCALE_INTERPOLATOR,
+            )
+        }
 
         if (playAlphaReveal) {
             // Fade in quickly at the beginning of the animation, so the content doesn't look like
@@ -300,16 +319,8 @@ class ScalingWorkspaceRevealAnim(
         // Make sure to cache the current animation, so it can be properly interrupted.
         // TODO(b/367591368): ideally these animations would be refactored to be controlled
         //  centrally so each instances doesn't need to care about this coordination.
-        Animations.setOngoingAnimation(launcher.workspace, animators)
-        Animations.setOngoingAnimation(launcher.hotseat, animators)
         launcher.stateManager.setCurrentAnimation(animators, LauncherState.NORMAL)
         animators.start()
-    }
-
-    /** Interrupt the currently running animation, if any. */
-    fun cancelAnimations() {
-        Animations.cancelOngoingAnimation(launcher.workspace)
-        Animations.cancelOngoingAnimation(launcher.hotseat)
     }
 
     private fun addBlurLayer() {

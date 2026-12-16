@@ -15,16 +15,14 @@
 -->
 <com.android.launcher3.taskbar.KeyboardQuickSwitchView
     xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:androidprv="http://schemas.android.com/apk/prv/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/keyboard_quick_switch_view"
     android:contentDescription="@string/quick_switch_content_description"
     android:accessibilityPaneTitle="@string/quick_switch_pane_title"
-    android:layout_width="match_parent"
+    android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:layout_marginTop="@dimen/keyboard_quick_switch_margin_top"
     android:layout_marginHorizontal="@dimen/keyboard_quick_switch_margin_ends"
-    android:layout_gravity="center_horizontal"
+    android:layout_gravity="center_horizontal|center_vertical"
     android:background="@drawable/keyboard_quick_switch_view_background"
     android:alpha="0"
     android:visibility="invisible"
@@ -36,6 +34,7 @@
         android:layout_width="match_parent"
         android:layout_height="@dimen/keyboard_quick_switch_taskview_height"
         android:paddingVertical="@dimen/keyboard_quick_switch_view_spacing"
+        android:paddingHorizontal="@dimen/keyboard_quick_switch_view_empty_view_horizontal_spacing"
         android:alpha="0"
         android:visibility="gone">
 
@@ -44,7 +43,7 @@
             android:layout_width="@dimen/keyboard_quick_switch_no_recent_items_icon_size"
             android:layout_height="@dimen/keyboard_quick_switch_no_recent_items_icon_size"
             android:layout_marginBottom="@dimen/keyboard_quick_switch_no_recent_items_icon_margin"
-            android:src="@drawable/view_carousel"
+            android:src="@drawable/overview_empty_recents_icon"
             android:tint="@color/materialColorOnSurface"
             android:importantForAccessibility="no"
 

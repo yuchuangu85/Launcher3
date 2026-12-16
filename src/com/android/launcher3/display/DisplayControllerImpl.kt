@@ -29,6 +29,7 @@ import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.Executors
+import com.android.launcher3.util.MutableListenableStream
 import com.android.launcher3.util.window.WindowManagerProxy
 import java.io.PrintWriter
 import java.util.concurrent.ConcurrentHashMap
@@ -49,6 +50,9 @@ constructor(
     private val perDisplayInfo = SparseArray<DisplayInfoContainer>()
 
     private val threadSafePerDisplayInfo = ConcurrentHashMap<Int, DisplayInfoContainer>()
+
+    private val _addedDisplays = MutableListenableStream<Int>()
+    override val addedDisplays = _addedDisplays.asListenable()
 
     private val displayManager =
         requireNotNull(appContext.getSystemService(DisplayManager::class.java))
@@ -106,6 +110,7 @@ constructor(
 
     override fun onDisplayAdded(displayId: Int) {
         displayManager.getDisplay(displayId)?.let { getOrCreatePerDisplayInfo(it) }
+        _addedDisplays.dispatchValue(displayId)
     }
 
     override fun onDisplayChanged(displayId: Int) {}

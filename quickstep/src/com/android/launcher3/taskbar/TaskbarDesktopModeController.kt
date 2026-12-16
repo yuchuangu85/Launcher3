@@ -16,12 +16,15 @@
 
 package com.android.launcher3.taskbar
 
+import android.util.Log
+import androidx.annotation.VisibleForTesting
 import com.android.launcher3.display.DisplayController
 import com.android.launcher3.statehandlers.DesktopVisibilityController
 import com.android.launcher3.statehandlers.DesktopVisibilityController.DesktopVisibilityListener
 import com.android.launcher3.taskbar.TaskbarBackgroundRenderer.Companion.MAX_ROUNDNESS
 import com.android.launcher3.util.Executors.getTaskbarUiThread
 import com.android.launcher3.util.SafeCloseable
+import com.android.quickstep.TopTaskTracker
 
 /** Handles Taskbar in Desktop Windowing mode. */
 class TaskbarDesktopModeController(
@@ -48,11 +51,9 @@ class TaskbarDesktopModeController(
         taskbarUiState = uiState
         desktopVisibilityController.registerDesktopVisibilityListener(this)
         displayInfoChangeSafeCloseable =
-            DisplayController.INSTANCE.get(taskbarActivityContext).listenable?.forEach(
-                getTaskbarUiThread()
-            ) { _ ->
-                updateTaskbarUiState()
-            }
+            DisplayController.INSTANCE.get(taskbarActivityContext)
+                .getListenable(taskbarActivityContext.displayId)
+                ?.forEach(getTaskbarUiThread()) { _ -> updateTaskbarUiState() }
     }
 
     fun isInDesktopMode(displayId: Int) = desktopVisibilityController.isInDesktopMode(displayId)
@@ -82,11 +83,23 @@ class TaskbarDesktopModeController(
     }
 
     fun getTaskbarCornerRoundness(doesAnyTaskRequireTaskbarRounding: Boolean): Float {
+        if (taskbarActivityContext.isDesktopFormFactor()) {
+            return 0f
+        }
+
         return if (doesAnyTaskRequireTaskbarRounding) {
             MAX_ROUNDNESS
         } else {
             0f
         }
+    }
+
+    fun isTopTask(taskId: Int): Boolean {
+        val task = taskbarControllers.taskbarRecentAppsController.getRunningTaskWithId(taskId)
+        val displayId = task?.key?.displayId ?: taskbarActivityContext.displayId
+        return TopTaskTracker.INSTANCE.get(taskbarActivityContext)
+            .getCachedTopTask(/* filterOnlyVisibleRecents= */ true, displayId)
+            .topGroupedTaskContainsTask(taskId)
     }
 
     fun onDestroy() {
@@ -95,9 +108,24 @@ class TaskbarDesktopModeController(
         displayInfoChangeSafeCloseable = null
     }
 
-    private fun updateTaskbarUiState() {
+    @VisibleForTesting
+    fun updateTaskbarUiState() {
         val info = DisplayController.getInfo(taskbarActivityContext)
-        taskbarUiState.showDesktopTaskbarForFreeformDisplay =
-            info.showDesktopTaskbarForFreeformDisplay
+        val oldState = taskbarUiState.showDesktopTaskbarForFreeformDisplay
+        val newState = info.showDesktopTaskbarForFreeformDisplay
+        taskbarUiState.showDesktopTaskbarForFreeformDisplay = newState
+        if (oldState != newState && ::taskbarControllers.isInitialized) {
+            Log.d(
+                TAG,
+                "showDesktopTaskbarForFreeformDisplay changed from $oldState to $newState " +
+                    "on display=${taskbarActivityContext.displayId}, updating insets touchability",
+            )
+            taskbarControllers.taskbarInsetsController
+                .onTaskbarOrBubblebarWindowHeightOrInsetsChanged()
+        }
+    }
+
+    companion object {
+        private const val TAG = "TaskbarDesktopModeController"
     }
 }

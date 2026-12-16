@@ -18,10 +18,14 @@ package com.android.launcher3.touch;
 import static android.view.MotionEvent.INVALID_POINTER_ID;
 
 import static com.android.launcher3.MotionEventsUtils.isTrackpadMotionEvent;
+import static com.android.launcher3.MotionEventsUtils.isTrackpadMultiFingerSwipe;
+import static com.android.launcher3.MotionEventsUtils.isTrackpadScroll;
+import static com.android.launcher3.Utilities.shouldEnableMouseInteractionChanges;
 
 import android.content.Context;
 import android.graphics.PointF;
 import android.util.Log;
+import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.ViewConfiguration;
@@ -70,6 +74,7 @@ public abstract class BaseSwipeDetector {
 
     protected boolean mIgnoreSlopWhenSettling;
     protected Context mContext;
+    private boolean mIgnoreMouseDrag;
 
     private enum ScrollState {
         IDLE,
@@ -78,11 +83,12 @@ public abstract class BaseSwipeDetector {
     }
 
     protected BaseSwipeDetector(@NonNull Context context, @NonNull ViewConfiguration config,
-            boolean isRtl) {
+            boolean isRtl, boolean ignoreMouseDrag) {
         mTouchSlop = config.getScaledTouchSlop();
         mMaxVelocity = config.getScaledMaximumFlingVelocity();
         mIsRtl = isRtl;
         mContext = context;
+        mIgnoreMouseDrag = ignoreMouseDrag;
         mReleaseVelocity = mContext.getResources()
                 .getDimensionPixelSize(R.dimen.base_swift_detector_fling_release_velocity);
     }
@@ -138,6 +144,13 @@ public abstract class BaseSwipeDetector {
     }
 
     public boolean onTouchEvent(MotionEvent ev) {
+        if (mIgnoreMouseDrag
+                && ev.getSource() == InputDevice.SOURCE_MOUSE
+                && !isTrackpadScroll(ev) && !isTrackpadMultiFingerSwipe(ev)
+                && shouldEnableMouseInteractionChanges(mContext)) {
+            return false;
+        }
+
         int actionMasked = ev.getActionMasked();
         if (actionMasked == MotionEvent.ACTION_DOWN && mVelocityTracker != null) {
             mVelocityTracker.clear();

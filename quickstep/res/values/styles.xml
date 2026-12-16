@@ -31,17 +31,17 @@
 
     <style name="TextAppearance.GestureTutorial.MainTitle.Home"
         parent="TextAppearance.GestureTutorial.MainTitle">
-        <item name="android:textColor">?attr/onContainerHome</item>
+        <item name="android:textColor">?attr/onSurfaceHome</item>
     </style>
 
     <style name="TextAppearance.GestureTutorial.MainTitle.Back"
         parent="TextAppearance.GestureTutorial.MainTitle">
-        <item name="android:textColor">?attr/onContainerBack</item>
+        <item name="android:textColor">?attr/onSurfaceBack</item>
     </style>
 
     <style name="TextAppearance.GestureTutorial.MainTitle.Overview"
         parent="TextAppearance.GestureTutorial.MainTitle">
-        <item name="android:textColor">?attr/onContainerOverview</item>
+        <item name="android:textColor">?attr/primaryOverview</item>
     </style>
 
     <style name="TextAppearance.GestureTutorial.MainTitle.Success.Home"
@@ -54,7 +54,7 @@
 
     <style name="TextAppearance.GestureTutorial.MainTitle.Success.Overview"
         parent="TextAppearance.GestureTutorial.MainTitle.Overview">
-        <item name="android:textColor">?attr/onContainerOverview</item>
+        <item name="android:textColor">?attr/primaryOverview</item>
     </style>
 
     <style name="TextAppearance.GestureTutorial.Subtitle"
@@ -67,17 +67,17 @@
 
     <style name="TextAppearance.GestureTutorial.Subtitle.Home"
         parent="TextAppearance.GestureTutorial.Subtitle">
-        <item name="android:textColor">?attr/onContainerHome</item>
+        <item name="android:textColor">?attr/onSurfaceHome</item>
     </style>
 
     <style name="TextAppearance.GestureTutorial.Subtitle.Back"
         parent="TextAppearance.GestureTutorial.Subtitle">
-        <item name="android:textColor">?attr/onContainerBack</item>
+        <item name="android:textColor">?attr/onSurfaceBack</item>
     </style>
 
     <style name="TextAppearance.GestureTutorial.Subtitle.Overview"
         parent="TextAppearance.GestureTutorial.Subtitle">
-        <item name="android:textColor">?attr/onContainerOverview</item>
+        <item name="android:textColor">?attr/primaryOverview</item>
     </style>
 
     <style name="TextAppearance.GestureTutorial.Subtitle.Success.Home"
@@ -90,7 +90,7 @@
 
     <style name="TextAppearance.GestureTutorial.Subtitle.Success.Overview"
         parent="TextAppearance.GestureTutorial.Subtitle">
-        <item name="android:textColor">?attr/onContainerOverview</item>
+        <item name="android:textColor">?attr/primaryOverview</item>
     </style>
 
     <style name="TextAppearance.GestureTutorial.Feedback.Title"
@@ -188,17 +188,17 @@
 
     <style name="TextAppearance.GestureTutorial.ButtonLabel.Home"
         parent="TextAppearance.GestureTutorial.ButtonLabel">
-        <item name="android:textColor">?attr/containerHome</item>
+        <item name="android:textColor">?attr/onPrimaryHome</item>
     </style>
 
     <style name="TextAppearance.GestureTutorial.ButtonLabel.Back"
         parent="TextAppearance.GestureTutorial.ButtonLabel">
-        <item name="android:textColor">?attr/containerBack</item>
+        <item name="android:textColor">?attr/onPrimaryBack</item>
     </style>
 
     <style name="TextAppearance.GestureTutorial.ButtonLabel.Overview"
         parent="TextAppearance.GestureTutorial.ButtonLabel">
-        <item name="android:textColor">?attr/containerOverview</item>
+        <item name="android:textColor">?attr/onPrimaryOverview</item>
     </style>
 
     <style name="TextAppearance.GestureTutorial.CancelButtonLabel"
@@ -265,7 +265,6 @@
         <item name="android:includeFontPadding">false</item>
         <item name="android:colorControlHighlight">?attr/workspaceTextColor</item>
         <item name="android:maxLines">1</item>
-        <item name="android:singleLine">true</item>
         <item name="android:ellipsize">end</item>
         <item name="android:background">@drawable/overview_action_button_background</item>
     </style>
@@ -329,10 +328,22 @@
         <item name="surfaceContainer">@color/materialColorSurfaceContainerLow</item>
         <item name="containerHome">@color/materialColorPrimaryContainer</item>
         <item name="onContainerHome">@color/materialColorOnPrimaryContainer</item>
+        <item name="onSurfaceHome">@color/materialColorOnSurface</item>
+        <item name="onPrimaryHome">@color/materialColorOnPrimary</item>
+        <item name="primaryHome">@color/materialColorPrimary</item>
+        <item name="primaryContainerHome">@color/materialColorPrimaryContainer</item>
         <item name="containerBack">@color/materialColorSecondaryContainer</item>
         <item name="onContainerBack">@color/materialColorOnSecondaryContainer</item>
+        <item name="onSurfaceBack">@color/materialColorOnSurface</item>
+        <item name="onPrimaryBack">@color/materialColorOnSecondary</item>
+        <item name="primaryBack">@color/materialColorSecondary</item>
+        <item name="primaryContainerBack">@color/materialColorSecondaryContainer</item>
         <item name="containerOverview">@color/materialColorTertiaryContainer</item>
         <item name="onContainerOverview">@color/materialColorOnTertiaryContainer</item>
+        <item name="onSurfaceOverview">@color/materialColorOnSurface</item>
+        <item name="onPrimaryOverview">@color/materialColorOnTertiary</item>
+        <item name="primaryOverview">@color/materialColorTertiary</item>
+        <item name="primaryContainerOverview">@color/materialColorTertiaryContainer</item>
     </style>
 
     <style name="rotate_prompt_title" parent="TextAppearance.GestureTutorial.Dialog.Title">
@@ -384,9 +395,9 @@
     </style>
 
     <style name="AllAppsBlurStyle">
-        <item name="allAppsScrimColor">@color/shade_panel_scrim_color</item>
+        <item name="allAppsScrimColor">@color/launcher_scrim_color</item>
         <item name="groupHighlight">@color/customColorSurfaceEffect1</item>
-        <item name="focusHighlight">@color/customColorSurfaceEffect2</item>
+        <item name="focusHighlight">@color/materialColorSurface</item>
         <item name="allAppsSurfaceLow">@color/customColorSurfaceEffect0</item>
         <item name="allAppsSurfaceHighest">@color/customColorSurfaceEffect2</item>
         <item name="allAppsUnselectedTab">@color/customColorSurfaceEffect2</item>
@@ -400,9 +411,9 @@
         <item name="overviewScrimColor">?attr/overviewScrimColorBlur</item>
         <item name="overviewActionsContainerStyle">@style/OverviewActionsContainerBlur</item>
         <item name="overviewActionButtonStyle">@style/OverviewActionButton.Blur</item>
-        <item name="overviewScrimForegroundPrimary">?attr/overviewScrimForegroundPrimaryBlur</item>
-        <item name="overviewScrimForegroundSecondary">?attr/overviewScrimForegroundSecondaryBlur
-        </item>
+        <item name="overviewEmptyRecentsBackgroundColor">?attr/overviewEmptyRecentsBackgroundColorBlur</item>
+        <item name="desktopTaskBackgroundColor">?attr/desktopTaskBackgroundColorBlur</item>
+        <item name="desktopTaskForegroundColor">?attr/desktopTaskForegroundColorBlur</item>
         <item name="addDesktopButtonBackgroundDrawable">@drawable/overview_action_button_background_blur</item>
 
     </style>
@@ -411,8 +422,9 @@
         <item name="overviewScrimColor">?attr/overviewScrimColorFallback</item>
         <item name="overviewActionsContainerStyle">@style/OverviewActionsContainer</item>
         <item name="overviewActionButtonStyle">@style/OverviewActionButton</item>
-        <item name="overviewScrimForegroundPrimary">@android:color/transparent</item>
-        <item name="overviewScrimForegroundSecondary">@android:color/transparent</item>
+        <item name="overviewEmptyRecentsBackgroundColor">@android:color/transparent</item>
+        <item name="desktopTaskBackgroundColor">?attr/desktopTaskBackgroundColorFallback</item>
+        <item name="desktopTaskForegroundColor">?attr/desktopTaskForegroundColorFallback</item>
         <item name="addDesktopButtonBackgroundDrawable">@drawable/overview_action_button_background</item>
     </style>
 

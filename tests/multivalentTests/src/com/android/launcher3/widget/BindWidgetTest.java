@@ -345,8 +345,6 @@ public class BindWidgetTest extends BaseLauncherActivityTest<Launcher> {
                 new ComponentName(pkg, "com.test.widgetprovider"));
         item.spanX = 2;
         item.spanY = 2;
-        item.minSpanX = 2;
-        item.minSpanY = 2;
         item.cellX = 0;
         item.cellY = 1;
         item.container = LauncherSettings.Favorites.CONTAINER_DESKTOP;

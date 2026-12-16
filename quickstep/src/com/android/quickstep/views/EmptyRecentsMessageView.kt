@@ -19,14 +19,25 @@ package com.android.quickstep.views
 import android.content.Context
 import android.util.AttributeSet
 import android.widget.FrameLayout
-import kotlin.math.max
+import com.android.launcher3.util.KFloatProperty
+import com.android.launcher3.util.MultiPropertyDelegate
+import com.android.launcher3.util.MultiValueAlpha
 
 class EmptyRecentsMessageView
 @JvmOverloads
 constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context, attrs) {
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        val squareSize = max(measuredWidth, measuredHeight)
-        setMeasuredDimension(squareSize, squareSize)
+
+    private val combinedAlpha = MultiValueAlpha(this, AlphaChannels.entries.size)
+    var contentAlpha by MultiPropertyDelegate(combinedAlpha, AlphaChannels.CONTENT)
+    private var stateAlpha by MultiPropertyDelegate(combinedAlpha, AlphaChannels.STATE)
+
+    companion object {
+        enum class AlphaChannels {
+            CONTENT,
+            STATE,
+        }
+
+        @JvmField
+        val STATE_ALPHA = KFloatProperty(EmptyRecentsMessageView::stateAlpha)
     }
 }

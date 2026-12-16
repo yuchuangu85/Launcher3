@@ -13,10 +13,18 @@ Copyright (C) 2021 The Android Open Source Project
     See the License for the specific language governing permissions and
     limitations under the License.
 -->
-<rotate
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/ic_widget_height_increase"
-    android:pivotX="50%"
-    android:pivotY="50%"
-    android:fromDegrees="90"
-    android:toDegrees="90" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="@color/materialColorOnSurface">
+  <group
+      android:pivotX="12"
+      android:pivotY="12"
+      android:rotation="90">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="@string/widget_resize_height_increase_path"/>
+  </group>
+</vector>

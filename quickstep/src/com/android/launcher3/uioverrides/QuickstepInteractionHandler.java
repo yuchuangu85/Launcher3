@@ -22,6 +22,7 @@ import android.app.ActivityOptions;
 import android.app.ActivityTaskManager;
 import android.app.PendingIntent;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.RemoteException;
 import android.util.Log;
 import android.util.Pair;
@@ -60,7 +61,7 @@ class QuickstepInteractionHandler implements RemoteViews.InteractionHandler,
         LauncherAppWidgetHostView hostView = findHostViewAncestor(view);
         if (hostView == null) {
             Log.e(TAG, "View did not have a LauncherAppWidgetHostView ancestor.");
-            return RemoteViews.startPendingIntent(hostView, pendingIntent,
+            return RemoteViews.startPendingIntent(view, pendingIntent,
                     remoteResponse.getLaunchOptions(view));
         }
         if (mLauncher.isSplitSelectionActive()) {
@@ -73,7 +74,11 @@ class QuickstepInteractionHandler implements RemoteViews.InteractionHandler,
         Pair<Intent, ActivityOptions> options = remoteResponse.getLaunchOptions(view);
         ActivityOptionsWrapper activityOptions = mLauncher.getAppTransitionManager()
                 .getActivityLaunchOptions(hostView, (ItemInfo) hostView.getTag());
-        if (!pendingIntent.isActivity()) {
+        if (!pendingIntent.isActivity()
+                && activityOptions.options.getRemoteAnimationAdapter() != null
+                && mLauncher.checkSelfPermission(
+                        "android.permission.CONTROL_REMOTE_APP_TRANSITION_ANIMATIONS")
+                        == PackageManager.PERMISSION_GRANTED) {
             // In the event this pending intent eventually launches an activity, i.e. a trampoline,
             // use the Quickstep transition animation.
             try {
@@ -81,7 +86,8 @@ class QuickstepInteractionHandler implements RemoteViews.InteractionHandler,
                         .registerRemoteAnimationForNextActivityStart(
                                 pendingIntent.getCreatorPackage(),
                                 activityOptions.options.getRemoteAnimationAdapter(),
-                                activityOptions.options.getLaunchCookie());
+                                activityOptions.options.getLaunchCookie() != null
+                                        ? activityOptions.options.getLaunchCookie().binder : null);
             } catch (RemoteException e) {
                 // Do nothing.
             }

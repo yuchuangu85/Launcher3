@@ -17,11 +17,14 @@
 package com.android.quickstep.recents.data
 
 import android.app.KeyguardManager
+import android.os.UserManager
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
 import javax.inject.Inject
 
-class UserLockedRepository @Inject constructor(private val keyguardManager: KeyguardManager) :
+class UserLockedRepository
+@Inject
+constructor(private val keyguardManager: KeyguardManager, private val userManager: UserManager) :
     UserLockedStateRepository {
     private val cache: ConcurrentMap<Int, Boolean> = ConcurrentHashMap()
 
@@ -30,5 +33,7 @@ class UserLockedRepository @Inject constructor(private val keyguardManager: Keyg
     }
 
     override fun getIsUserLocked(userId: Int) =
-        cache.getOrPut(userId) { keyguardManager.isDeviceLocked(userId) }
+        cache.getOrPut(userId) {
+            userManager.isManagedProfile(userId) && keyguardManager.isDeviceLocked(userId)
+        }
 }

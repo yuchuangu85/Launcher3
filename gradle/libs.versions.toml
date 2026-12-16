@@ -9,7 +9,7 @@ protobufPlugin = "0.9.4"
 
 coreKtx = "1.19.0"
 annotation = "1.9.1"
-composeBom = "2026.08.00"
+composeBom = "2026.11.01"
 materialIconsExtended = "1.7.8"
 activityCompose = "1.13.0"
 fragment = "1.9.0"
@@ -75,6 +75,7 @@ protobuf-javalite = { group = "com.google.protobuf", name = "protobuf-javalite",
 javax-annotation-api = { group = "javax.annotation", name = "javax.annotation-api", version.ref = "javaxAnnotation" }
 jsr305 = { group = "com.google.code.findbugs", name = "jsr305", version.ref = "jsr305" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+kotlinx-atomicfu = { group = "org.jetbrains.kotlinx", name = "atomicfu-jvm", version = "0.28.0" }
 dagger = { group = "com.google.dagger", name = "dagger", version.ref = "dagger" }
 dagger-compiler = { group = "com.google.dagger", name = "dagger-compiler", version.ref = "dagger" }
 javax-inject = { group = "javax.inject", name = "javax.inject", version.ref = "javaxInject" }

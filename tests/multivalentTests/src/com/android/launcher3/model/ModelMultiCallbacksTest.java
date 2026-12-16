@@ -42,12 +42,12 @@ import com.android.launcher3.LauncherModel;
 import com.android.launcher3.model.BgDataModel.Callbacks;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.WorkspaceData;
+import com.android.launcher3.util.DummyAppManager;
 import com.android.launcher3.util.Executors;
 import com.android.launcher3.util.LauncherLayoutBuilder;
 import com.android.launcher3.util.ModelTestExtensions;
 import com.android.launcher3.util.PackageUserKey;
 import com.android.launcher3.util.SandboxApplication;
-import com.android.launcher3.util.TestUtil;
 
 import org.junit.After;
 import org.junit.Rule;
@@ -76,7 +76,7 @@ public class ModelMultiCallbacksTest {
 
     @After
     public void tearDown() throws Exception {
-        TestUtil.uninstallDummyApp();
+        DummyAppManager.uninstallDummyApp();
     }
 
     private ModelLauncherCallbacks getCallbacks() {
@@ -122,7 +122,7 @@ public class ModelMultiCallbacksTest {
     @SkipOnDeviceless // shell commands
     @Test
     public void testTwoCallbacks_receiveUpdates() throws Exception {
-        TestUtil.uninstallDummyApp();
+        DummyAppManager.uninstallDummyApp();
 
         setupWorkspacePages(1);
 
@@ -136,28 +136,28 @@ public class ModelMultiCallbacksTest {
         assertTrue(cb2.allApps().contains(TEST_PACKAGE));
 
         // Install package 1
-        TestUtil.installDummyApp();
-        getCallbacks().onPackageAdded(TestUtil.DUMMY_PACKAGE, Process.myUserHandle());
+        DummyAppManager.installDummyAppForUser();
+        getCallbacks().onPackageAdded(DummyAppManager.DUMMY_PACKAGE, Process.myUserHandle());
         waitForLoaderAndTempMainThread();
-        assertTrue(cb1.allApps().contains(TestUtil.DUMMY_PACKAGE));
-        assertTrue(cb2.allApps().contains(TestUtil.DUMMY_PACKAGE));
+        assertTrue(cb1.allApps().contains(DummyAppManager.DUMMY_PACKAGE));
+        assertTrue(cb2.allApps().contains(DummyAppManager.DUMMY_PACKAGE));
 
         // Uninstall package 2
-        TestUtil.uninstallDummyApp();
-        getCallbacks().onPackageRemoved(TestUtil.DUMMY_PACKAGE, Process.myUserHandle());
+        DummyAppManager.uninstallDummyApp();
+        getCallbacks().onPackageRemoved(DummyAppManager.DUMMY_PACKAGE, Process.myUserHandle());
         waitForLoaderAndTempMainThread();
-        assertFalse(cb1.allApps().contains(TestUtil.DUMMY_PACKAGE));
-        assertFalse(cb2.allApps().contains(TestUtil.DUMMY_PACKAGE));
+        assertFalse(cb1.allApps().contains(DummyAppManager.DUMMY_PACKAGE));
+        assertFalse(cb2.allApps().contains(DummyAppManager.DUMMY_PACKAGE));
 
         // Unregister a callback and verify updates no longer received
         Executors.MAIN_EXECUTOR.execute(() -> getModel().removeCallbacks(cb2));
-        TestUtil.installDummyApp();
-        getCallbacks().onPackageAdded(TestUtil.DUMMY_PACKAGE, Process.myUserHandle());
+        DummyAppManager.installDummyAppForUser();
+        getCallbacks().onPackageAdded(DummyAppManager.DUMMY_PACKAGE, Process.myUserHandle());
         waitForLoaderAndTempMainThread();
 
         // cb2 didn't get the update
-        assertTrue(cb1.allApps().contains(TestUtil.DUMMY_PACKAGE));
-        assertFalse(cb2.allApps().contains(TestUtil.DUMMY_PACKAGE));
+        assertTrue(cb1.allApps().contains(DummyAppManager.DUMMY_PACKAGE));
+        assertFalse(cb2.allApps().contains(DummyAppManager.DUMMY_PACKAGE));
     }
 
     private void waitForLoaderAndTempMainThread() throws Exception {

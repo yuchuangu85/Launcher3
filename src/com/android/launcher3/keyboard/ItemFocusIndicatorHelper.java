@@ -28,8 +28,8 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.util.FloatProperty;
 import android.view.View;
+import android.view.ViewTreeObserver;
 
-import com.android.launcher3.Flags;
 import com.android.launcher3.R;
 
 /**
@@ -96,11 +96,14 @@ public abstract class ItemFocusIndicatorHelper<T> implements AnimatorUpdateListe
     private float mRadius;
     private float mInnerRadius;
 
+    private final ViewTreeObserver.OnWindowFocusChangeListener mWindowFocusListener =
+            this::onWindowFocusChanged;
+
     public ItemFocusIndicatorHelper(View container, int... colors) {
         mContainer = container;
 
         mPaint.setColor(0xFF000000 | colors[0]);
-        if (Flags.enableFocusOutline() && colors.length > 1) {
+        if (colors.length > 1) {
             mPaint.setStyle(Paint.Style.STROKE);
             mPaint.setStrokeWidth(container.getResources().getDimensionPixelSize(
                     R.dimen.focus_outline_stroke_width));
@@ -122,6 +125,25 @@ public abstract class ItemFocusIndicatorHelper<T> implements AnimatorUpdateListe
 
         setAlpha(0);
         mShift = 0;
+
+        mContainer.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                v.getViewTreeObserver().addOnWindowFocusChangeListener(mWindowFocusListener);
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                v.getViewTreeObserver().removeOnWindowFocusChangeListener(mWindowFocusListener);
+            }
+        });
+        if (mContainer.isAttachedToWindow()) {
+            mContainer.getViewTreeObserver().addOnWindowFocusChangeListener(mWindowFocusListener);
+        }
+    }
+
+    private void onWindowFocusChanged(boolean hasWindowFocus) {
+        invalidateDirty();
     }
 
     protected void setAlpha(float alpha) {
@@ -155,20 +177,18 @@ public abstract class ItemFocusIndicatorHelper<T> implements AnimatorUpdateListe
 
         Rect newRect = getDrawRect();
         if (newRect != null) {
-            if (Flags.enableFocusOutline()) {
-                int strokeWidth = (int) mPaint.getStrokeWidth();
-                // Inset for inner outline. Stroke is drawn with half outside and half inside
-                // the view. Inset by half stroke width to move the whole stroke inside the view
-                // and avoid other views occluding it. Inset one more stroke width to leave space
-                // for outer outline.
-                newRect.inset((int) (strokeWidth * 1.5), (int) (strokeWidth * 1.5));
-                c.drawRoundRect((float) newRect.left, (float) newRect.top,
-                        (float) newRect.right, (float) newRect.bottom,
-                        mInnerRadius, mInnerRadius, mInnerPaint);
+            int strokeWidth = (int) mPaint.getStrokeWidth();
+            // Inset for inner outline. Stroke is drawn with half outside and half inside
+            // the view. Inset by half stroke width to move the whole stroke inside the view
+            // and avoid other views occluding it. Inset one more stroke width to leave space
+            // for outer outline.
+            newRect.inset((int) (strokeWidth * 1.5), (int) (strokeWidth * 1.5));
+            c.drawRoundRect((float) newRect.left, (float) newRect.top,
+                    (float) newRect.right, (float) newRect.bottom,
+                    mInnerRadius, mInnerRadius, mInnerPaint);
 
-                // Inset outward for drawing outer outline
-                newRect.inset(-strokeWidth, -strokeWidth);
-            }
+            // Inset outward for drawing outer outline
+            newRect.inset(-strokeWidth, -strokeWidth);
             mDirtyRect.set(newRect);
             c.drawRoundRect((float) mDirtyRect.left, (float) mDirtyRect.top,
                     (float) mDirtyRect.right, (float) mDirtyRect.bottom,
@@ -251,7 +271,7 @@ public abstract class ItemFocusIndicatorHelper<T> implements AnimatorUpdateListe
     protected void setCurrentItem(T item) {
         mCurrentItem = item;
         // Set it to end value directly to skip the animation for outline
-        mShift = Flags.enableFocusOutline() ? 1 : 0;
+        mShift = 1;
         mTargetItem = null;
     }
 

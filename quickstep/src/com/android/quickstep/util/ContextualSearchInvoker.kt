@@ -28,6 +28,7 @@ import com.android.internal.app.AssistUtils
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.logging.StatsLogManager
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_LAUNCH_ASSISTANT_FAILED_SERVICE_ERROR
+import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_LAUNCH_OMNI_ATTEMPTED_OVER_BIOMETRIC_PROMPT
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_LAUNCH_OMNI_ATTEMPTED_OVER_KEYGUARD
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_LAUNCH_OMNI_ATTEMPTED_OVER_NOTIFICATION_SHADE
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_LAUNCH_OMNI_ATTEMPTED_SPLITSCREEN
@@ -40,6 +41,7 @@ import com.android.quickstep.OverviewComponentObserver
 import com.android.quickstep.SystemUiProxy
 import com.android.quickstep.TopTaskTracker
 import com.android.quickstep.views.RecentsView
+import com.android.systemui.shared.Flags
 import com.android.systemui.shared.system.QuickStepContract
 import javax.inject.Inject
 
@@ -137,7 +139,7 @@ internal constructor(
      */
     @JvmOverloads
     fun show(entryPoint: Int, config: ContextualSearchConfig? = null): Boolean {
-        return if (!runContextualSearchInvocationChecksAndLogFailures()) false
+        return if (!runContextualSearchInvocationChecksAndLogFailures(config)) false
         else invokeContextualSearchUnchecked(entryPoint, config = config)
     }
 
@@ -147,7 +149,10 @@ internal constructor(
      *
      * @return true if availability checks were successful, false otherwise.
      */
-    fun runContextualSearchInvocationChecksAndLogFailures(): Boolean {
+    @JvmOverloads
+    fun runContextualSearchInvocationChecksAndLogFailures(
+        config: ContextualSearchConfig? = null
+    ): Boolean {
         if (
             contextualSearchManager == null ||
                 !context.packageManager.hasSystemFeature(FEATURE_CONTEXTUAL_SEARCH)
@@ -174,7 +179,12 @@ internal constructor(
                 return false
             }
         }
-        if (isInSplitscreen()) {
+        if (Flags.disableCtsOnBiometricPrompt() && isBiometricPromptShowing()) {
+            Log.i(TAG, "Contextual Search invocation failed: biometric prompt")
+            statsLogManager.logger().log(LAUNCHER_LAUNCH_OMNI_ATTEMPTED_OVER_BIOMETRIC_PROMPT)
+            return false
+        }
+        if (isInSplitscreen(config)) {
             Log.i(TAG, "Contextual Search invocation attempted: splitscreen")
             statsLogManager.logger().log(LAUNCHER_LAUNCH_OMNI_ATTEMPTED_SPLITSCREEN)
             if (!contextualSearchStateManager.isInvocationAllowedInSplitscreen) {
@@ -228,8 +238,9 @@ internal constructor(
         return true
     }
 
-    private fun isInSplitscreen(): Boolean {
-        return topTaskTracker.getRunningSplitTaskIds().isNotEmpty()
+    private fun isInSplitscreen(config: ContextualSearchConfig? = null): Boolean {
+        val displayId = config?.displayId ?: DEFAULT_DISPLAY
+        return topTaskTracker.getRunningSplitTaskIds(displayId).isNotEmpty()
     }
 
     private fun isNotificationShadeShowing(): Boolean {
@@ -238,6 +249,10 @@ internal constructor(
 
     private fun isKeyguardShowing(): Boolean {
         return systemUiProxy.lastSystemUiStateFlags and KEYGUARD_SHOWING_SYSUI_FLAGS != 0L
+    }
+
+    private fun isBiometricPromptShowing(): Boolean {
+        return systemUiProxy.lastSystemUiStateFlags and BIOMETRIC_PROMPT_SHOWING_SYSUI_FLAGS != 0L
     }
 
     @VisibleForTesting
@@ -279,5 +294,7 @@ internal constructor(
             (QuickStepContract.SYSUI_STATE_BOUNCER_SHOWING or
                 QuickStepContract.SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING or
                 QuickStepContract.SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING_OCCLUDED)
+        const val BIOMETRIC_PROMPT_SHOWING_SYSUI_FLAGS =
+            QuickStepContract.SYSUI_STATE_BIOMETRIC_PROMPT_SHOWING
     }
 }

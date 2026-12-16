@@ -15,7 +15,7 @@
  */
 package com.android.launcher3.taskbar;
 
-import static com.android.launcher3.Flags.enableTaskbarUiThread;
+import static com.android.launcher3.desktop.DesktopStateProvider.getDesktopState;
 import static com.android.launcher3.util.Executors.getTaskbarUiThread;
 
 import android.annotation.SuppressLint;
@@ -29,12 +29,17 @@ import android.os.UserHandle;
 import android.view.LayoutInflater;
 import android.view.View;
 
+import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleOwner;
 import androidx.lifecycle.LifecycleRegistry;
 
 import com.android.launcher3.LifecycleTracker;
 import com.android.launcher3.dagger.LauncherComponentProvider;
+import com.android.launcher3.model.data.ItemInfo;
+import com.android.launcher3.popup.PopupContainer;
+import com.android.launcher3.popup.PopupContainerWithArrow;
 import com.android.launcher3.popup.SystemShortcut;
+import com.android.launcher3.popup.TaskbarPopupItemDragHandler;
 import com.android.launcher3.taskbar.bubbles.BubbleActivityStarter;
 import com.android.launcher3.util.BaseContext;
 import com.android.launcher3.util.LifecycleRegistryWrapper;
@@ -64,11 +69,7 @@ public abstract class BaseTaskbarContext extends BaseContext
                 windowContext,
                 Themes.getActivityThemeRes(windowContext),
                 /* destroyOnDetach= */ true,
-                /* lifecycleRegistryProvider= */
-                (owner, uiExecutor) ->
-                        enableTaskbarUiThread()
-                                ? new LifecycleRegistryWrapper(owner, uiExecutor)
-                                : new LifecycleRegistryWrapper(owner)
+                /* lifecycleRegistryProvider= */ LifecycleRegistryWrapper::new
         );
         mDisplayId = displayId;
         mIsPrimaryDisplay = isPrimaryDisplay;
@@ -146,6 +147,11 @@ public abstract class BaseTaskbarContext extends BaseContext
      */
     public abstract  boolean showDesktopTaskbarForFreeformDisplay();
 
+    @Override
+    public boolean shouldShowHomeBehindDesktop() {
+        return getDesktopState(this).shouldShowHomeBehindDesktop(getDisplayId());
+    }
+
     /**
      * Returns screen size.
      */
@@ -162,6 +168,13 @@ public abstract class BaseTaskbarContext extends BaseContext
     }
 
     public void onDestroy() {
+        // Force synchronous lifecycle destruction. When the taskbar UI thread is enabled,
+        // the view detach event (which normally triggers onViewDestroyed()) is posted to
+        // that thread and can be delayed, causing leak detectors in tests to run before
+        // the lifecycle is destroyed and closeOnDestroy listeners are unregistered.
+        if (getLifecycle().getCurrentState() != Lifecycle.State.DESTROYED) {
+            onViewDestroyed();
+        }
         // Since TaskbarDragLayer is removed from view hierarchy AFTER onDestroy() and it holds ref
         // to TaskbarActivityContext, we add 1s delay to check leaks in order to avoid false
         // positive leak alarms.
@@ -199,4 +212,24 @@ public abstract class BaseTaskbarContext extends BaseContext
      * or AllApps.
      */
     public abstract void onSplitScreenMenuButtonClicked();
+
+    @Override
+    public abstract TaskbarDragController getDragController();
+
+    /**
+     * Returns the interaction policy controller for the taskbar.
+     */
+    public abstract TaskbarInteractionPolicyController getInteractionPolicyController();
+
+    @Override
+    public void configurePopupContainer(PopupContainer<?> popup, ItemInfo itemInfo) {
+        if (popup instanceof PopupContainerWithArrow<?> arrowPopup) {
+            arrowPopup.setItemDragHandler(new TaskbarPopupItemDragHandler(this));
+        }
+        popup.setDeepShortcutDragHandler(new TaskbarDeepShortcutDragHandler(this));
+        popup.setUpdateIconUi(false);
+        // Make focusable to receive back events
+        onPopupVisibilityChanged(true);
+        popup.addOnCloseCallback(() -> getDragLayer().post(() -> onPopupVisibilityChanged(false)));
+    }
 }

@@ -16,16 +16,19 @@
 
 package com.android.launcher3.popup
 
-import android.content.Context
 import android.view.View
-import com.android.launcher3.dragndrop.LauncherDragController
+import com.android.launcher3.Flags
+import com.android.launcher3.LauncherModel
+import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.model.data.WorkspaceItemFactory
+import com.android.launcher3.util.ShortcutUtil
 import com.android.launcher3.views.ActivityContext
 
 /**
  * Controller interface for popups. It handles actions for the popups such as showing and dismissing
  * popups.
  */
-interface PopupController<T> where T : Context, T : ActivityContext {
+interface PopupController {
     /**
      * Shows the popup when called.
      *
@@ -34,32 +37,42 @@ interface PopupController<T> where T : Context, T : ActivityContext {
     fun show(view: View): Popup?
 
     /** Dismisses the popup when called. */
-    fun dismiss()
+    fun dismiss() {}
 
     /** Factory for making a popup controller. */
     companion object PopupControllerFactory {
-        /**
-         * Creates a popup controller.
-         *
-         * @param popupDataRepository has the popup data for each item.
-         * @param dragController handles drag actions.
-         * @return a new PopupController.
-         */
-        fun <T> createPopupController(
-            popupDataRepository: PopupDataRepository,
-            dragController: LauncherDragController,
-        ): PopupController<T> where T : Context, T : ActivityContext? {
-            return PopupControllerForExtraHomeScreenItems(popupDataRepository, dragController)
-        }
 
-        /**
-         * Creates a popup controller.
-         *
-         * @return a new PopupController.
-         */
-        fun <T> createPopupController(): PopupController<T>
-            where T : Context, T : ActivityContext? {
-            return PopupControllerForAppIcon()
-        }
+        /** Creates a popup controller */
+        fun createPopupController(activityContext: ActivityContext): PopupController =
+            if (shouldUseInjectablePopupController())
+                activityContext.activityComponent.popupController
+            else
+                PopupControllerForExtraHomeScreenItems(
+                    activityContext.activityComponent.popupDataRepository,
+                    activityContext.dragController,
+                )
+
+        /** Creates a popup controller for app icons */
+        fun createPopupControllerForAppIcons(activityContext: ActivityContext): PopupController =
+            if (shouldUseInjectablePopupController())
+                activityContext.activityComponent.popupController
+            else PopupControllerForAppIcon()
+
+        @JvmStatic
+        fun shouldUseInjectablePopupController() =
+            Flags.injectablePopupController() &&
+                Flags.expandableLongPressMenu() &&
+                LauncherModel.useModelRepositoryBinding()
+
+        /** Converts the provided view tag into an [ItemInfo] for dragging */
+        @JvmStatic
+        fun ActivityContext.getItemInfoForDragFromViewTag(tag: Any?): ItemInfo? =
+            when {
+                tag is ItemInfo && ShortcutUtil.supportsShortcuts(tag) -> tag
+                tag is WorkspaceItemFactory -> tag.makeWorkspaceItem(asContext())
+                // Prioritize WorkspaceItemFactory over items which do not support shortcuts
+                tag is ItemInfo -> tag
+                else -> null
+            }
     }
 }

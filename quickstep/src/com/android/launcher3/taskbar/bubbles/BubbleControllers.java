@@ -28,7 +28,6 @@ import com.android.launcher3.taskbar.bubbles.stashing.BubbleBarLocationOnDemandL
 import com.android.launcher3.taskbar.bubbles.stashing.BubbleStashController;
 import com.android.launcher3.util.MultiPropertyFactory;
 import com.android.launcher3.util.RunnableList;
-import com.android.wm.shell.Flags;
 import com.android.wm.shell.shared.bubbles.DragZoneFactory;
 import com.android.wm.shell.shared.bubbles.logging.BubbleLog;
 
@@ -99,19 +98,20 @@ public class BubbleControllers {
                 bubbleStashedHandleViewController.orElse(null),
                 taskbarControllers::runAfterInit
         );
-        bubbleBarViewController.init(taskbarControllers, /* bubbleControllers = */ this,
+        bubbleBarViewController.init(
+                taskbarControllers,
+                /* bubbleControllers= */ this,
                 new TaskbarViewPropertiesProvider() {
                     @Override
                     public Rect getTaskbarIconsBounds() {
                         TaskbarViewController tVC = taskbarControllers.taskbarViewController;
-                        return Flags.updateBubbleBarTaskbarIntersection()
-                                ? tVC.getTaskbarIconsBoundsOnScreen()
-                                : tVC.getTransientTaskbarIconLayoutBoundsInParent();
+                        return tVC.getTaskbarIconsBoundsOnScreen();
                     }
 
                     @Override
                     public MultiPropertyFactory<View>.MultiProperty getIconsAlpha() {
-                        return taskbarControllers.taskbarViewController
+                        return taskbarControllers
+                                .taskbarViewController
                                 .getTaskbarIconAlpha()
                                 .get(ALPHA_INDEX_BUBBLE_BAR);
                     }

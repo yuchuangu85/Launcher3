@@ -28,6 +28,7 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.annotation.VisibleForTesting
 import com.android.app.tracing.TraceUtils
 import com.android.launcher3.dagger.LauncherComponentProvider.appComponent
 import com.android.launcher3.display.LauncherDisplayInfo
@@ -39,7 +40,9 @@ import com.android.launcher3.util.SafeCloseable
 import com.android.launcher3.util.SimpleBroadcastReceiver
 import com.android.launcher3.util.SimpleBroadcastReceiver.Companion.actionsFilter
 import com.android.quickstep.DisplayModel
+import com.android.quickstep.SystemUiProxy
 import com.android.quickstep.util.SystemActionConstants
+import com.android.quickstep.util.SystemUiFlagUtils.KEYGUARD_SYSUI_FLAGS
 import com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_NAVIGATION_BAR_DISABLED
 import java.io.PrintWriter
 import java.util.function.IntConsumer
@@ -55,6 +58,7 @@ class PerDisplayTaskbarResource(
     val displayId: Int,
     val navButtonController: TaskbarNavButtonController,
     val isExternalDisplay: Boolean,
+    private val systemUiProxy: SystemUiProxy,
     private val configChangeCallback: (PerDisplayTaskbarResource, configDiff: Int) -> Unit,
 ) : DisplayModel.DisplayResource {
 
@@ -111,6 +115,8 @@ class PerDisplayTaskbarResource(
                         .setPackage(windowContext.packageName),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
+            val keyguardFlags = systemUiProxy.lastSystemUiStateFlags and KEYGUARD_SYSUI_FLAGS
+            sysuiStateFlags = sysuiStateFlags or keyguardFlags
         }
 
     val isTaskbarEnabled: Boolean
@@ -166,10 +172,37 @@ class PerDisplayTaskbarResource(
     /** Calls [callback] when the display properties changes with the corresponding change flags */
     fun setDisplayChangeListener(callback: IntConsumer) {
         displayChangeSafeClosable?.close()
+
+        // Display controller may not have yet started tracking the display (it relies on display
+        // manager listener events which are not guaranteed to have run at the time taskbar per
+        // display resource is created). Observe display added events in display controller, and
+        // reattempt registering the display change callback when the target display gets added.
         displayChangeSafeClosable =
-            windowContext.appComponent.displayController.getListenable(displayId)?.forEachChange(
+            windowContext.appComponent.displayController.addedDisplays.forEach(
                 getTaskbarUiThread()
-            ) { _, flags ->
+            ) { addedId ->
+                if (displayId == addedId) {
+                    debugMsg("Target display $displayId added, updating display change listener")
+                    registerDisplayControllerChangeListener(callback)
+                    // The cached launcher display info has effectively changed - trigger taskbar
+                    // reload to catch up with the changes.
+                    callback.accept(RELEVANT_DISPLAY_CHANGES)
+                }
+            }
+
+        registerDisplayControllerChangeListener(callback)
+    }
+
+    private fun registerDisplayControllerChangeListener(callback: IntConsumer) {
+        val displayListener = windowContext.appComponent.displayController.getListenable(displayId)
+        if (displayListener == null) {
+            debugMsg("Display not yet added when setting display change listener")
+            return
+        }
+
+        displayChangeSafeClosable?.close()
+        displayChangeSafeClosable =
+            displayListener.forEachChange(getTaskbarUiThread()) { _, flags ->
                 if ((flags and LauncherDisplayInfo.CHANGE_DENSITY) != 0) {
                     debugMsg("onDisplayInfoChanged: Display density changed")
                 }
@@ -192,6 +225,7 @@ class PerDisplayTaskbarResource(
     private fun removeExistingTaskbar() {
         taskbar?.onDestroy()
         taskbar = null
+        rootLayout.removeAllViews()
     }
 
     fun setCurrentTaskbar(activity: TaskbarActivityContext) {
@@ -271,7 +305,8 @@ class PerDisplayTaskbarResource(
                 ActivityInfo.CONFIG_SCREEN_LAYOUT or
                 ActivityInfo.CONFIG_SMALLEST_SCREEN_SIZE
 
-        private const val RELEVANT_DISPLAY_CHANGES =
+        @VisibleForTesting
+        const val RELEVANT_DISPLAY_CHANGES =
             LauncherDisplayInfo.CHANGE_DENSITY or
                 LauncherDisplayInfo.CHANGE_NAVIGATION_MODE or
                 LauncherDisplayInfo.CHANGE_SHOW_DESKTOP_FIRST_TASKBAR or

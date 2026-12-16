@@ -136,6 +136,23 @@ public class SurfaceTransaction {
         }
 
         /**
+         * @param topLeft     the Radius for top left rounded corner to apply to the surface.
+         * @param topRight    the Radius for top right rounded corner to apply to the surface.
+         * @param bottomLeft  the Radius for bottom left rounded corner to apply to the surface.
+         * @param bottomRight the Radius for bottom right rounded corner to apply to the surface.
+         * @return this Builder
+         *
+         * Note: The arguments follow the framework's expected order [TL, TR, BL, BR], not the
+         * standard clockwise order [TL, TR, BR, BL].
+         */
+        public SurfaceProperties setCornerRadius(
+                float topLeft, float topRight, float bottomLeft, float bottomRight) {
+            mTransaction.setCornerRadius(
+                    mSurface, topLeft, topRight, bottomLeft, bottomRight);
+            return this;
+        }
+
+        /**
          * @param radius the Radius for the shadows to apply to the surface.
          * @return this Builder
          */
@@ -182,6 +199,10 @@ public class SurfaceTransaction {
         public Matrix matrix = null;
         public Rect windowCrop = null;
         public float cornerRadius = 0;
+        public float cornerRadiusTl = 0;
+        public float cornerRadiusTr = 0;
+        public float cornerRadiusBl = 0;
+        public float cornerRadiusBr = 0;
         public float shadowRadius = 0;
         public int backgroundBlurRadius = 0;
 
@@ -231,6 +252,16 @@ public class SurfaceTransaction {
         @Override
         public SurfaceProperties setCornerRadius(float radius) {
             this.cornerRadius = radius;
+            return this;
+        }
+
+        @Override
+        public SurfaceProperties setCornerRadius(
+                float topLeft, float topRight, float bottomLeft, float bottomRight) {
+            this.cornerRadiusTl = topLeft;
+            this.cornerRadiusTr = topRight;
+            this.cornerRadiusBl = bottomLeft;
+            this.cornerRadiusBr = bottomRight;
             return this;
         }
 

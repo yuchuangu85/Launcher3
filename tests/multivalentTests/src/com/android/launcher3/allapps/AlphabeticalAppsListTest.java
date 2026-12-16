@@ -40,6 +40,7 @@ import androidx.test.runner.AndroidJUnit4;
 
 import com.android.launcher3.Flags;
 import com.android.launcher3.model.data.AppInfo;
+import com.android.launcher3.util.AppInfoTestUtils;
 import com.android.launcher3.util.TestActivityContext;
 
 import org.junit.Before;
@@ -337,24 +338,31 @@ public class AlphabeticalAppsListTest {
     private AppInfo[] createAppInfoListForMainUser() {
         ComponentName gmailComponentName = new ComponentName(mContext,
                 "com.android.launcher3.tests.Activity" + "Gmail");
-        AppInfo gmailAppInfo = new
-                AppInfo(gmailComponentName, "Gmail", MAIN_HANDLE, new Intent());
+        AppInfo gmailAppInfo = AppInfoTestUtils.createAppInfo(
+                gmailComponentName,
+                "Gmail",
+                MAIN_HANDLE);
         ComponentName driveComponentName = new ComponentName(mContext,
                 "com.android.launcher3.tests.Activity" + "Drive");
-        AppInfo driveAppInfo = new
-                AppInfo(driveComponentName, "Drive", MAIN_HANDLE, new Intent());
+        AppInfo driveAppInfo = AppInfoTestUtils.createAppInfo(
+                driveComponentName,
+                "Drive", MAIN_HANDLE);
         return new AppInfo[]{gmailAppInfo, driveAppInfo};
     }
 
     private AppInfo[] createAppInfoListForPrivateUser() {
         ComponentName privateMessengercomponentName = new ComponentName(mContext,
                 "com.android.launcher3.tests.Activity" + "PrivateMessenger");
-        AppInfo privateMessengerAppInfo = new AppInfo(privateMessengercomponentName,
-                "Private Messenger", PRIVATE_HANDLE, new Intent());
+        AppInfo privateMessengerAppInfo = AppInfoTestUtils.createAppInfo(
+                privateMessengercomponentName,
+                "Private Messenger",
+                PRIVATE_HANDLE);
         ComponentName privateCameraComponentName = new ComponentName(
                 "com.android.launcher3.tests.camera", "CameraActivity");
-        AppInfo privateCameraAppInfo = new AppInfo(privateCameraComponentName,
-                "Private Camera", PRIVATE_HANDLE, new Intent());
+        AppInfo privateCameraAppInfo = AppInfoTestUtils.createAppInfo(
+                privateCameraComponentName,
+                "Private Camera",
+                PRIVATE_HANDLE);
         return new AppInfo[]{privateMessengerAppInfo, privateCameraAppInfo};
     }
 

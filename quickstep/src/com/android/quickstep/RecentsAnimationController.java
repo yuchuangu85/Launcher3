@@ -17,6 +17,7 @@ package com.android.quickstep;
 
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
+import static com.android.wm.shell.Flags.enablePipOnAnyAppSwitch;
 
 import android.os.Bundle;
 import android.os.RemoteException;
@@ -99,7 +100,8 @@ public class RecentsAnimationController {
 
     @UiThread
     public void finishAnimationToApp(@NonNull ActiveGestureLog.CompoundString reason) {
-        finishController(/* toHome= */ false, null, /* sendUserLeaveHint= */ false, reason);
+        final boolean sendUserLeaveHint = enablePipOnAnyAppSwitch();
+        finishController(/* toHome= */ false, null, sendUserLeaveHint, reason);
     }
 
     /** See {@link #finish(boolean, Runnable, boolean, ActiveGestureLog.CompoundString)} */
@@ -108,7 +110,8 @@ public class RecentsAnimationController {
             boolean toHome,
             Runnable onFinishComplete,
             @NonNull ActiveGestureLog.CompoundString reason) {
-        finish(toHome, onFinishComplete, /* sendUserLeaveHint= */ false, reason);
+        final boolean sendUserLeaveHint = enablePipOnAnyAppSwitch();
+        finish(toHome, onFinishComplete, sendUserLeaveHint, reason);
     }
 
     /**

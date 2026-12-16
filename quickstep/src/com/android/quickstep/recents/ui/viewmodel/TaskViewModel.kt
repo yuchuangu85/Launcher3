@@ -29,6 +29,7 @@ import com.android.quickstep.recents.domain.model.TaskLayoutState.DesktopTaskLay
 import com.android.quickstep.recents.domain.model.TaskModel
 import com.android.quickstep.recents.domain.usecase.GetDesktopTaskLayoutStateUseCase
 import com.android.quickstep.recents.domain.usecase.GetSysUiStatusNavFlagsUseCase
+import com.android.quickstep.recents.domain.usecase.GetTaskByIdUseCase
 import com.android.quickstep.recents.domain.usecase.GetTaskUseCase
 import com.android.quickstep.recents.domain.usecase.GetThumbnailPositionUseCase
 import com.android.quickstep.recents.domain.usecase.IsThumbnailValidUseCase
@@ -47,8 +48,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 /**
  * ViewModel used for [com.android.quickstep.views.TaskView],
@@ -60,24 +63,31 @@ class TaskViewModel
 constructor(
     recentsViewData: RecentsViewData,
     private val getTaskUseCase: GetTaskUseCase,
+    private val getTaskByIdUseCase: GetTaskByIdUseCase,
     private val getSysUiStatusNavFlagsUseCase: GetSysUiStatusNavFlagsUseCase,
     private val isThumbnailValidUseCase: IsThumbnailValidUseCase,
     private val getThumbnailPositionUseCase: GetThumbnailPositionUseCase,
     private val getDesktopTaskLayoutStateUseCase: GetDesktopTaskLayoutStateUseCase,
     @LightweightBackground(LightweightBackgroundPriority.UI)
-    lightweightBackgroundDispatcher: CoroutineDispatcher,
+    private val lightweightBackgroundDispatcher: CoroutineDispatcher,
 ) {
     private lateinit var taskViewType: TaskViewType
     private val taskIds = MutableStateFlow(emptySet<Int>())
 
     private val taskModels =
         taskIds.flatMapLatest { ids ->
-            // Combine Tasks requests
-            val taskFlows =
-                ids.map { id ->
-                    getTaskUseCase(id).distinctUntilChanged().map { taskModel -> id to taskModel }
-                }
-            combine(taskFlows) { taskArray -> taskArray }
+            if (ids.isEmpty()) {
+                flowOf(emptyArray<Pair<Int, TaskModel?>>())
+            } else {
+                // Combine Tasks requests
+                val taskFlows =
+                    ids.map { id ->
+                        getTaskUseCase(id).distinctUntilChanged().map { taskModel ->
+                            id to taskModel
+                        }
+                    }
+                combine(taskFlows) { taskArray -> taskArray }
+            }
         }
 
     val state: Flow<TaskTileUiState> =
@@ -89,13 +99,15 @@ constructor(
                 recentsViewData.overlayEnabled,
                 recentsViewData.settledFullyVisibleTaskIds,
                 recentsViewData.centralTaskIds,
+                recentsViewData.canDismissDesktopTask,
             ) {
                 taskModels: Array<Pair<Int, TaskModel?>>,
                 runningTaskIds: Set<Int>,
                 runningTaskShowScreenshot: Boolean,
                 isOverlayEnabled: Boolean,
                 settledFullyVisibleTaskIds: Set<Int>,
-                centralTaskIds: Set<Int> ->
+                centralTaskIds: Set<Int>,
+                canDismissDesktopTask: Boolean ->
                 val taskIds = taskModels.map { it.first }.toSet()
                 val isCentralTask = taskIds == centralTaskIds
                 val overlayEnabled =
@@ -107,8 +119,9 @@ constructor(
                     }
                 val isLiveTile = runningTaskIds == taskIds && !runningTaskShowScreenshot
                 val taskData = mapToTaskData(taskModels.toList(), isLiveTile)
+                val canDismissTask = taskViewType != TaskViewType.DESKTOP || canDismissDesktopTask
 
-                mapToTaskTile(taskData, overlayEnabled, isCentralTask)
+                mapToTaskTile(taskData, overlayEnabled, isCentralTask, canDismissTask)
             }
             .distinctUntilChanged()
             .debounce { state ->
@@ -126,13 +139,13 @@ constructor(
     var taskLayoutStateMap = emptyMap<TaskId, TaskLayoutState>()
         @VisibleForTesting set
 
-    fun bind(taskViewType: TaskViewType, vararg taskId: TaskId) {
+    fun onBind(taskViewType: TaskViewType, vararg taskId: TaskId) {
         this.taskViewType = taskViewType
         taskIds.value =
             taskId.toSet().also { Log.d(TAG, "bind $this as $taskViewType to taskIds: $it") }
     }
 
-    fun unbind() {
+    fun onUnbind() {
         taskIds.value = emptySet()
         Log.d(TAG, "unbind $this")
     }
@@ -201,10 +214,16 @@ constructor(
         }
     }
 
+    /** Asynchronously queries the [Task] associated with [taskId] from [RecentTasksRepository]. */
+    suspend fun getTaskById(taskId: Int): Task? = withContext(lightweightBackgroundDispatcher){
+         getTaskByIdUseCase(taskId)
+    }
+
     private fun mapToTaskTile(
         tasks: List<TaskData>,
         overlayEnabled: Boolean,
         isCentralTask: Boolean,
+        canDismissTask: Boolean,
     ): TaskTileUiState {
         val firstThumbnailData = (tasks.firstOrNull() as? TaskData.Data)?.thumbnailData
         return TaskTileUiState(
@@ -213,6 +232,7 @@ constructor(
             sysUiStatusNavFlags = getSysUiStatusNavFlagsUseCase(firstThumbnailData),
             taskOverlayEnabled = overlayEnabled,
             isCentralTask = isCentralTask,
+            canDismissTask = canDismissTask,
         )
     }
 
@@ -223,6 +243,8 @@ constructor(
 
     private fun mapToTaskData(taskId: TaskId, result: TaskModel?, isLiveTile: Boolean): TaskData =
         result?.let {
+            val shouldDisableActionsForNoThumbnail =
+                !result.isLocked && !result.isAppLocked && result.thumbnail?.thumbnail == null
             TaskData.Data(
                 taskId = taskId,
                 packageName = result.packageName,
@@ -235,6 +257,8 @@ constructor(
                 isLiveTile = isLiveTile && !result.isMinimized,
                 remainingAppTimerDuration = result.remainingAppDuration,
                 isAppLocked = result.isAppLocked,
+                shouldDisableActionsForNoThumbnail = shouldDisableActionsForNoThumbnail,
+                systemBarsAppearance = result.systemBarsAppearance,
             )
         } ?: TaskData.NoData(taskId)
 

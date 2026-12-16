@@ -19,6 +19,7 @@ import static android.app.ActivityTaskManager.INVALID_TASK_ID;
 import static android.app.WindowConfiguration.ACTIVITY_TYPE_UNDEFINED;
 import static android.app.WindowConfiguration.WINDOWING_MODE_PINNED;
 
+import static com.android.launcher3.MotionEventsUtils.isTrackpadMotionEvent;
 import static com.android.launcher3.MotionEventsUtils.isTrackpadScroll;
 import static com.android.launcher3.display.LauncherDisplayInfo.CHANGE_ALL;
 import static com.android.launcher3.display.LauncherDisplayInfo.CHANGE_NAVIGATION_MODE;
@@ -65,6 +66,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.android.app.displaylib.PerDisplayRepository;
+import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.anim.AnimatedFloat;
 import com.android.launcher3.dagger.ApplicationContext;
 import com.android.launcher3.dagger.DisplayId;
@@ -116,9 +118,7 @@ public class RecentsAnimationDeviceState implements ExclusionListener {
 
     /** The SysUI state ignores trackpad, touch gestures, and keyboard shortcuts. */
     private static final long GESTURE_OR_KB_SHORTCUT_DISABLING_STATES =
-            SYSUI_STATE_NOTIFICATION_PANEL_EXPANDED
-                    | SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING
-                    | SYSUI_STATE_QUICK_SETTINGS_EXPANDED
+            SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING
                     | SYSUI_STATE_MAGNIFICATION_OVERLAP
                     | SYSUI_STATE_DEVICE_DREAMING
                     | SYSUI_STATE_DISABLE_GESTURE_SPLIT_INVOCATION
@@ -455,9 +455,7 @@ public class RecentsAnimationDeviceState implements ExclusionListener {
      * @return whether SystemUI is in a state that allows the overview command from being started.
      */
     public boolean canStartOverviewCommand() {
-        final long sysUiStateFlags = getSysuiStateFlags();
-        final boolean overviewEnabled = !isOverviewDisabled();
-        return overviewEnabled && (sysUiStateFlags & GESTURE_OR_KB_SHORTCUT_DISABLING_STATES) == 0;
+        return !isOverviewDisabled() && isGestureOrKbShortcutEnabled();
     }
 
     /**
@@ -466,8 +464,24 @@ public class RecentsAnimationDeviceState implements ExclusionListener {
     private boolean canStartAnyGesture() {
         boolean homeOrOverviewEnabled = (getSysuiStateFlags() & SYSUI_STATE_HOME_DISABLED) == 0
                 || (getSysuiStateFlags() & SYSUI_STATE_OVERVIEW_DISABLED) == 0;
-        return (GESTURE_OR_KB_SHORTCUT_DISABLING_STATES & getSysuiStateFlags()) == 0
-                && homeOrOverviewEnabled;
+        return isGestureOrKbShortcutEnabled() && homeOrOverviewEnabled;
+    }
+
+    /**
+     * @return true if SysUI is in a state that allows touch gestures, trackpad gestures, or
+     *         keyboard shortcuts to be enabled. On desktop displays, expanded notification and
+     *         quick settings panels do not disable gestures or shortcuts, allowing them to invoke
+     *         overview / home.
+     */
+    private boolean isGestureOrKbShortcutEnabled() {
+        long disablingStates = GESTURE_OR_KB_SHORTCUT_DISABLING_STATES;
+        LauncherDisplayInfo displayInfo = mDisplayController.getInfoForDisplay(mDisplayId);
+        if (displayInfo == null
+                || displayInfo.getDeviceType() != InvariantDeviceProfile.TYPE_DESKTOP) {
+            disablingStates |= SYSUI_STATE_NOTIFICATION_PANEL_EXPANDED
+                    | SYSUI_STATE_QUICK_SETTINGS_EXPANDED;
+        }
+        return (disablingStates & getSysuiStateFlags()) == 0;
     }
 
     /**
@@ -574,10 +588,11 @@ public class RecentsAnimationDeviceState implements ExclusionListener {
 
     /**
      * @return whether the given {@param event} is in the app-requested gesture-exclusion region.
-     *         This is only used for quickswitch, and not swipe up.
+     *         This is only used for touch quickswitch, and not swipe up or trackpad gesture.
      */
     public boolean isInExclusionRegion(MotionEvent event) {
-        return mMode == NO_BUTTON
+        return !isTrackpadMotionEvent(event)
+                && mMode == NO_BUTTON
                 && mExclusionRegion.contains((int) event.getX(), (int) event.getY());
     }
 

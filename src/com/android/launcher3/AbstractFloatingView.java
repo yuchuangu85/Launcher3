@@ -232,6 +232,9 @@ public abstract class AbstractFloatingView extends LinearLayout implements Touch
 
     /**
      * Returns a view matching FloatingViewType and {@link #isOpen()} == true.
+     *
+     * <p>Use this when you want to interact with the view (e.g. check if it can handle back press).
+     * Views that are currently animating closed are NOT considered open.
      */
     public static <T extends AbstractFloatingView> T getOpenView(
             ActivityContext activity, @FloatingViewType int type) {
@@ -240,6 +243,8 @@ public abstract class AbstractFloatingView extends LinearLayout implements Touch
 
     /**
      * Returns whether there is at least one view of the given type where {@link #isOpen()} == true.
+     *
+     * <p>Use this to check if there are active views that can handle user interaction.
      */
     public static boolean hasOpenView(ActivityContext activity, @FloatingViewType int type) {
         return getOpenView(activity, type) != null;
@@ -248,10 +253,23 @@ public abstract class AbstractFloatingView extends LinearLayout implements Touch
     /**
      * Returns a view matching FloatingViewType, and {@link #isOpen()} may be false (if animating
      * closed).
+     *
+     * <p>Use this to find views that are still in the hierarchy but might be in the process of
+     * closing.
      */
     public static <T extends AbstractFloatingView> T getAnyView(
             ActivityContext activity, @FloatingViewType int type) {
         return getView(activity, type, false /* mustBeOpen */);
+    }
+
+    /**
+     * Returns whether there is at least one view of the given type, even if it is animating closed.
+     *
+     * <p>Use this for window lifecycle management or checks where you need to know if the view
+     * is still physically present in the layout.
+     */
+    public static boolean hasAnyView(ActivityContext activity, @FloatingViewType int type) {
+        return getAnyView(activity, type) != null;
     }
 
     private static <T extends AbstractFloatingView> T getView(

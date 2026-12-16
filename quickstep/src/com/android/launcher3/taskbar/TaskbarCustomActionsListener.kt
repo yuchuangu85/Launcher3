@@ -20,7 +20,10 @@ import android.view.View
 import com.android.launcher3.BubbleTextView
 import com.android.launcher3.folder.FolderIcon
 import com.android.launcher3.model.data.ItemInfoWithIcon
+import com.android.launcher3.testing.TestLogging
+import com.android.launcher3.testing.shared.TestProtocol
 import com.android.launcher3.touch.BaseItemCustomActionsListener
+import com.android.launcher3.touch.CustomActionsListener.Companion.ActionTrigger
 import com.android.launcher3.touch.isNotPinnable
 
 /**
@@ -33,9 +36,18 @@ import com.android.launcher3.touch.isNotPinnable
  */
 class TaskbarCustomActionsListener(private val taskbarContext: BaseTaskbarContext) :
     BaseItemCustomActionsListener() {
-    override fun onOpenPopupMenu(target: View, btv: BubbleTextView?) {
-        // Allow the view to handle its own popup menu if it has a custom implementation.
-        if (btv?.showPopup() != null) return
+
+    override fun isDisallowRightClick(): Boolean {
+        return taskbarContext.interactionPolicyController.disallowRightClick
+    }
+
+    override fun onOpenPopupMenu(target: View, btv: BubbleTextView?, actionTrigger: ActionTrigger) {
+        when (actionTrigger) {
+            ActionTrigger.RIGHT_CLICK_EVENT ->
+                TestLogging.recordEvent(TestProtocol.SEQUENCE_MAIN, "onTaskbarItemRightClick")
+            ActionTrigger.LONG_PRESS_EVENT,
+            ActionTrigger.UNSPECIFIED -> {}
+        }
 
         if (btv != null || target is FolderIcon) {
             taskbarContext.showPopupMenuForIcon(btv ?: target)

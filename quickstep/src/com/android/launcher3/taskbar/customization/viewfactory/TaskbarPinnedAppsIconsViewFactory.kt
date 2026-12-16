@@ -30,6 +30,7 @@ import com.android.launcher3.model.data.CollectionInfo
 import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.taskbar.TaskbarActivityContext
+import com.android.launcher3.taskbar.TaskbarOverflowView
 import com.android.launcher3.util.ViewCache
 
 /** View factory for each taskbar icon in pinned container. */
@@ -51,7 +52,7 @@ class TaskbarPinnedAppsIconsViewFactory(
             return itemView
         }
 
-        when (item.itemType) {
+        return when (item.itemType) {
             ITEM_TYPE_APP_GROUP -> {
                 itemView =
                     AppPairIcon.inflateIcon(
@@ -62,6 +63,7 @@ class TaskbarPinnedAppsIconsViewFactory(
                         BubbleTextView.DISPLAY_TASKBAR,
                     )
                 itemView.titleTextView.setContainerTextVisibility(false)
+                itemView
             }
 
             ITEM_TYPE_FOLDER -> {
@@ -73,13 +75,13 @@ class TaskbarPinnedAppsIconsViewFactory(
                         item as FolderInfo,
                     )
                 itemView.folderName.setContainerTextVisibility(false)
+                itemView
             }
 
             else -> {
                 throw IllegalStateException("Unexpected item type: " + item.itemType)
             }
         }
-        return itemView
     }
 
     override fun getExpectedLayoutResId(item: ItemInfo): Int {
@@ -96,22 +98,38 @@ class TaskbarPinnedAppsIconsViewFactory(
         }
     }
 
+    /**
+     * Finds a view to recycle for the given [item].
+     *
+     * Because [TaskbarOverflowView] is at the END in Pinned, it does not shift the physical indices
+     * of preceding app icons. We can start searching directly from [currentIndex]. However, if
+     * preceding views are mismatched and recycled, the overflow view will shift left and we might
+     * encounter it, so we must explicitly skip it to prevent it from being recycled.
+     */
     override fun findViewToRecycle(
         item: ItemInfo,
         expectedLayoutResId: Int,
         currentIndex: Int,
     ): View? {
-        while (currentIndex < parentView.childCount) {
-            val itemView = parentView[currentIndex]
+        var candidateIndex = currentIndex
+        while (candidateIndex < parentView.childCount) {
+            val itemView = parentView[candidateIndex]
+            if (itemView is TaskbarOverflowView) {
+                candidateIndex++
+                continue
+            }
             if (
-                itemView.sourceLayoutResId != expectedLayoutResId ||
-                    (item is CollectionInfo && itemView.tag !== item)
+                itemView.sourceLayoutResId == expectedLayoutResId &&
+                    (item !is CollectionInfo || itemView.tag === item)
             ) {
-                removeAndRecycle(itemView)
-            } else {
                 // View found
                 return itemView
             }
+            // If it doesn't match, we recycle it.
+            // Because removeAndRecycle removes the view from parentView, the "next" view shifts
+            // into the current candidateIndex.
+            // We do NOT increment candidateIndex here.
+            removeAndRecycle(itemView)
         }
         return null
     }

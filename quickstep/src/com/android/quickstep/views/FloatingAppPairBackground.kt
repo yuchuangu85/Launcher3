@@ -29,6 +29,7 @@ import com.android.app.animation.Interpolators
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
 import com.android.quickstep.util.AnimUtils
+import com.android.quickstep.util.SplitCornerRadiusUtil
 import com.android.systemui.shared.system.QuickStepContract
 
 /**
@@ -67,6 +68,7 @@ open class FloatingAppPairBackground(
 
     // Device-specific measurements
     protected val deviceCornerRadius: Float
+    protected val dividerInnerCornerRadius: Float
     private val deviceHalfDividerSize: Float
     private val desiredSplitRatio: Float
 
@@ -111,6 +113,8 @@ open class FloatingAppPairBackground(
         // Find device-specific measurements
         val resources = context.resources
         deviceCornerRadius = QuickStepContract.getWindowCornerRadius(context)
+        dividerInnerCornerRadius =
+            SplitCornerRadiusUtil.getDividerInnerCornerRadius(context)
         deviceHalfDividerSize =
             resources.getDimensionPixelSize(R.dimen.multi_window_task_divider_size) / 2f
         val dividerCenterPos = dividerPos + deviceHalfDividerSize
@@ -144,6 +148,10 @@ open class FloatingAppPairBackground(
         // Get device-specific measurements
         val cornerRadiusX = deviceCornerRadius / scaleFactorX
         val cornerRadiusY = deviceCornerRadius / scaleFactorY
+
+        val innerCornerRadiusX = dividerInnerCornerRadius / scaleFactorX
+        val innerCornerRadiusY = dividerInnerCornerRadius / scaleFactorY
+
         val halfDividerSize = deviceHalfDividerSize / scaleFactorX
 
         // Calculate changing measurements for background
@@ -151,8 +159,10 @@ open class FloatingAppPairBackground(
         val onePixel = 1f / scaleFactorX
         val changingDividerSize =
             (cellSplitInterpolator.getInterpolation(progress) * halfDividerSize) - onePixel
-        val changingInnerRadiusX = cellSplitInterpolator.getInterpolation(progress) * cornerRadiusX
-        val changingInnerRadiusY = cellSplitInterpolator.getInterpolation(progress) * cornerRadiusY
+        val changingInnerRadiusX =
+            cellSplitInterpolator.getInterpolation(progress) * innerCornerRadiusX
+        val changingInnerRadiusY =
+            cellSplitInterpolator.getInterpolation(progress) * innerCornerRadiusY
         val dividerCenterPos = width * desiredSplitRatio
 
         // The left half of the background image
@@ -173,25 +183,21 @@ open class FloatingAppPairBackground(
         drawCustomRoundedRect(
             canvas,
             leftSide,
-            floatArrayOf(
+            SplitCornerRadiusUtil.getSplitCornerRadii(
+                isLeftRightSplit = true,
+                isTopLeft = true,
                 cornerRadiusX,
                 cornerRadiusY,
                 changingInnerRadiusX,
                 changingInnerRadiusY,
-                changingInnerRadiusX,
-                changingInnerRadiusY,
-                cornerRadiusX,
-                cornerRadiusY,
             ),
         )
         drawCustomRoundedRect(
             canvas,
             rightSide,
-            floatArrayOf(
-                changingInnerRadiusX,
-                changingInnerRadiusY,
-                cornerRadiusX,
-                cornerRadiusY,
+            SplitCornerRadiusUtil.getSplitCornerRadii(
+                isLeftRightSplit = true,
+                isTopLeft = false,
                 cornerRadiusX,
                 cornerRadiusY,
                 changingInnerRadiusX,
@@ -251,6 +257,10 @@ open class FloatingAppPairBackground(
         // Get device-specific measurements
         val cornerRadiusX = deviceCornerRadius / scaleFactorX
         val cornerRadiusY = deviceCornerRadius / scaleFactorY
+
+        val innerCornerRadiusX = dividerInnerCornerRadius / scaleFactorX
+        val innerCornerRadiusY = dividerInnerCornerRadius / scaleFactorY
+
         val halfDividerSize = deviceHalfDividerSize / scaleFactorY
 
         // Calculate changing measurements for background
@@ -258,8 +268,10 @@ open class FloatingAppPairBackground(
         val onePixel = 1f / scaleFactorY
         val changingDividerSize =
             (cellSplitInterpolator.getInterpolation(progress) * halfDividerSize) - onePixel
-        val changingInnerRadiusX = cellSplitInterpolator.getInterpolation(progress) * cornerRadiusX
-        val changingInnerRadiusY = cellSplitInterpolator.getInterpolation(progress) * cornerRadiusY
+        val changingInnerRadiusX =
+            cellSplitInterpolator.getInterpolation(progress) * innerCornerRadiusX
+        val changingInnerRadiusY =
+            cellSplitInterpolator.getInterpolation(progress) * innerCornerRadiusY
         val dividerCenterPos = height * desiredSplitRatio
 
         // The top half of the background image
@@ -280,13 +292,11 @@ open class FloatingAppPairBackground(
         drawCustomRoundedRect(
             canvas,
             topSide,
-            floatArrayOf(
+            SplitCornerRadiusUtil.getSplitCornerRadii(
+                isLeftRightSplit = false,
+                isTopLeft = true,
                 cornerRadiusX,
                 cornerRadiusY,
-                cornerRadiusX,
-                cornerRadiusY,
-                changingInnerRadiusX,
-                changingInnerRadiusY,
                 changingInnerRadiusX,
                 changingInnerRadiusY,
             ),
@@ -294,15 +304,13 @@ open class FloatingAppPairBackground(
         drawCustomRoundedRect(
             canvas,
             bottomSide,
-            floatArrayOf(
-                changingInnerRadiusX,
-                changingInnerRadiusY,
-                changingInnerRadiusX,
-                changingInnerRadiusY,
+            SplitCornerRadiusUtil.getSplitCornerRadii(
+                isLeftRightSplit = false,
+                isTopLeft = false,
                 cornerRadiusX,
                 cornerRadiusY,
-                cornerRadiusX,
-                cornerRadiusY,
+                changingInnerRadiusX,
+                changingInnerRadiusY,
             ),
         )
 

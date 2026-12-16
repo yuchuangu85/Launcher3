@@ -30,15 +30,16 @@ import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.dagger.LauncherComponentProvider.appComponent
 import com.android.launcher3.dagger.NoOpLoggerModule
 import com.android.launcher3.dagger.PerDisplayRepositoriesModule
-import com.android.launcher3.dagger.WidgetModule
-import com.android.launcher3.organizer.dagger.NoOpGeneratorModule
-import com.android.launcher3.organizer.dagger.NoOpOrganizerModule
+import com.android.launcher3.organizer.NoOpGeneratorModule
+import com.android.launcher3.organizer.NoOpOrganizerModule
+import com.android.launcher3.qsb.OseWidgetView
 import com.android.launcher3.qsb.QsbWidgetFactory
 import com.android.launcher3.taskbar.customization.TaskbarFeatureEvaluator
 import com.android.launcher3.util.PluginManagerWrapper
 import com.android.launcher3.util.SandboxContext
 import com.android.launcher3.widgetpicker.NoOpWidgetPickerModule
 import com.android.launcher3.workspacefunctions.NoOpWorkspaceFunctionsModule
+import com.android.quickstep.SystemUiProxy
 import dagger.Binds
 import dagger.BindsInstance
 import dagger.Component
@@ -58,6 +59,7 @@ class TaskbarBootAppContext(base: Context) : SandboxContext(base) {
             DaggerTaskbarBootComponent.builder()
                 .bindPrefs(InMemoryLauncherPrefs(this))
                 .bindPluginManagerWrapper(PluginManagerWrapper())
+                .bindSystemUiProxy(base.appComponent.systemUiProxy)
                 .bindTaskbarFeatureEvaluatorRepo(
                     base.appComponent.taskbarFeatureEvaluatorRepository
                 )
@@ -78,7 +80,8 @@ class TaskbarBootAppContext(base: Context) : SandboxContext(base) {
     }
 }
 
-class NoOpQsbFactory @Inject constructor() : QsbWidgetFactory() {
+class NoOpQsbFactory @Inject constructor(widgetViewFactory: OseWidgetView.Factory) :
+    QsbWidgetFactory(widgetViewFactory) {
 
     override fun createView(container: ViewGroup): View =
         View(container.context).apply { layoutParams = ViewGroup.LayoutParams(0, 0) }
@@ -98,7 +101,6 @@ abstract class QsbWidgetModule {
             PerDisplayRepositoriesModule::class,
             QsbWidgetModule::class,
             NoOpWidgetPickerModule::class,
-            WidgetModule::class,
             NoOpLoggerModule::class,
             BootSafeModules::class,
             NoOpWorkspaceFunctionsModule::class,
@@ -112,6 +114,8 @@ interface TaskbarBootComponent : LauncherAppComponent {
         @BindsInstance fun bindPrefs(prefs: LauncherPrefs): Builder
 
         @BindsInstance fun bindPluginManagerWrapper(wrapper: PluginManagerWrapper): Builder
+
+        @BindsInstance fun bindSystemUiProxy(wrapper: SystemUiProxy): Builder
 
         @BindsInstance
         fun bindTaskbarFeatureEvaluatorRepo(

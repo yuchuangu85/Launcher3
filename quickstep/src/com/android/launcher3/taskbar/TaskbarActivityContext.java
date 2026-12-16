@@ -31,16 +31,20 @@ import static androidx.annotation.VisibleForTesting.PACKAGE_PRIVATE;
 import static com.android.app.animation.Interpolators.LINEAR;
 import static com.android.launcher3.AbstractFloatingView.TYPE_ON_BOARD_POPUP;
 import static com.android.launcher3.AbstractFloatingView.TYPE_TASKBAR_OVERLAY_PROXY;
+import static com.android.launcher3.Flags.enableTaskbarRemoteApps;
+import static com.android.launcher3.LauncherPrefs.TASKBAR_PINNING_IN_DESKTOP_FIRST_FULLSCREEN_MODE;
+import static com.android.launcher3.LauncherPrefs.TASKBAR_PINNING_IN_DESKTOP_MODE;
 import static com.android.launcher3.Utilities.calculateTextHeight;
 import static com.android.launcher3.Utilities.isRunningInTestHarness;
 import static com.android.launcher3.desktop.DesktopStateProvider.getDesktopState;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_FOLDER_OPEN;
 import static com.android.launcher3.taskbar.TaskbarAutohideSuspendController.FLAG_AUTOHIDE_SUSPEND_DRAGGING;
 import static com.android.launcher3.taskbar.TaskbarAutohideSuspendController.FLAG_AUTOHIDE_SUSPEND_FULLSCREEN;
+import static com.android.launcher3.taskbar.TaskbarAutohideSuspendController.FLAG_AUTOHIDE_SUSPEND_PRE_HOVER_PINNED_TASKBAR;
+import static com.android.launcher3.taskbar.TaskbarIconPositionLocator.createTaskbarIconLocator;
 import static com.android.launcher3.taskbar.TaskbarStashController.FLAG_IN_SECONDARY_LAUNCHER_ON_CD;
 import static com.android.launcher3.taskbar.TaskbarStashController.FLAG_STASHED_IN_APP_AUTO;
 import static com.android.launcher3.taskbar.TaskbarStashController.SHOULD_BUBBLES_FOLLOW_DEFAULT_VALUE;
-import static com.android.launcher3.testing.shared.ResourceUtils.getBoolByName;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
 import static com.android.launcher3.util.Executors.getTaskbarUiThread;
@@ -48,11 +52,14 @@ import static com.android.quickstep.RecentsFilterState.EMPTY_FILTER;
 import static com.android.quickstep.util.AnimUtils.completeRunnableListCallback;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_DUAL_SHADE_ENABLED;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_NOTIFICATION_PANEL_VISIBLE;
-import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_VOICE_INTERACTION_WINDOW_SHOWING;
-import static com.android.wm.shell.Flags.enableBubbleBar;
+import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_QUICK_ACTIONS_SHOWING;
+import static com.android.window.flags.Flags.enableDesktopTaskbarInFullscreenMode;
+import static com.android.window.flags.Flags.enableShellSlideInForRunningTaskFromTaskbar;
+import static com.android.window.flags.Flags.enableTaskbarDeskToFullscreenSwitch;
+import static com.android.window.flags.Flags.hide3buttonNavOnExternalDisplay;
+import static com.android.window.flags.Flags.projectedModeAppDisplayMoveBugfix;
 import static com.android.wm.shell.Flags.enableBubbleBarOnPhones;
 import static com.android.wm.shell.Flags.enableTinyTaskbar;
-import static com.android.wm.shell.Flags.fixSwipeUpNotificationShadeWithBubbleBar;
 
 import static java.lang.invoke.MethodHandles.Lookup.PROTECTED;
 
@@ -103,6 +110,7 @@ import com.android.internal.jank.Cuj;
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.BubbleTextView.RunningAppState;
+import com.android.launcher3.ConstantItem;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Flags;
 import com.android.launcher3.LauncherPrefs;
@@ -151,6 +159,8 @@ import com.android.launcher3.taskbar.bubbles.BubbleDismissController;
 import com.android.launcher3.taskbar.bubbles.BubbleDragController;
 import com.android.launcher3.taskbar.bubbles.BubbleStashedHandleViewController;
 import com.android.launcher3.taskbar.bubbles.DragToBubbleController;
+import com.android.launcher3.taskbar.bubbles.proxy.BubbleRootTaskProviderListener;
+import com.android.launcher3.taskbar.bubbles.scheduler.HandlerScheduler;
 import com.android.launcher3.taskbar.bubbles.stashing.BubbleStashController;
 import com.android.launcher3.taskbar.bubbles.stashing.BubbleStashController.TaskbarHotseatDimensionsProvider;
 import com.android.launcher3.taskbar.bubbles.stashing.DeviceProfileDimensionsProviderAdapter;
@@ -164,6 +174,7 @@ import com.android.launcher3.taskbar.handoff.TaskbarHandoffController;
 import com.android.launcher3.taskbar.navbutton.NearestTouchFrame;
 import com.android.launcher3.taskbar.overlay.TaskbarOverlayContext;
 import com.android.launcher3.taskbar.overlay.TaskbarOverlayController;
+import com.android.launcher3.taskbar.remoteapps.TaskbarRemoteAppsController;
 import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.TestProtocol;
 import com.android.launcher3.touch.ItemClickHandler;
@@ -179,6 +190,7 @@ import com.android.launcher3.util.MultiPropertyFactory;
 import com.android.launcher3.util.NavigationMode;
 import com.android.launcher3.util.RunnableList;
 import com.android.launcher3.util.SettingsCache;
+import com.android.launcher3.util.SplitConfigurationOptions.SplitPositionOption;
 import com.android.launcher3.util.SplitConfigurationOptions.SplitSelectSource;
 import com.android.launcher3.util.TraceHelper;
 import com.android.launcher3.util.VibratorWrapper;
@@ -188,6 +200,7 @@ import com.android.quickstep.InputConsumer;
 import com.android.quickstep.NavHandle;
 import com.android.quickstep.RecentsModel;
 import com.android.quickstep.SystemUiProxy;
+import com.android.quickstep.split.SplitScreenUtils;
 import com.android.quickstep.util.DesktopTask;
 import com.android.quickstep.util.GroupTask;
 import com.android.quickstep.util.SingleTask;
@@ -229,8 +242,6 @@ import java.util.function.Predicate;
  */
 public class TaskbarActivityContext extends BaseTaskbarContext {
 
-    private static final String IME_DRAWS_IME_NAV_BAR_RES_NAME = "config_imeDrawsImeNavBar";
-
     private static final Uri URI_USER_SETUP_COMPLETE = Secure.getUriFor(Secure.USER_SETUP_COMPLETE);
     private static final Uri URI_NAV_BAR_KIDS_MODE = Secure.getUriFor(Secure.NAV_BAR_KIDS_MODE);
 
@@ -267,6 +278,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
     // taskbar window is currently fullscreen.
     private int mTaskbarFullscreenFlags = 0;
     private boolean mIsNotificationShadeExpanded = false;
+    private boolean mIsQuickActionsOverlayShowing = false;
     // The size we should return to when we call setTaskbarWindowFullscreen(false)
     private int mLastRequestedNonFullscreenSize;
     /**
@@ -313,6 +325,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
     private final TaskbarFeatureEvaluator mTaskbarFeatureEvaluator;
 
     private final TaskbarSpecsEvaluator mTaskbarSpecsEvaluator;
+    private final TaskbarIconPositionLocator.TaskbarProvider mTaskbarProvider;
 
     // Snapshot is used to temporarily draw taskbar behind the shade.
     private @Nullable View mTaskbarSnapshotView;
@@ -328,17 +341,22 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
     private int mVisiblePopupCount = 0;
 
     private BubbleFeatureConfig mBubbleFeatureConfig;
+    private final BubbleRootTaskProviderListener mBubbleRootTaskProviderListener;
 
     public TaskbarActivityContext(int displayId, Context windowContext,
             @Nullable Context navigationBarPanelContext, DeviceProfile launcherDp,
             TaskbarNavButtonController buttonController,
             ScopedUnfoldTransitionProgressProvider unfoldTransitionProgressProvider,
             boolean isPrimaryDisplay, int primaryDisplayId, SystemUiProxy sysUiProxy,
-            ActivityManagerWrapper activityManagerWrapper, DesktopState desktopState) {
+            ActivityManagerWrapper activityManagerWrapper, DesktopState desktopState,
+            TaskbarIconPositionLocator.TaskbarProvider taskbarProvider,
+            TaskbarFeatureEvaluator taskbarFeatureEvaluator) {
         super(windowContext, displayId, isPrimaryDisplay);
-        mTaskbarFeatureEvaluator = getActivityComponent().getTaskbarFeatureEvaluator();
+        mTaskbarFeatureEvaluator = taskbarFeatureEvaluator;
         mIsTransient = mTaskbarFeatureEvaluator.isTransient();
         mIsPinned = mTaskbarFeatureEvaluator.isPinned();
+        mImeDrawsImeNavBar = mTaskbarFeatureEvaluator.getImeDrawsImeNavBar();
+
         mTaskbarUiState = TaskbarUiStateMonitor.INSTANCE.get(this).getTaskbarUiState(displayId);
         resetResourceValueInTaskbarUiState();
         mTaskbarUiState.setPrimaryDisplay(isPrimaryDisplay);
@@ -361,9 +379,8 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
                 mTaskbarFeatureEvaluator,
                 mDeviceProfile.inv.numRows,
                 mDeviceProfile.inv.numColumns);
+        mTaskbarProvider = taskbarProvider;
 
-        mImeDrawsImeNavBar = getBoolByName(IME_DRAWS_IME_NAV_BAR_RES_NAME, getResources(), false)
-                && isPrimaryDisplay();
         mIsSafeModeEnabled = TraceHelper.allowIpcs("isSafeMode",
                 () -> getPackageManager().isSafeMode());
 
@@ -408,13 +425,16 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
                     : new PersistentBubbleStashController(dimensionsProvider, mTaskbarUiState);
             bubbleStashController.setBubbleBarVerticalCenterForHome(
                     launcherDp.getBubbleBarVerticalCenterForHome());
+            BubbleBarViewController bubbleBarViewController = new BubbleBarViewController(
+                    this, mTaskbarUiState, bubbleBarView, bubbleBarContainer);
             bubbleControllersOptional = Optional.of(new BubbleControllers(
                     new BubbleBarController(this, bubbleBarView),
-                    new BubbleBarViewController(
-                            this, mTaskbarUiState, bubbleBarView, bubbleBarContainer),
+                    bubbleBarViewController,
                     bubbleStashController,
                     bubbleHandleController,
-                    new BubbleDragController(this, mWindowContext, mDragLayer, mTaskbarUiState),
+                    new BubbleDragController(this, mWindowContext, mDragLayer, mTaskbarUiState,
+                            bubbleBarViewController, bubbleStashController,
+                            new HandlerScheduler(getMainThreadHandler())),
                     new BubbleDismissController(this, mDragLayer),
                     bubbleBarSwipeController,
                     new DragToBubbleController(mWindowContext, bubbleBarContainer, this),
@@ -434,6 +454,13 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
                 R.drawable.ic_sysbar_rotate_button_cw_start_90,
                 () -> getDisplay().getRotation());
         rotationButtonController.setBgExecutor(Executors.UI_HELPER_EXECUTOR);
+
+        Optional<TaskbarRemoteAppsController> taskbarRemoteAppsControllerOptional =
+                Optional.empty();
+        if (enableTaskbarRemoteApps()) {
+            taskbarRemoteAppsControllerOptional = Optional.of(new TaskbarRemoteAppsController(
+                    LauncherComponentProvider.get(this).getRemoteAppsPackageProvider()));
+        }
 
         mControllers = new TaskbarControllers(this,
                 new TaskbarDragController(this),
@@ -458,12 +485,11 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
                 new TaskbarOverlayController(this, launcherDp),
                 new TaskbarAllAppsController(),
                 new TaskbarInsetsController(this),
-                new VoiceInteractionWindowController(this),
                 new TaskbarTranslationController(this),
                 new TaskbarSpringOnStashController(this),
                 new TaskbarRecentAppsController(this, RecentsModel.INSTANCE.get(this),
                         ThemeManager.INSTANCE.get(this),
-                        LauncherComponentProvider.get(this).getDesktopModeCompatPolicy()),
+                        TaskbarRunningTasksFilterFactory.newInstance(this)),
                 TaskbarEduTooltipController.newInstance(this),
                 new KeyboardQuickSwitchController(),
                 new TaskbarPinningController(this),
@@ -474,10 +500,15 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
                 new NudgeController(this),
                 new NudgeViewController(this, nudgeView),
                 new TaskbarHandoffController(this),
-                new TaskbarViewDragDropController(this, taskbarView));
-
+                new TaskbarViewDragDropController(this, taskbarView),
+                taskbarRemoteAppsControllerOptional,
+                new TaskbarInteractionPolicyController());
         mLauncherPrefs = LauncherPrefs.get(this);
         onViewCreated();
+
+        mBubbleRootTaskProviderListener =
+                new BubbleRootTaskProviderListener(mSysUiProxy, getMainExecutor());
+        mControllers.runAfterInit(mBubbleRootTaskProviderListener::initialize);
     }
 
     public final int getPrimaryDisplayId() {
@@ -488,13 +519,18 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         return mTaskbarUiState;
     }
 
+    public TaskbarIconPositionLocator.TaskbarProvider getTaskbarProvider() {
+        return mTaskbarProvider;
+    }
+
     @Override
     public boolean isTransientTaskbar() {
         return isTransienTaskbarForDeviceProfile(mDeviceProfile);
     }
 
     private boolean isTransienTaskbarForDeviceProfile(DeviceProfile deviceProfile) {
-        return mIsTransient && isPrimaryDisplay() && !isDeviceProfileForPhoneMode(deviceProfile);
+        return mIsTransient && isPrimaryDisplay()
+                && !isDeviceProfileForPhoneMode(deviceProfile);
     }
 
     @Override
@@ -504,6 +540,9 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
 
     @Override
     public NavigationMode getNavigationMode() {
+        if (hide3buttonNavOnExternalDisplay()) {
+            return DisplayController.getNavigationMode(this);
+        }
         return isPrimaryDisplay() ? DisplayController.getNavigationMode(this)
                 : NavigationMode.THREE_BUTTONS;
     }
@@ -524,6 +563,70 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
     @Override
     public boolean showDesktopTaskbarForFreeformDisplay() {
         return DisplayController.getInfo(this).getShowDesktopTaskbarForFreeformDisplay();
+    }
+
+
+    public boolean shouldShowDesktopTasksInTaskbarPrimaryDisplay() {
+        return mControllers != null
+                && mControllers.taskbarDesktopModeController.shouldShowDesktopTasksInTaskbar(
+                        getPrimaryDisplayId());
+    }
+    /**
+     * Whether a pinned taskbar is currently being displayed while a fullscreen app is active.
+     */
+    boolean isDesktopTaskbarForFullscreenMode() {
+        if  (!showDesktopTaskbarForFreeformDisplay()) {
+            return false;
+        }
+
+        if (isInOverview()) {
+            return !isInDesktopMode();
+        }
+
+        if (!isInApp()) {
+            return false;
+        }
+
+        if (shouldShowHomeBehindDesktop()) {
+            return !mControllers.taskbarStashController.isInAppWithHomeBehindDesktop();
+        }
+
+        // Note that there may be a delay between in-app state gets updated when transitioning
+        // between home and desktop windowing, during which time desktop mode state may get updated
+        // (to indicate in-app fullscreen state).
+        // Only infer fullscreen state if UI controller and taskbar stash controller agree that
+        // device in not on home screen.
+        return !isInDesktopMode() && !mControllers.uiController.isOnHomeScreen();
+    }
+
+    /**
+     * Returns true if the taskbar is fullscreen due to a temporary UI element
+     * (like a folder or menu) that should allow status bar touches to pass through.
+     */
+    public boolean shouldExcludeStatusBarFromFullscreenTouchableRegion() {
+        // Drag gestures must capture all touches, so they should NOT exclude the status bar.
+        int dragFlags = TASKBAR_WINDOW_FULLSCREEN_DRAG | TASKBAR_WINDOW_FULLSCREEN_BUBBLE_DRAG;
+        if ((mTaskbarFullscreenFlags & dragFlags) != 0) {
+            return false;
+        }
+
+        int flagsThatShouldExclude = TASKBAR_WINDOW_ICON_POPUP_MENU
+                | TASKBAR_WINDOW_FULLSCREEN_FOLDER
+                | TASKBAR_WINDOW_ICON_TASKBAR_OVERFLOW;
+
+        return (mTaskbarFullscreenFlags & flagsThatShouldExclude) != 0;
+    }
+
+    /**
+     * @return the taskbar pinning preference key based on the current UI state.
+     */
+    public ConstantItem<Boolean> getPinningPrefsForDesktopTaskbar() {
+        if (!enableDesktopTaskbarInFullscreenMode()) {
+            return TASKBAR_PINNING_IN_DESKTOP_MODE;
+        }
+        return isDesktopTaskbarForFullscreenMode()
+                ? TASKBAR_PINNING_IN_DESKTOP_FIRST_FULLSCREEN_MODE
+                : TASKBAR_PINNING_IN_DESKTOP_MODE;
     }
 
     @Override
@@ -551,14 +654,8 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
      * the icon size
      */
     private void applyDeviceProfile(DeviceProfile originDeviceProfile) {
-        Consumer<DeviceProfile> overrideProvider =
-                deviceProfile -> TaskbarDeviceProfileFactory.INSTANCE
-                        .createDeviceProfile(
-                                deviceProfile, this,
-                                isTransienTaskbarForDeviceProfile(deviceProfile)
-                        );
-        mDeviceProfile = originDeviceProfile.toBuilder()
-                .withDimensionsOverride(overrideProvider).build();
+        mDeviceProfile = TaskbarDeviceProfileFactory.INSTANCE.createDeviceProfile(
+                originDeviceProfile, this, isTransienTaskbarForDeviceProfile(originDeviceProfile));
         mTaskbarUiState.setDeviceProfile(mDeviceProfile);
         resetResourceValueInTaskbarUiState();
 
@@ -600,6 +697,11 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         return mBubbleFeatureConfig.areAppBubblesSupported();
     }
 
+    /** Returns {@code true} if bubble pinning is enabled. */
+    public boolean isBubblePinningEnabled() {
+        return mBubbleFeatureConfig.isPinningEnabled(getDisplayId());
+    }
+
     /** Returns {@code true} if the bubble scrim is enabled. */
     public boolean isBubbleScrimEnabled() {
         return mBubbleFeatureConfig.isScrimEnabled(getDisplayId());
@@ -619,8 +721,6 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
  *                     for the taskbar create/recreate process.
      */
     public void init(@NonNull TaskbarSharedState sharedState, boolean userUnlocked, int duration) {
-        mImeDrawsImeNavBar = getBoolByName(IME_DRAWS_IME_NAV_BAR_RES_NAME, getResources(), false)
-                && isPrimaryDisplay();
         mLastRequestedNonFullscreenSize = getDefaultTaskbarWindowSize();
         mWindowLayoutParams = createAllWindowParams();
         mLastUpdatedLayoutParams = new WindowManager.LayoutParams();
@@ -650,7 +750,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         // This entire class gets re-created, which resets the value of mIsDestroyed. We re-use the
         // class for small-screen, so we explicitly have to mark this class as non-destroyed
         mIsDestroyed = false;
-        notifyUpdateLayoutParams();
+        notifyUpdateLayoutParams(false);
 
         if (recreateAnim != null) {
             recreateAnim.start();
@@ -725,7 +825,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
     }
 
     public boolean isBubbleBarOnPhone() {
-        return enableBubbleBarOnPhones() && enableBubbleBar() && mDeviceProfile.getDeviceProperties().isPhone();
+        return enableBubbleBarOnPhones() && mDeviceProfile.getDeviceProperties().isPhone();
     }
 
     /**
@@ -758,6 +858,16 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
             return mImeDockedOverrideForTest;
         }
         final var windowInsets = mWindowManager.getCurrentWindowMetrics().getWindowInsets();
+        return isImeDocked(windowInsets);
+    }
+
+    /**
+     * @see #isImeDocked()
+     */
+    public boolean isImeDocked(WindowInsets windowInsets) {
+        if (mImeDockedOverrideForTest != null) {
+            return mImeDockedOverrideForTest;
+        }
         // IME insets implicitly include navigation bar and display cutout bottom insets.
         final var systemBarDisplayCutoutInsets = windowInsets
                 .getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -796,6 +906,11 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         } else {
             mControllers.taskbarStashController.updateAndAnimatePinnedTaskbar(false);
         }
+    }
+
+    @Override
+    public boolean canAddWorkspaceShortcut() {
+        return mControllers.uiController.canAddWorkspaceShortcut();
     }
 
     @Override
@@ -839,24 +954,34 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
      * @param title The window title to pass to the created WindowManager.LayoutParams.
      */
     public WindowManager.LayoutParams createDefaultWindowLayoutParams(int type, String title) {
-        int windowFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        int windowFlags = 0;
+        if (!android.view.flags.Flags.enableGlobalKeyboardWindowNavigation()) {
+            windowFlags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        } else {
+            windowFlags |= WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
+        }
         if (!isTransientTaskbar() && !isTaskbarShowingDesktopTasks()) {
             // Allow apps to receive swipe events from non-transient taskbar (e.g. 3 button nav).
             // Desktop taskbar should not allow other apps to receive touch events so that
             // drag-and-drop gestures on taskbar icons are not interrupted.
             windowFlags |= WindowManager.LayoutParams.FLAG_SLIPPERY;
         }
-        boolean watchOutside = isTransientTaskbar() || isThreeButtonNav();
-        if (watchOutside && !isRunningInTestHarness()) {
-            windowFlags |= WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                    | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
+        if (!isRunningInTestHarness()) {
+            windowFlags |= WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
         }
+        windowFlags |= WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
         WindowManager.LayoutParams windowLayoutParams = new WindowManager.LayoutParams(
                 MATCH_PARENT,
                 mLastRequestedNonFullscreenSize,
                 type,
                 windowFlags,
                 PixelFormat.TRANSLUCENT);
+        if (android.view.flags.Flags.enableGlobalKeyboardWindowNavigation()) {
+            windowLayoutParams.inputFeatures |=
+                WindowManager.LayoutParams.INPUT_FEATURE_SKIP_FOCUS_ON_TOUCH;
+            windowLayoutParams.inputFeatures |=
+                WindowManager.LayoutParams.INPUT_FEATURE_SKIP_FOCUS_DURING_SEARCH;
+        }
         windowLayoutParams.setTitle(title);
         windowLayoutParams.packageName = getPackageName();
         windowLayoutParams.gravity = Gravity.BOTTOM;
@@ -963,7 +1088,9 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
 
     /** Returns whether taskbar should start align. */
     public boolean shouldStartAlignTaskbar() {
-        return isThreeButtonNav() && mDeviceProfile.getTaskbarProfile().isStartAlignTaskbar();
+        return isThreeButtonNav()
+                && mDeviceProfile.getTaskbarProfile().isStartAlignTaskbar()
+                && isPrimaryDisplay();
     }
 
     public boolean isGestureNav() {
@@ -996,6 +1123,11 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
     @Override
     public TaskbarDragController getDragController() {
         return mControllers.taskbarDragController;
+    }
+
+    @Override
+    public TaskbarInteractionPolicyController getInteractionPolicyController() {
+        return mControllers.taskbarInteractionPolicyController;
     }
 
     @Override
@@ -1114,7 +1246,8 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         };
         mControllers.bubbleControllers.ifPresentOrElse(
                 bc -> bc.dragToBubbleController.runAfterDropTargetsHidden(
-                        resetTaskbarFullscreen), resetTaskbarFullscreen);
+                        resetTaskbarFullscreen),
+                resetTaskbarFullscreen);
 
         setAutohideSuspendFlag(FLAG_AUTOHIDE_SUSPEND_DRAGGING,
                 mControllers.taskbarDragController.isSystemDragInProgress());
@@ -1189,11 +1322,25 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         return opts;
     }
 
-    private ActivityOptionsWrapper getActivityLaunchDesktopOptions() {
-        ActivityOptions options = ActivityOptions.makeRemoteTransition(
-                createDesktopAppLaunchRemoteTransition(
-                        AppLaunchType.LAUNCH, Cuj.CUJ_DESKTOP_MODE_APP_LAUNCH_FROM_ICON));
-        return new ActivityOptionsWrapper(options, new RunnableList());
+    private ActivityOptionsWrapper getActivityLaunchDesktopOptions(@Nullable ItemInfo item) {
+        ActivityOptions options;
+        if (enableTaskbarDeskToFullscreenSwitch()) {
+            options = ActivityOptions.makeBasic();
+        } else {
+            options = ActivityOptions.makeRemoteTransition(
+                    createDesktopAppLaunchRemoteTransition(
+                            AppLaunchType.LAUNCH, Cuj.CUJ_DESKTOP_MODE_APP_LAUNCH_FROM_ICON));
+        }
+
+        ActivityOptionsWrapper opts = new ActivityOptionsWrapper(options, new RunnableList());
+        // If the item is a deep shortcut, we need to allow the background activity to start
+        // if the taskbar is visible. This is necessary because the shortcut launch might
+        // be considered a background activity start.
+        if (item != null && item.itemType == Favorites.ITEM_TYPE_DEEP_SHORTCUT) {
+            opts.options.setPendingIntentBackgroundActivityStartMode(
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE);
+        }
+        return opts;
     }
 
     /**
@@ -1249,8 +1396,9 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         onViewDestroyed();
         removeTaskbarSnapshot();
         mIsDestroyed = true;
-        setUIController(TaskbarUIController.DEFAULT);
+        setUIController(new TaskbarUIController());
         mControllers.onDestroy();
+        mBubbleRootTaskProviderListener.onDestroy();
         MAIN_EXECUTOR.execute(() -> {
             mInputConsumerCleanUpSet.forEach(InputConsumer::onConsumerAboutToBeSwitched);
         });
@@ -1280,9 +1428,9 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         mControllers.taskbarEduTooltipController.updateStateForSysuiFlags(systemUiStateFlags);
         mControllers.navButtonController.updateSysuiFlags(systemUiStateFlags);
         mControllers.taskbarForceVisibleImmersiveController.updateSysuiFlags(systemUiStateFlags);
-        mControllers.voiceInteractionWindowController.setIsVoiceInteractionWindowVisible(
-                (systemUiStateFlags & SYSUI_STATE_VOICE_INTERACTION_WINDOW_SHOWING) != 0, fromInit);
         mControllers.uiController.updateStateForSysuiFlags(systemUiStateFlags);
+        mIsQuickActionsOverlayShowing =
+                (systemUiStateFlags & SYSUI_STATE_QUICK_ACTIONS_SHOWING) != 0;
         mControllers.bubbleControllers.ifPresent(controllers -> {
             controllers.bubbleBarController.updateStateForSysuiFlags(systemUiStateFlags);
             controllers.bubbleStashedHandleViewController.ifPresent(controller ->
@@ -1296,23 +1444,39 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         return mIsNotificationShadeExpanded;
     }
 
+    /** Whether the quick actions overlay is currently showing */
+    @VisibleForTesting
+    public boolean isQuickActionsOverlayShowing() {
+        return mIsQuickActionsOverlayShowing;
+    }
+
     /**
      * Returns whether the taskbar should remain touchable when the notification shade is expanded.
      */
     public boolean isTaskbarTouchableBehindNotificationShade() {
-        return !fixSwipeUpNotificationShadeWithBubbleBar() || isDesktopFormFactor();
+        return isDesktopFormFactor();
     }
 
     /**
      * Collapses the Quick Settings and Notification panels.
      */
     public void collapseSysUiPanels() {
-        if (Flags.enableCollapseSysuiPanelsOnTaskbarClick() && isNotificationShadeExpanded()) {
+        if (shouldCollapseSysUiPanelsOnTaskbarClick()) {
             StatusBarManager statusBarManager = getSystemService(StatusBarManager.class);
             if (statusBarManager != null) {
                 statusBarManager.collapsePanels();
             }
         }
+    }
+
+    private boolean shouldCollapseSysUiPanelsOnTaskbarClick() {
+        if (!Flags.enableCollapseSysuiPanelsOnTaskbarClick()) {
+            return false;
+        }
+
+        return isNotificationShadeExpanded()
+                || (Flags.enableCollapseSysuiPanelsForQuickActions()
+                        && isQuickActionsOverlayShowing());
     }
 
     /**
@@ -1328,6 +1492,9 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         // the notification shade.
         if (isExpanded && isExpandedUpdated) {
             AbstractFloatingView.closeAllOpenViewsExcept(this, TYPE_TASKBAR_OVERLAY_PROXY);
+            if (Flags.fixNotificationShadeIntegration()) {
+                mControllers.taskbarAllAppsController.close(!skipAnim);
+            }
         }
 
         // Avoid hiding the taskbar when shade is shown with dual shade enabled on desktop form
@@ -1362,6 +1529,11 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
                 }
             });
         }
+
+        anim.addListener(AnimatorListeners.forEndCallback(
+                mControllers.taskbarInsetsController::
+                        onTaskbarOrBubblebarWindowHeightOrInsetsChanged));
+
         anim.start();
         if (skipAnim) {
             anim.end();
@@ -1476,6 +1648,10 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         mControllers.navbarButtonsViewController.onLongPressHomeEnabledChanged();
     }
 
+    public int getIgnorePinnedIconCountForNonDesktop() {
+        return mControllers.taskbarViewController.getIgnorePinnedIconCountForNonDesktop();
+    }
+
     public void onNavigationBarLumaSamplingEnabled(int displayId, boolean enable) {
         mControllers.stashedHandleViewController.onNavigationBarLumaSamplingEnabled(displayId,
                 enable);
@@ -1518,6 +1694,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
      * Updates the TaskbarContainer to MATCH_PARENT vs original Taskbar size.
      */
     public void setTaskbarWindowFullscreen(boolean fullscreen, int flags) {
+
         boolean wasFullscreen = isTaskbarWindowFullscreen();
         if (fullscreen) {
             mTaskbarFullscreenFlags |= flags;
@@ -1525,6 +1702,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
             mTaskbarFullscreenFlags &= ~flags;
         }
         boolean newIsFullscreen = mTaskbarFullscreenFlags != 0;
+
         if (wasFullscreen == newIsFullscreen) {
             return;
         }
@@ -1598,7 +1776,6 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         mControllers.runAfterInit(
                 mControllers.taskbarInsetsController
                         ::onTaskbarOrBubblebarWindowHeightOrInsetsChanged);
-        notifyUpdateLayoutParams();
     }
 
     /**
@@ -1691,11 +1868,26 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
             } else {
                 mWindowLayoutParams.flags |= FLAG_ALT_FOCUSABLE_IM;
             }
+            if (android.view.flags.Flags.enableGlobalKeyboardWindowNavigation()) {
+                mWindowLayoutParams.inputFeatures &=
+                        ~WindowManager.LayoutParams.INPUT_FEATURE_SKIP_FOCUS_ON_TOUCH;
+                mWindowLayoutParams.inputFeatures &=
+                        ~WindowManager.LayoutParams.INPUT_FEATURE_SKIP_FOCUS_DURING_SEARCH;
+            }
         } else {
-            mWindowLayoutParams.flags |= FLAG_NOT_FOCUSABLE;
-            mWindowLayoutParams.flags &= ~FLAG_ALT_FOCUSABLE_IM;
+            if (android.view.flags.Flags.enableGlobalKeyboardWindowNavigation()) {
+                mWindowLayoutParams.flags &= ~FLAG_NOT_FOCUSABLE;
+                mWindowLayoutParams.flags |= FLAG_ALT_FOCUSABLE_IM;
+                mWindowLayoutParams.inputFeatures |=
+                        WindowManager.LayoutParams.INPUT_FEATURE_SKIP_FOCUS_ON_TOUCH;
+                mWindowLayoutParams.inputFeatures |=
+                        WindowManager.LayoutParams.INPUT_FEATURE_SKIP_FOCUS_DURING_SEARCH;
+            } else {
+                mWindowLayoutParams.flags |= FLAG_NOT_FOCUSABLE;
+                mWindowLayoutParams.flags &= ~FLAG_ALT_FOCUSABLE_IM;
+            }
         }
-        notifyUpdateLayoutParams();
+        notifyUpdateLayoutParams(false);
     }
 
     /**
@@ -1710,7 +1902,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         } else {
             mWindowLayoutParams.forciblyShownTypes &= ~WindowInsets.Type.navigationBars();
         }
-        notifyUpdateLayoutParams();
+        notifyUpdateLayoutParams(false);
     }
 
     /**
@@ -1733,7 +1925,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         } else {
             mWindowLayoutParams.forciblyShownTypes &= ~WindowInsets.Type.navigationBars();
         }
-        notifyUpdateLayoutParams();
+        notifyUpdateLayoutParams(false);
     }
 
     /**
@@ -1753,18 +1945,9 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         setTaskbarWindowFocusable(focusable, true /* imeFocusable */);
     }
 
-    /** Adds the given view to WindowManager with the provided LayoutParams (creates new window). */
-    public void addWindowView(View view, WindowManager.LayoutParams windowLayoutParams) {
-        if (!view.isAttachedToWindow()) {
-            mWindowManager.addView(view, windowLayoutParams);
-        }
-    }
-
-    /** Removes the given view from WindowManager. See {@link #addWindowView}. */
-    public void removeWindowView(View view) {
-        if (view.isAttachedToWindow()) {
-            mWindowManager.removeViewImmediate(view);
-        }
+    @Override
+    public SplitPositionOption getSupportedSplitPosition() {
+        return mControllers.uiController.getSupportedSplitPosition();
     }
 
     @Override
@@ -1788,7 +1971,71 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         recents.returnToDesktop(runnableToRun, executor);
     }
 
+    private int getTaskbarIconDesktopInstanceCount(Object tag) {
+        if (!isTaskbarShowingDesktopTasks()) {
+            return -1;
+        }
+        if (tag instanceof SingleTask singleTask) {
+            return mControllers.taskbarRecentAppsController.getRunningTaskCount(
+                    singleTask.getTask().key.getPackageName(),
+                    singleTask.getTask().key.userId);
+        }
+        if (tag instanceof TaskItemInfo itemInfo) {
+            return mControllers.taskbarRecentAppsController.getRunningTaskCount(
+                    itemInfo.getTargetPackage(),
+                    itemInfo.user.getIdentifier());
+        }
+        return 0;
+    }
+
+    /**
+     * Returns a Runnable that toggles a task.
+     *
+     * For desktop tasks, it minimizes if it is the active, non-minimized freeform window.
+     * Otherwise, it brings it to front.
+     * For all other tasks, it brings it to front using Shell APIs.
+     */
+    private Runnable createToggleTaskRunnable(int taskId,
+            @Nullable RemoteTransition remoteTransition,
+            DesktopTaskToFrontReason toFrontReason,
+            DesktopModeTransitionSource transitionSource,
+            boolean allowMinimize) {
+        Task task = mControllers.taskbarRecentAppsController.getRunningTaskWithId(taskId);
+        if (task == null) {
+            Log.d(TAG, "createToggleTaskRunnable, task=null, do nothing");
+            return () -> {};
+        }
+
+        GroupTask parent = mControllers.taskbarRecentAppsController
+                .getRunningGroupTaskContainingTask(taskId);
+        if (parent instanceof DesktopTask desk) {
+            boolean shouldMinimize = allowMinimize
+                    && Flags.enableTaskbarIconDesktopClicks()
+                    && mControllers.taskbarDesktopModeController.isTopTask(taskId)
+                    && mControllers.taskbarRecentAppsController.getRunningAppState(taskId)
+                            == BubbleTextView.RunningAppState.RUNNING;
+            return () -> {
+                if (shouldMinimize) {
+                    Log.d(TAG, "createToggleTaskRunnable -> minimizeDesktopApp");
+                    SystemUiProxy.INSTANCE.get(this).minimizeDesktopApp(taskId);
+                    return;
+                }
+
+                Log.d(TAG, "createToggleTaskRunnable -> activateDesk");
+                SystemUiProxy.INSTANCE.get(this).activateDesk(desk.getDeskId(),
+                        remoteTransition, taskId, transitionSource);
+            };
+        }
+
+        return () -> {
+            Log.d(TAG, "createToggleTaskRunnable -> moveToFullscreen");
+            SystemUiProxy.INSTANCE.get(this).moveToFullscreen(taskId, transitionSource,
+                    remoteTransition);
+        };
+    }
+
     protected void onTaskbarIconClicked(View view) {
+        Log.d(TAG, "onTaskbarIconClicked");
         TaskbarUIController taskbarUIController = mControllers.uiController;
         RecentsViewInteractor recents = taskbarUIController.getRecentsViewInteractor();
         boolean shouldCloseAllOpenViews = true;
@@ -1797,35 +2044,26 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         mControllers.keyboardQuickSwitchController.closeQuickSwitchView(false);
         collapseSysUiPanels();
 
-        if (tag instanceof SingleTask singleTask) {
-            RemoteTransition remoteTransition =
-                    (isTaskbarShowingDesktopTasks() && canUnminimizeDesktopTask(
-                            singleTask.getTask().key.id))
-                            ? createDesktopAppLaunchRemoteTransition(AppLaunchType.UNMINIMIZE,
-                            Cuj.CUJ_DESKTOP_MODE_APP_LAUNCH_FROM_ICON)
-                            : null;
-            Pair<Executor, Runnable> inferredTask = inferGroupTaskLaunch(
-                    singleTask, remoteTransition,
+        int desktopInstanceCount = getTaskbarIconDesktopInstanceCount(tag);
+        if (Flags.enableTaskbarIconDesktopClicks() && desktopInstanceCount > 1) {
+            Log.d(TAG, "onTaskbarIconClicked, multi-instance icon");
+            if (mControllers.taskbarPopupController.isManageWindowsViewOpen()) {
+                mControllers.taskbarPopupController.maybeCloseMultiInstanceMenu();
+                return;
+            }
+            AbstractFloatingView.closeAllOpenViews(this);
+            taskbarUIController.closeOpenLauncherViews();
+            mControllers.taskbarPopupController.toggleMultiInstanceMenu(view);
+            return;
+        }
+
+
+        GroupTask taskToLaunch = getTaskToLaunchFromTaskbarIcon(tag, recents);
+        if (taskToLaunch != null) {
+            Log.d(TAG, "onTaskbarIconClicked, launching GroupTask=" + taskToLaunch);
+            handleGroupTaskLaunch(taskToLaunch, getTransitionForTaskLaunch(taskToLaunch),
                     isTaskbarShowingDesktopTasks(), DesktopTaskToFrontReason.TASKBAR_TAP, view,
                     DesktopModeTransitionSource.TASKBAR);
-
-            runAfterReturningToDesktopIfInOverview(
-                    recents, inferredTask.second, inferredTask.first);
-
-            mControllers.taskbarStashController.updateAndAnimateTransientTaskbar(true);
-        } else if (tag instanceof SplitTask st) {
-            // Tapping an icon for a split task on Taskbar
-            final RemoteTransition slideInTransition = new RemoteTransition(
-                    new SlideInRemoteTransition(
-                            !Utilities.isRtl(getResources()),
-                            getDeviceProfile().getOverviewProfile().getPageSpacing(),
-                            QuickStepContract.getWindowCornerRadius(this),
-                            AnimationUtils.loadInterpolator(
-                                    this, android.R.interpolator.fast_out_extra_slow_in)),
-                    "SlideInTransition");
-            // SplitTask is only relevant outside of desktop.
-            handleGroupTaskLaunch(st, slideInTransition, isTaskbarShowingDesktopTasks(),
-                    DesktopTaskToFrontReason.UNKNOWN, view, DesktopModeTransitionSource.TASKBAR);
             mControllers.taskbarStashController.updateAndAnimateTransientTaskbar(true);
         } else if (tag instanceof FolderInfo) {
             // Tapping an expandable folder icon on Taskbar
@@ -1834,7 +2072,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         } else if (tag instanceof AppPairInfo api) {
             // Tapping an app pair icon on Taskbar
             if (recents != null && recents.isSplitSelectionActive()) {
-                Toast.makeText(this, "Unable to split with an app pair. Select another app.",
+                Toast.makeText(this, R.string.taskbar_app_pair_split_selection_error_toast,
                         Toast.LENGTH_SHORT).show();
             } else {
                 // Else launch the selected app pair
@@ -1842,28 +2080,10 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
                 mControllers.uiController.onTaskbarIconLaunched(api);
                 mControllers.taskbarStashController.updateAndAnimateTransientTaskbar(true);
             }
-        } else if (tag instanceof TaskItemInfo info) {
-            if (recents != null && recents.isSplitSelectionActive()
-                    && (getControllers().taskbarRecentAppsController.getRunningTaskWithId(
-                                info.getTaskId())) != null) {
-                taskbarUIController.triggerSecondAppForSplit(info, info.intent, view, EMPTY_FILTER);
-            } else {
-                RemoteTransition remoteTransition = canUnminimizeDesktopTask(info.getTaskId())
-                        ? createDesktopAppLaunchRemoteTransition(
-                                AppLaunchType.UNMINIMIZE, Cuj.CUJ_DESKTOP_MODE_APP_LAUNCH_FROM_ICON)
-                        : null;
-
-                Runnable launchTask = () ->
-                        SystemUiProxy.INSTANCE.get(this).showDesktopApp(
-                                info.getTaskId(), remoteTransition,
-                                DesktopTaskToFrontReason.TASKBAR_TAP);
-                runAfterReturningToDesktopIfInOverview(recents, launchTask, UI_HELPER_EXECUTOR);
-            }
-            mControllers.taskbarStashController.updateAndAnimateTransientTaskbar(
-                    /* stash= */ true);
         } else if (tag instanceof WorkspaceItemInfo) {
             // Tapping a launchable icon on Taskbar
             WorkspaceItemInfo info = (WorkspaceItemInfo) tag;
+            Log.d(TAG, "onTaskbarIconClicked, WorkspaceItemInfo=" + info);
             if (!info.isDisabled() || !ItemClickHandler.handleDisabledItemClicked(info, this)) {
                 if (recents != null && recents.isSplitSelectionActive()) {
                     // If we are selecting a second app for split, launch the split tasks
@@ -1878,7 +2098,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
                                 && !new ApplicationInfoWrapper(this, intent).isSystem()) {
                             Toast.makeText(this, R.string.safemode_shortcut_error,
                                     Toast.LENGTH_SHORT).show();
-                        } else if (info.isPromise()) {
+                        } else if (info.isPromise() && !info.isArchived()) {
                             TestLogging.recordEvent(
                                     TestProtocol.SEQUENCE_MAIN, "start: taskbarPromiseIcon");
                             intent = ApiWrapper.INSTANCE.get(this).getAppMarketActivityIntent(
@@ -1887,6 +2107,9 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
                         } else if (info.itemType == Favorites.ITEM_TYPE_DEEP_SHORTCUT) {
                             TestLogging.recordEvent(
                                     TestProtocol.SEQUENCE_MAIN, "start: taskbarDeepShortcut");
+                            if (view instanceof BubbleTextView btv) {
+                                mControllers.taskbarViewController.startBounceAnimation(btv);
+                            }
                             String id = info.getDeepShortcutId();
                             String packageName = intent.getPackage();
                             getSystemService(LauncherApps.class)
@@ -1927,6 +2150,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         } else if (tag instanceof AppInfo) {
             // Tapping an item in AllApps
             AppInfo info = (AppInfo) tag;
+            Log.d(TAG, "onTaskbarIconClicked, launching AppInfo=" + info);
             if (recents != null && recents.isSplitSelectionActive()) {
                 // If we are selecting a second app for split, launch the split tasks
                 taskbarUIController.triggerSecondAppForSplit(info, info.intent, view,
@@ -1975,9 +2199,26 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
             DesktopTaskToFrontReason toFrontReason,
             View startingView,
             DesktopModeTransitionSource transitionSource) {
+        RecentsViewInteractor recents = mControllers.uiController.getRecentsViewInteractor();
+        // Prevent a split task from getting added to active split selection as a second task - if
+        // the clicked view is a WorkspaceItemView, fallback to launching the item as a new
+        // instance.
+        if (recents != null && recents.isSplitSelectionActive() && task instanceof SplitTask) {
+            Toast.makeText(this, R.string.taskbar_app_pair_split_selection_error_toast,
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+
         Pair<Executor, Runnable> inferredTask = inferGroupTaskLaunch(
                 task, remoteTransition, onDesktop, toFrontReason, startingView, transitionSource);
-        inferredTask.first.execute(inferredTask.second);
+        // If launching a task into desktop windowing while in overview, transition the
+        // desktop tile before proceeding with launch.
+        if (isDesktopWindowingSingleTask(task)) {
+            runAfterReturningToDesktopIfInOverview(recents, inferredTask.second,
+                    inferredTask.first);
+        } else {
+            inferredTask.first.execute(inferredTask.second);
+        }
     }
 
     private Pair<Executor, Runnable> inferGroupTaskLaunch(
@@ -1987,11 +2228,17 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
             DesktopTaskToFrontReason toFrontReason,
             View startingView,
             DesktopModeTransitionSource transitionSource) {
-
         if (task instanceof DesktopTask) {
+            Log.d(TAG, "inferGroupTaskLaunch, DesktopTask -> showDesktopApps");
             return Pair.create(UI_HELPER_EXECUTOR,
                     () -> SystemUiProxy.INSTANCE.get(this).showDesktopApps(getDisplayId(),
                             remoteTransition, /* taskIdReorderToFront */ null, transitionSource));
+        }
+
+        if (SplitScreenUtils.isTaskPartOfRunningSplitTask(this, task)) {
+            Log.d(TAG, "inferGroupTaskLaunch -> Task already running in split screen, "
+                    + "ignoring click");
+            return Pair.create(UI_HELPER_EXECUTOR, () -> {});
         }
 
         if (task instanceof SingleTask singleTask) {
@@ -1999,20 +2246,22 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
             RecentsViewInteractor recents = taskbarUIController.getRecentsViewInteractor();
 
             if (recents != null && recents.isSplitSelectionActive()) {
+                Log.d(TAG, "inferGroupTaskLaunch -> triggerSecondAppForSplit");
+                final ItemInfo itemInfo = startingView.getTag() instanceof ItemInfo info
+                        ? info : singleTask.makeWorkspaceItem(this);
                 return Pair.create(getTaskbarUiThread(),
                         () -> taskbarUIController.moveRunningTaskToSplitSelection(
-                                singleTask.getTask(), null, startingView));
+                                singleTask.getTask(), itemInfo, startingView));
             }
 
             if (onDesktop) {
-                boolean useRemoteTransition = canUnminimizeDesktopTask(singleTask.getTask().key.id);
+                Log.d(TAG, "inferGroupTaskLaunch onDesktop -> createToggleTaskRunnable");
                 return Pair.create(UI_HELPER_EXECUTOR,
-                        () -> SystemUiProxy.INSTANCE.get(this).showDesktopApp(
-                                singleTask.getTask().key.id,
-                                useRemoteTransition ? remoteTransition : null,
-                                toFrontReason));
+                        createToggleTaskRunnable(singleTask.getTask().key.id, remoteTransition,
+                                toFrontReason, transitionSource, true /* allowMinimize */));
             }
 
+            Log.d(TAG, "inferGroupTaskLaunch -> startActivityFromRecents");
             return Pair.create(UI_HELPER_EXECUTOR,
                     () -> {
                         ActivityOptions activityOptions =
@@ -2024,6 +2273,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
                     });
         }
 
+        Log.d(TAG, "inferGroupTaskLaunch -> launchSplitTasks");
         assert task instanceof SplitTask;
         return Pair.create(getTaskbarUiThread(),
                 () -> mControllers.uiController.launchSplitTasks(
@@ -2031,11 +2281,106 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
     }
 
     /** Returns whether the given task is minimized and can be unminimized. */
-    public boolean canUnminimizeDesktopTask(int taskId) {
-        BubbleTextView.RunningAppState runningAppState =
-                mControllers.taskbarRecentAppsController.getRunningAppState(taskId);
-        Log.d(TAG, "Task id=" + taskId + ", Running app state=" + runningAppState);
-        return runningAppState == RunningAppState.MINIMIZED;
+    public boolean canUnminimizeDesktopTask(GroupTask task) {
+        if (task instanceof SingleTask singleTask) {
+            int taskId = singleTask.getTask().key.id;
+            BubbleTextView.RunningAppState runningAppState =
+                    mControllers.taskbarRecentAppsController.getRunningAppState(taskId);
+            Log.d(TAG, "Task id=" + taskId + ", Running app state=" + runningAppState);
+            return runningAppState == RunningAppState.MINIMIZED;
+        }
+        return false;
+    }
+
+    @Nullable
+    private GroupTask getTaskToLaunchFromTaskbarIcon(Object iconTag,
+            RecentsViewInteractor recents) {
+        if (iconTag instanceof TaskItemInfo info) {
+            Task task = mControllers.taskbarRecentAppsController.getRunningTaskWithId(
+                    info.getTaskId());
+            if (task == null) {
+                return null;
+            }
+
+            GroupTask parent =
+                    mControllers.taskbarRecentAppsController.getRunningGroupTaskContainingTask(
+                            task.getKey().getId());
+            if (parent instanceof SplitTask
+                    && !(recents != null && recents.isSplitSelectionActive())) {
+                return parent;
+            }
+            return new SingleTask(task);
+        }
+
+        if (iconTag instanceof SingleTask task) {
+            GroupTask parent =
+                    mControllers.taskbarRecentAppsController.getRunningGroupTaskContainingTask(
+                            task.getTask().getKey().getId());
+            if (parent instanceof SplitTask
+                    && !(recents != null && recents.isSplitSelectionActive())) {
+                return parent;
+            }
+            return task;
+        }
+
+        if (iconTag instanceof GroupTask task) {
+            return task;
+        }
+
+        return null;
+    }
+
+    private RemoteTransition getTransitionForTaskLaunch(GroupTask task) {
+        boolean isDesktopSingleTask = isDesktopWindowingSingleTask(task);
+        boolean isInDesktopMode = isInDesktopMode();
+        boolean isDesktopOrEmptyHome = isDesktopOrEmptyHome();
+        Log.d(TAG, "getTransitionForTaskLaunch, isDesktopWindowingSingleTask=" + isDesktopSingleTask
+                + ", isInDesktopMode=" + isInDesktopMode
+                + ", isDesktopOrEmptyHome=" + isDesktopOrEmptyHome);
+        if (isDesktopSingleTask && isInDesktopMode) {
+            return isTaskbarShowingDesktopTasks() && canUnminimizeDesktopTask(task)
+                    ? createDesktopAppLaunchRemoteTransition(AppLaunchType.UNMINIMIZE,
+                    Cuj.CUJ_DESKTOP_MODE_APP_LAUNCH_FROM_ICON)
+                    : null;
+        }
+
+        if (enableShellSlideInForRunningTaskFromTaskbar() && isDesktopSingleTask
+                && !isDesktopOrEmptyHome) {
+            // Don't use RemoteTransition here so the Shell's slide in implementation is used for
+            // fullscreen to desk slide in.
+            return null;
+        }
+
+        if (enableTaskbarDeskToFullscreenSwitch() && isDesktopOrEmptyHome) {
+            // Let the Shell animate a switch from desktop mode to whatever task we're launching. It
+            // may result to a desk slide-in/out animation.
+            return null;
+        }
+
+        // When expecting to change between desktop mode and fullscreen app or split tasks, use
+        // slide animation.
+        if (task instanceof SingleTask || task instanceof SplitTask) {
+            return new RemoteTransition(
+                    new SlideInRemoteTransition(
+                            !Utilities.isRtl(getResources()),
+                            getDeviceProfile().getOverviewProfile().getPageSpacing(),
+                            QuickStepContract.getWindowCornerRadius(this),
+                            AnimationUtils.loadInterpolator(
+                                    this, android.R.interpolator.fast_out_extra_slow_in)),
+                    "SlideInTransition");
+        }
+        return null;
+    }
+
+    private boolean isDesktopOrEmptyHome() {
+        boolean isEmptyDeskHome = showDesktopTaskbarForFreeformDisplay()
+                && mControllers.uiController.isOnHomeScreen();
+        return isInDesktopMode() || isEmptyDeskHome;
+    }
+
+    private boolean isDesktopWindowingSingleTask(GroupTask task) {
+        return task instanceof SingleTask singleTask
+                && singleTask.getTask().key.windowingMode == WINDOWING_MODE_FREEFORM;
     }
 
     private RemoteTransition createDesktopAppLaunchRemoteTransition(
@@ -2046,7 +2391,8 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
                         DisplayController.INSTANCE.get(this),
                         appLaunchType,
                         cujType,
-                        getTaskbarUiThread()
+                        getTaskbarUiThread(),
+                        createTaskbarIconLocator(mTaskbarProvider)
                 ),
                 "TaskbarDesktopAppLaunch");
     }
@@ -2117,20 +2463,26 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         // Look for recent apps so that they can be brought to top.
         RecentsModel.INSTANCE.get(this).getTasks(predicate, groupTasks -> {
             if (!groupTasks.isEmpty() && !groupTasks.getFirst().isEmpty()) {
-                ActivityOptionsWrapper opts = getActivityLaunchOptions(null, info);
-
-                // Use slide-in transition, no slide-in happens if app already on top.
-                opts.options.setRemoteTransition(new RemoteTransition(new SlideInRemoteTransition(
-                        Utilities.isRtl(getResources()),
-                        getDeviceProfile().getOverviewProfile().getPageSpacing(),
-                        QuickStepContract.getWindowCornerRadius(this),
-                        AnimationUtils.loadInterpolator(
-                                this, android.R.interpolator.fast_out_extra_slow_in)),
-                        "SlideInTransition"));
 
                 Task task = ((SingleTask) groupTasks.getFirst()).getTask();
-                if (mActivityManagerWrapper
-                        .startActivityFromRecents(task.key, opts.options)) {
+                ActivityOptionsWrapper opts = getActivityLaunchOptions(null, info);
+                boolean isOpeningFromFullscreen = !(enableTaskbarDeskToFullscreenSwitch()
+                        && isDesktopOrEmptyHome());
+                if (isOpeningFromFullscreen) {
+                    // Use slide-in transition for fullscreen-to-fullscreen transition, no slide-in
+                    // happens if app already on top. Shell will handle other slide-in cases.
+                    final RemoteTransition slideInRemoteTransition = new RemoteTransition(
+                            new SlideInRemoteTransition(
+                                    Utilities.isRtl(getResources()),
+                                    getDeviceProfile().getOverviewProfile().getPageSpacing(),
+                                    QuickStepContract.getWindowCornerRadius(this),
+                                    AnimationUtils.loadInterpolator(
+                                            this, android.R.interpolator.fast_out_extra_slow_in)),
+                            "SlideInTransition");
+                    opts.options.setRemoteTransition(slideInRemoteTransition);
+                }
+
+                if (mActivityManagerWrapper.startActivityFromRecents(task.key, opts.options)) {
                     return;
                 }
             }
@@ -2165,34 +2517,45 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
                     if (foundTask != null) {
                         AsyncView<TaskView> asyncTaskView =
                                 recents.getTaskViewByTaskId(foundTask.key.id);
-                        asyncTaskView.postCallback((foundTaskView) -> {
-                            if (foundTaskView.isVisibleToUser()
+                        asyncTaskView.postCallbackWithNull((foundTaskView) -> {
+                            if (foundTaskView != null
+                                    && foundTaskView.isVisibleToUser()
                                     && !(foundTaskView instanceof DesktopTaskView)) {
                                 TestLogging.recordEvent(
                                         TestProtocol.SEQUENCE_MAIN, "start: taskbarAppIcon");
                                 foundTaskView.launchWithAnimation();
+                            } else {
+                                performFallbackLaunch(
+                                        recents, launchingIconView, itemInfos, foundTask);
                             }
                         });
 
-                    }
-
-                    if (isLaunchingAppPair) {
-                        // Finish recents animation if it's running before launching to ensure
-                        // we get both leashes for the animation
-                        mControllers.uiController.setSkipNextRecentsAnimEnd();
-                        recents.switchToScreenshot(() ->
-                                recents.finishRecentsAnimation(true /*toHome*/,
-                                        false /*shouldPip*/,
-                                        () -> recents.launchAppPair((AppPairIcon) launchingIconView,
-                                                        -1 /*cuj*/)));
                     } else {
-                        Runnable launchTask =
-                                () -> startItemInfoActivity(itemInfos.get(0), foundTask);
-                        runAfterReturningToDesktopIfInOverview(
-                                recents, launchTask, getTaskbarUiThread());
+                        performFallbackLaunch(recents, launchingIconView, itemInfos, null);
                     }
                 }
         );
+    }
+
+    private void performFallbackLaunch(RecentsViewInteractor recents,
+            @Nullable View launchingIconView, List<? extends ItemInfo> itemInfos,
+            @Nullable Task foundTask) {
+        boolean isLaunchingAppPair = itemInfos.size() == 2;
+        if (isLaunchingAppPair) {
+            // Finish recents animation if it's running before launching to ensure
+            // we get both leashes for the animation
+            mControllers.uiController.setSkipNextRecentsAnimEnd();
+            recents.switchToScreenshot(() ->
+                    recents.finishRecentsAnimation(true /*toHome*/,
+                            false /*shouldPip*/,
+                            () -> recents.launchAppPair((AppPairIcon) launchingIconView,
+                                            -1 /*cuj*/)));
+        } else {
+            Runnable launchTask =
+                    () -> startItemInfoActivity(itemInfos.get(0), foundTask);
+            runAfterReturningToDesktopIfInOverview(
+                    recents, launchTask, getTaskbarUiThread());
+        }
     }
 
     /**
@@ -2240,41 +2603,50 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
     private boolean shouldLaunchInDesktop(ItemInfo info) {
         final Task nonDesktopTask =
                 mControllers.taskbarRecentAppsController.getNonDesktopTask(info);
-        if (DisplayController.getInfo(this).isInDesktopFirstMode && nonDesktopTask != null) {
-            if (!DesktopExperienceFlags.ENABLE_DESKTOP_FIRST_POLICY_IN_LPM.isTrue()) {
-                // Keep the fullscreen mode in desktop-first mode.
-                return false;
-            }
+        if (DisplayController.getInfo(this).isInDesktopFirstMode() && nonDesktopTask != null) {
             final LauncherDisplayInfo currentDisplayInfo = DisplayController.INSTANCE.get(this)
                     .getInfoForDisplay(nonDesktopTask.getKey().displayId);
-            if (currentDisplayInfo != null && currentDisplayInfo.isInDesktopFirstMode) {
+            if (currentDisplayInfo != null && currentDisplayInfo.isInDesktopFirstMode()) {
                 // Keep the fullscreen mode if both current and target displays are in desktop-first
                 // mode.
                 return false;
             }
         }
-        // Always launch in freeform if in external display.
-        return  !isPrimaryDisplay() || isTaskbarShowingDesktopTasks();
+        return isTaskbarShowingDesktopTasks();
     }
 
     private void launchDesktopApp(Intent intent, ItemInfo info) {
         TaskbarRecentAppsController.TaskState taskState =
                 mControllers.taskbarRecentAppsController.getTaskbarItemState(info);
         RunningAppState appState = taskState.getRunningAppState();
-        if (appState == RunningAppState.RUNNING || appState == RunningAppState.MINIMIZED) {
+
+        // Check if the task is running on the primary display in projected mode. In this case, it
+        // ends up neither minimizing or unminimizing but launching the app in the external display.
+        Task task = projectedModeAppDisplayMoveBugfix() && taskState.getTaskId() != null
+                ? mControllers.taskbarRecentAppsController.getRunningTaskWithId(
+                        taskState.getTaskId())
+                : null;
+        boolean isRunningOnPrimaryDisplayInProjectedMode = task != null
+                && mDesktopState.isProjectedMode()
+                && task.key.displayId == getPrimaryDisplayId()
+                && task.key.displayId != getDisplayId();
+
+        if (!isRunningOnPrimaryDisplayInProjectedMode
+                && (appState == RunningAppState.RUNNING || appState == RunningAppState.MINIMIZED)) {
             // We only need a custom animation (a RemoteTransition) if the task is minimized - if
             // it's already visible it will just be brought forward.
             RemoteTransition remoteTransition = (appState == RunningAppState.MINIMIZED)
                     ? createDesktopAppLaunchRemoteTransition(
                             AppLaunchType.UNMINIMIZE, Cuj.CUJ_DESKTOP_MODE_APP_LAUNCH_FROM_ICON)
                     : null;
-            UI_HELPER_EXECUTOR.execute(() ->
-                    SystemUiProxy.INSTANCE.get(this).showDesktopApp(taskState.getTaskId(),
-                            remoteTransition, DesktopTaskToFrontReason.TASKBAR_TAP));
+            UI_HELPER_EXECUTOR.execute(
+                    createToggleTaskRunnable(taskState.getTaskId(),
+                            remoteTransition, DesktopTaskToFrontReason.TASKBAR_TAP,
+                            DesktopModeTransitionSource.TASKBAR, info.isInHotseat()));
             return;
         }
         // There is no task associated with this launch - launch a new task through an intent
-        ActivityOptionsWrapper opts = getActivityLaunchDesktopOptions();
+        ActivityOptionsWrapper opts = getActivityLaunchDesktopOptions(info);
         PendingIntent pendingIntent = PendingIntent.getActivity(
                 this,
                 /* requestCode= */ 0,
@@ -2340,18 +2712,29 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         return mControllers.taskbarStashController.isStashed();
     }
 
+    /** Returns whether the cue bar is currently visible. */
+    public boolean isCueBarVisible() {
+        return mControllers.getSharedState() != null
+                && mControllers.getSharedState().cueBarVisible;
+    }
+
     /**
-     * Called when we want to unstash taskbar when user performs swipes up gesture.
+     * Called when the taskbar transitions from stashed to unstashed.
      *
-     * @param delayTaskbarBackground whether we will delay the taskbar background animation
+     * @param fromHoverEvent whether this unstash was triggered by a hover event.
      */
-    public void onSwipeToUnstashTaskbar(boolean delayTaskbarBackground) {
-        mControllers.uiController.onSwipeToUnstashTaskbar();
+    public void onUnstashTaskbar(boolean fromHoverEvent) {
+        mControllers.uiController.onUnstashTaskbar();
+
+        if (enableDesktopTaskbarInFullscreenMode() && isTaskbarShowingDesktopTasks()
+                && fromHoverEvent) {
+            setAutohideSuspendFlag(FLAG_AUTOHIDE_SUSPEND_PRE_HOVER_PINNED_TASKBAR, true);
+        }
 
         boolean wasStashed = mControllers.taskbarStashController.isStashed();
         if (isTransientTaskbar()) {
             mControllers.taskbarStashController.updateAndAnimateTransientTaskbar(/* stash= */ false,
-                    SHOULD_BUBBLES_FOLLOW_DEFAULT_VALUE, delayTaskbarBackground);
+                    SHOULD_BUBBLES_FOLLOW_DEFAULT_VALUE, !fromHoverEvent);
         } else if (shouldAllowTaskbarToAutoStash()) {
             mControllers.taskbarStashController.updateAndAnimatePinnedTaskbar(false);
         }
@@ -2360,6 +2743,16 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
             VibratorWrapper.INSTANCE.get(this).vibrateForTaskbarUnstash();
         }
         mControllers.taskbarEduTooltipController.hide();
+    }
+
+    /**
+     * Called when taskbar unstashing for hover events observed by `TaskbarUnstashInputConsumer`
+     * should be cancelled.
+     */
+    public void onClearDesktopTaskbarPreHoverUnstashState() {
+        if (enableDesktopTaskbarInFullscreenMode() && isTaskbarShowingDesktopTasks()) {
+            setAutohideSuspendFlag(FLAG_AUTOHIDE_SUSPEND_PRE_HOVER_PINNED_TASKBAR, false);
+        }
     }
 
     public void openTaskbarAllApps() {
@@ -2400,8 +2793,8 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
     /**
      * Called when a transient Autohide flag suspend status changes.
      */
-    public void onTransientAutohideSuspendFlagChanged(boolean isSuspended) {
-        mControllers.taskbarStashController.updateTaskbarTimeout(isSuspended);
+    public void onTransientAutohideSuspendFlagChanged(boolean isSuspended, boolean immediate) {
+        mControllers.taskbarStashController.updateTaskbarTimeout(isSuspended, immediate);
     }
 
     /**
@@ -2434,12 +2827,15 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
     /**
      * Unstashes the Taskbar if it is stashed.
      *
-     * @return true if transient taskbar and caller can expect taskbar to be unstashed.
+     * @return true if the taskbar and caller can expect taskbar to be unstashed.
      */
     @VisibleForTesting
     public boolean unstashTaskbarIfStashed() {
         if (isTransientTaskbar()) {
             mControllers.taskbarStashController.updateAndAnimateTransientTaskbar(false);
+            return true;
+        } else if (isTaskbarShowingDesktopTasks() && shouldAllowTaskbarToAutoStash()) {
+            mControllers.taskbarStashController.updateAndAnimatePinnedTaskbar(false);
             return true;
         } else {
             return false;
@@ -2508,6 +2904,10 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
      *                 be used since this animation tracks a swipe progress.
      */
     protected AnimatorPlaybackController createLauncherStartFromSuwAnim(int duration) {
+        // When icon alignment is off for Taskbar, we no longer need to unstash taskbar to hotseat.
+        if(mControllers.taskbarRecentAppsController.getCanShowRecentApps()){
+            return null;
+        }
         AnimatorSet fullAnimation = new AnimatorSet();
         fullAnimation.setDuration(duration);
 
@@ -2543,12 +2943,13 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         return !(mControllers.uiController instanceof LauncherTaskbarUIController);
     }
 
-    void notifyUpdateLayoutParams() {
+    void notifyUpdateLayoutParams(boolean providedInsetsChanged) {
         if (mDragLayer.isAttachedToWindow()) {
             // Copy the current windowLayoutParams to mLastUpdatedLayoutParams and compare the diff.
             // If there is no change, we will skip the call to updateViewLayout.
             int changes = mLastUpdatedLayoutParams.copyFrom(mWindowLayoutParams);
-            if (changes == 0) {
+            if (!(providedInsetsChanged && Flags.enableAutohiddenDesktopTaskbarInsetsFix())
+                    && changes == 0) {
                 return;
             }
             mWindowManager.updateViewLayout(mDragLayer.getRootView(), mWindowLayoutParams);
@@ -2558,7 +2959,12 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
     @Override
     public void showPopupMenuForIcon(View icon) {
         setTaskbarWindowFullscreen(true, TASKBAR_WINDOW_ICON_POPUP_MENU);
-        icon.post(() -> mControllers.taskbarPopupController.show(icon));
+        icon.post(() -> {
+            boolean success = mControllers.taskbarPopupController.show(icon) != null;
+            if (!success && mVisiblePopupCount == 0) {
+                setTaskbarWindowFullscreen(false, TASKBAR_WINDOW_ICON_POPUP_MENU);
+            }
+        });
     }
 
     public void launchKeyboardFocusedTask() {
@@ -2664,6 +3070,12 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
     @AnyThread
     public TaskbarControllers getControllers() {
         return mControllers;
+    }
+
+    @Override
+    public void addToWorkspace(
+            ItemInfo item, boolean accessibility, @Nullable Consumer<Boolean> callback) {
+        mControllers.uiController.addToWorkspace(item, accessibility, callback);
     }
 
 }

@@ -67,6 +67,10 @@ class BaseDragLayerTest {
             mControllers = controllers
         }
 
+        fun setControllersNull() {
+            mControllers = null
+        }
+
         // Expose for testing child view dispatch
         override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
             return super.dispatchTouchEvent(ev)
@@ -236,5 +240,35 @@ class BaseDragLayerTest {
 
         val downEvent = obtainMotionEvent(MotionEvent.ACTION_DOWN)
         dragLayer.proxyTouchEvent(downEvent, false)
+    }
+
+    @Test
+    fun onInterceptTouchEvent_nullControllers_doesNotThrow() {
+        dragLayer.setControllersNull()
+        val ev = obtainMotionEvent(MotionEvent.ACTION_DOWN)
+
+        val result = dragLayer.onInterceptTouchEvent(ev)
+
+        assertThat(result).isFalse()
+    }
+
+    @Test
+    fun onTouchEvent_nullControllers_doesNotThrow() {
+        dragLayer.setControllersNull()
+        val ev = obtainMotionEvent(MotionEvent.ACTION_DOWN)
+
+        val result = dragLayer.onTouchEvent(ev)
+
+        assertThat(result).isFalse()
+    }
+
+    @Test
+    fun proxyTouchEvent_nullControllers_doesNotThrow() {
+        dragLayer.setControllersNull()
+        val ev = obtainMotionEvent(MotionEvent.ACTION_DOWN)
+
+        val result = dragLayer.proxyTouchEvent(ev, false)
+
+        assertThat(result).isFalse()
     }
 }

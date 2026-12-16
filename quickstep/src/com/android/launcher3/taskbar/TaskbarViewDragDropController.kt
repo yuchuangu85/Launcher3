@@ -27,10 +27,12 @@ import com.android.launcher3.LauncherModel.Companion.useModelRepositoryBinding
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import com.android.launcher3.OnAlarmListener
 import com.android.launcher3.R
+import com.android.launcher3.Utilities
 import com.android.launcher3.dragndrop.DragController
 import com.android.launcher3.dragndrop.DragOptions
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.ItemInfo.NO_ID
+import com.android.launcher3.model.data.ItemInfoWithIcon
 import com.android.launcher3.model.data.TaskItemInfo.Companion.isSameItem
 import com.android.launcher3.model.data.WorkspaceItemFactory
 import com.android.launcher3.model.data.WorkspaceItemInfo
@@ -138,7 +140,6 @@ class TaskbarViewDragDropController(
 
     fun onTaskbarItemViewDragEnd(itemView: View) {
         taskbarView.cleanUpOverflowDragState(dragUpdatedModel)
-        dragUpdatedModel = false
         if (
             !taskbarPinDelegate.updateItemViewVisibilityForDragState(itemView, /*isDragged */ false)
         ) {
@@ -147,6 +148,22 @@ class TaskbarViewDragDropController(
                 false,
             )
         }
+        taskbarView.rearrangeItemsForDrag()
+
+        if (!dragUpdatedModel) {
+            val dragItem = itemView.tag as? ItemInfo
+            val hotseatItems = modelCallbacks?.hotseatItems
+            val index = hotseatItems?.indexOfFirst { it.isSameItem(dragItem) } ?: -1
+            if (index >= 0) {
+                // The drag is cancelled. Semantically announce the original position by updating
+                // the state description of the original icon view. TalkBack will speak this change
+                // once the original view becomes visible and regains focus.
+                itemView.setStateDescription(
+                    activityContext.getString(R.string.move_to_hotseat_position, index + 1)
+                )
+            }
+        }
+        dragUpdatedModel = false
     }
 
     fun addOverflowDropTarget(
@@ -330,8 +347,10 @@ class TaskbarViewDragDropController(
         return itemsToShift.toSet() + hashSetOf(itemToUpdate)
     }
 
-    /** Returns the [ItemInfo] from the dragged object. */
-    private fun extractItemInfoFromDragObject(dragObject: DropTarget.DragObject?): ItemInfo? {
+    /** Returns the [WorkspaceItemInfo] from the dragged object. */
+    private fun extractItemInfoFromDragObject(
+        dragObject: DropTarget.DragObject?
+    ): WorkspaceItemInfo? {
         return when (val dragItemInfo = dragObject?.dragInfo) {
             is WorkspaceItemInfo -> dragItemInfo
             is WorkspaceItemFactory -> dragItemInfo.makeWorkspaceItem(activityContext)
@@ -375,6 +394,10 @@ class TaskbarViewDragDropController(
             dragObject ?: return
             val draggedInfo = extractItemInfoFromDragObject(dragObject) ?: return
             if (isDraggedInfoFromHotseat(draggedInfo)) {
+                // Announce that it's dragged over the unpin area.
+                dragObject.stateAnnouncer?.announce(
+                    activityContext.getString(R.string.taskbar_drag_to_unpin_title)
+                )
                 if (tooltipController.isActive()) {
                     tooltipController.hide()
                 }
@@ -481,15 +504,31 @@ class TaskbarViewDragDropController(
     ) : DropTarget {
         private var draggedInfo: ItemInfo? = null
         private val dragObjectVisualCenter = FloatArray(2)
+        private val isRtl = Utilities.isRtl(activityContext.resources)
+        private val pinnedOverflowView: TaskbarOverflowView?
+            get() = taskbarView.getTaskbarPinnedOverflowView()
 
         private val startingIndex: Int
-            get() =
-                if (isOverflowDropTarget) {
+            get() {
+                val currentOverflowView = pinnedOverflowView
+                if (isOverflowDropTarget && !isRtl) {
                     val pinnedCount = taskbarView.getNumOfVisibleIconsInPinnedSection()
                     val overflowAdjustment =
-                        if (taskbarView.getTaskbarPinnedOverflowView() != null) 1 else 0
-                    pinnedCount - overflowAdjustment
-                } else 0
+                        if (currentOverflowView != null && taskbarView.isOverflowViewShowing()) 1
+                        else 0
+                    return pinnedCount - overflowAdjustment
+                } else if (
+                    !isOverflowDropTarget &&
+                        isRtl &&
+                        currentOverflowView != null &&
+                        taskbarView.isOverflowViewShowing()
+                ) {
+                    // In RTL, the smallest index starts from the overflow container, so we need to
+                    // know the position related to the leftmost of the pinned area (which is the
+                    // last one in the onverflown view).
+                    return currentOverflowView.getOverflowInfoList().size - 1
+                } else return 0
+            }
 
         private val canPinMoreItems: Boolean
             get() {
@@ -497,6 +536,12 @@ class TaskbarViewDragDropController(
                 if (draggedInfo !== null && isDraggedInfoFromHotseat(draggedInfo!!)) return true
                 return hotseatItems.size < activityContext.taskbarSpecsEvaluator.maxPinnableCount
             }
+
+        private fun isDragItemPinnable(item: ItemInfo?): Boolean {
+            return (item as? ItemInfoWithIcon)
+                ?.runtimeStatusFlags
+                ?.and(ItemInfoWithIcon.FLAG_NOT_PINNABLE) == 0
+        }
 
         override fun isDropEnabled(): Boolean {
             return true
@@ -507,7 +552,12 @@ class TaskbarViewDragDropController(
         }
 
         override fun onDrop(dragObject: DropTarget.DragObject?, options: DragOptions?) {
-            val newInfo = extractItemInfoFromDragObject(dragObject) ?: return
+            val newInfo =
+                extractItemInfoFromDragObject(dragObject)?.clone().also {
+                    if (it?.container != CONTAINER_HOTSEAT) {
+                        it?.id = NO_ID
+                    }
+                } ?: return
 
             val createdNewItem = delegate.updateForDroppedItem(newInfo)
 
@@ -524,6 +574,17 @@ class TaskbarViewDragDropController(
                 }
                 modelCallbacks?.updateItemsForDragAndDrop(updates)
             }
+            // Semantically announce the drop by finding the newly dropped icon view in the target
+            // container and updating its state description. Since accessibility focus typically
+            // transfers to the dropped item, TalkBack will read this update.
+            val droppedView =
+                when (delegate) {
+                    is TaskbarView -> delegate.iconViews.firstOrNull { it.tag == newInfo }
+                    is OverflownAppsContainerView<*> ->
+                        delegate.overflownAppIcons.firstOrNull { it.tag == newInfo }
+                    else -> null
+                }
+            droppedView?.setStateDescription(activityContext.getString(R.string.item_moved))
             endDrag(delegate)
         }
 
@@ -534,27 +595,52 @@ class TaskbarViewDragDropController(
 
             dragObject ?: return
             draggedInfo = extractItemInfoFromDragObject(dragObject)
+            if (!isDragItemPinnable(draggedInfo)) return
             if (!canPinMoreItems) return
 
             dragObject.getVisualCenter(dragObjectVisualCenter)
 
             delegate.reserveDropSlotForDragLocation(dragObjectVisualCenter[0].toInt())
+            targetPinIndex = delegate.getPinIndex(startingIndex)
         }
 
         override fun onDragOver(dragObject: DropTarget.DragObject?) {
             dragObject ?: return
-            dragObject.getVisualCenter(dragObjectVisualCenter)
+            if (!isDragItemPinnable(draggedInfo)) return
             if (!canPinMoreItems) return
 
-            if (isOverflowDropTarget) {
-                delegate.reserveDropSlotForDragLocation(dragObjectVisualCenter[0].toInt())
-                targetPinIndex = delegate.getPinIndex(startingIndex)
-            } else if (delegate.isPointOnOverflowIcon(dragObjectVisualCenter)) {
-                startOpenOverflowAlarm()
-            } else {
-                startCloseOverflowAlarm()
-                delegate.reserveDropSlotForDragLocation(dragObjectVisualCenter[0].toInt())
-                targetPinIndex = delegate.getPinIndex(startingIndex)
+            dragObject.getVisualCenter(dragObjectVisualCenter)
+
+            val oldPinIndex = targetPinIndex
+            if (!isOverflowDropTarget) {
+                if (delegate.isPointOnOverflowIcon(dragObjectVisualCenter)) {
+                    startOpenOverflowAlarm()
+                } else {
+                    startCloseOverflowAlarm()
+                }
+            }
+            delegate.reserveDropSlotForDragLocation(dragObjectVisualCenter[0].toInt())
+            targetPinIndex = delegate.getPinIndex(startingIndex)
+
+            // Announce that the target position has changed.
+            if (targetPinIndex != oldPinIndex && dragObject.stateAnnouncer != null) {
+                if (isOverflowDropTarget) {
+                    val announcement =
+                        activityContext.getString(
+                            R.string.move_to_hotseat_overflow_position,
+                            targetPinIndex - startingIndex + 1,
+                        )
+                    // Use the state announcer to announce slot crossing within the overflow panel,
+                    // ensuring feedback consistency with hotseat reordering.
+                    dragObject.stateAnnouncer.announce(announcement)
+                } else {
+                    val announcement =
+                        activityContext.getString(
+                            R.string.move_to_hotseat_position,
+                            targetPinIndex + 1,
+                        )
+                    dragObject.stateAnnouncer.announce(announcement)
+                }
             }
         }
 
@@ -566,9 +652,8 @@ class TaskbarViewDragDropController(
         }
 
         override fun acceptDrop(dragObject: DropTarget.DragObject?): Boolean {
-            // TODO(b/447444838): For now, only accept drops when the number of pinned items has
-            // not reached limit. This will probably be modified after dropping to hotseat overflow
-            // folder UX finalized.
+            if (!isDragItemPinnable(dragObject?.dragInfo)) return false
+
             return targetPinIndex >= 0 && canPinMoreItems
         }
 

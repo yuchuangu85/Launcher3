@@ -41,6 +41,7 @@ import com.android.launcher3.LauncherSettings.Favorites.SCREEN
 import com.android.launcher3.LauncherSettings.Favorites.SPANX
 import com.android.launcher3.LauncherSettings.Favorites.SPANY
 import com.android.launcher3.LauncherSettings.Favorites._ID
+import com.android.launcher3.dragndrop.ResizeParams
 import com.android.launcher3.model.data.AppPairInfo
 import com.android.launcher3.util.IntArray
 import com.android.launcher3.widget.WidgetManagerHelper
@@ -168,12 +169,14 @@ class DbReader(val mDb: SQLiteDatabase, val mTableName: String, val mContext: Co
                                 .getLauncherAppWidgetInfo(entry.appWidgetId, cn)
                                 ?.minSpans
                         if (spans != null) {
-                            entry.minSpanX = if (spans.x > 0) spans.x else entry.spanX
-                            entry.minSpanY = if (spans.y > 0) spans.y else entry.spanY
+                            entry.resizeParams =
+                                ResizeParams(
+                                    minSpanX = if (spans.x > 0) spans.x else entry.spanX,
+                                    minSpanY = if (spans.y > 0) spans.y else entry.spanY,
+                                )
                         } else {
                             // Assume that the widget be resized down to 2x2
-                            entry.minSpanY = 2
-                            entry.minSpanX = entry.minSpanY
+                            entry.resizeParams = ResizeParams(2, 2)
                         }
                     }
 

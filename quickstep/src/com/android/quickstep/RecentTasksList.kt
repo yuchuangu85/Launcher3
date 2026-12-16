@@ -29,7 +29,7 @@ import android.view.Display
 import androidx.annotation.VisibleForTesting
 import androidx.annotation.WorkerThread
 import androidx.core.content.getSystemService
-import com.android.launcher3.Flags.hideAutomatedTasksInOverview
+import com.android.launcher3.OverviewFlags.enableLaterIsLockedCheck
 import com.android.launcher3.automation.AutomationRepository
 import com.android.launcher3.concurrent.annotations.LightweightBackground
 import com.android.launcher3.concurrent.annotations.LightweightBackgroundPriority.UI
@@ -38,7 +38,6 @@ import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.LooperExecutor
-import com.android.launcher3.util.OverviewReleaseFlags.enableLaterIsLockedCheck
 import com.android.quickstep.RecentsModel.RecentTasksChangedListener
 import com.android.quickstep.SystemUiProxy.GetRecentTasksException
 import com.android.quickstep.recents.data.RecentTasksKeysDataSource
@@ -48,8 +47,10 @@ import com.android.quickstep.util.SingleTask
 import com.android.quickstep.util.SplitTask
 import com.android.systemui.shared.recents.model.Task
 import com.android.systemui.shared.recents.model.Task.TaskKey
+import com.android.window.flags.Flags.notifyRecentsMinimize
 import com.android.wm.shell.Flags.enableShellTopTaskTracking
 import com.android.wm.shell.recents.IRecentTasksListener
+import com.android.wm.shell.shared.ExtraTaskInfo
 import com.android.wm.shell.shared.GroupedTaskInfo
 import com.android.wm.shell.shared.GroupedTaskInfo.TYPE_DESK
 import com.android.wm.shell.shared.GroupedTaskInfo.TYPE_FULLSCREEN
@@ -81,6 +82,8 @@ constructor(
     private val keyguardManager: KeyguardManager? = context.getSystemService()
     private val virtualDeviceManager: VirtualDeviceManager? = context.getSystemService()
 
+    private val desktopLastActiveTimes = mutableMapOf<Int, Long>()
+
     // The list change id, increments as the task list changes in the system
     private var changeId: Int = 1
 
@@ -109,8 +112,10 @@ constructor(
     init {
         val recentTasksListener =
             object : IRecentTasksListener.Stub() {
-                override fun onRecentTasksChanged() {
-                    mainThreadExecutor.execute { this@RecentTasksList.onRecentTasksChanged() }
+                override fun onRecentTasksChanged(updatedFlags: Int) {
+                    mainThreadExecutor.execute {
+                        this@RecentTasksList.onRecentTasksChanged(updatedFlags)
+                    }
                 }
 
                 override fun onRunningTaskAppeared(taskInfo: RunningTaskInfo) {
@@ -129,6 +134,11 @@ constructor(
                     mainThreadExecutor.execute {
                         topTaskTracker.handleTaskMovedToFront(taskToFront.baseGroupedTask.taskInfo1)
                     }
+                }
+
+                override fun onTaskMinimized(taskInfo: RunningTaskInfo) {
+                    if (!notifyRecentsMinimize()) return
+                    mainThreadExecutor.execute { topTaskTracker.handleTaskMinimized(taskInfo) }
                 }
 
                 override fun onTaskInfoChanged(taskInfo: RunningTaskInfo) {
@@ -228,12 +238,33 @@ constructor(
         return requestLoadId
     }
 
+    /**
+     * Synchronously fetches a task by its ID, reusing cached list if available.
+     *
+     * @param taskId The task ID to look up
+     * @return The task object, or null if not found
+     */
+    @Synchronized
+    fun getTaskById(taskId: Int): Task? {
+        if (!resultsUi.isValidForRequest(changeId, /* loadKeysOnly= */ false)) {
+            resultsUi = loadTasksInBackground(Int.MAX_VALUE, changeId, /* loadKeysOnly= */ false)
+            resultsBg = resultsUi
+        }
+        return resultsUi.firstNotNullOfOrNull { it.getTaskById(taskId) }
+    }
+
     /** @return Whether the provided [changeId] is the latest recent tasks list id. */
     @Synchronized fun isTaskListValid(changeId: Int): Boolean = this.changeId == changeId
 
-    fun onRecentTasksChanged() {
+    /**
+     * Called when recent tasks update, invalidating cached entries.
+     *
+     * @param updatedFlags Additive bitwise flags (combinable via bitwise OR) representing exactly
+     *   which aspects of recent tasks changed.
+     */
+    fun onRecentTasksChanged(updatedFlags: Int) {
         invalidateLoadedTasks()
-        recentTasksChangedListener?.onRecentTasksChanged()
+        recentTasksChangedListener?.onRecentTasksChanged(updatedFlags)
     }
 
     @Synchronized
@@ -310,7 +341,8 @@ constructor(
             val taskInfo1 =
                 if (enableShellTopTaskTracking()) rawTask.baseGroupedTask.taskInfo1!!
                 else rawTask.taskInfo1!!
-            val task1 = createTask(taskInfo1, keyOnly, tmpLockedUsers)
+            val extraInfo1 = rawTask.getExtraInfoById(taskInfo1.taskId)
+            val task1 = createTask(taskInfo1, keyOnly, tmpLockedUsers, extraInfo1)
 
             val task2: Task?
             val splitBounds: SplitBounds?
@@ -319,7 +351,8 @@ constructor(
                 val taskInfo2 =
                     if (enableShellTopTaskTracking()) rawTask.baseGroupedTask.taskInfo2!!
                     else rawTask.taskInfo2!!
-                task2 = createTask(taskInfo2, loadKeysOnly, tmpLockedUsers)
+                val extraInfo2 = rawTask.getExtraInfoById(taskInfo2.taskId)
+                task2 = createTask(taskInfo2, loadKeysOnly, tmpLockedUsers, extraInfo2)
                 splitBounds =
                     if (enableShellTopTaskTracking()) rawTask.baseGroupedTask.splitBounds
                     else rawTask.splitBounds
@@ -358,32 +391,40 @@ constructor(
         taskInfo: TaskInfo,
         keyOnly: Boolean,
         lockedUsers: SparseBooleanArray,
+        extraTaskInfo: ExtraTaskInfo?,
     ): Task? {
-        val taskKey = createTaskKey(taskInfo)
+        val taskKey = createTaskKey(taskInfo, extraTaskInfo?.lastFocusedTime)
         if (isTaskAutomated(taskKey)) return null
 
         return if (keyOnly) Task(taskKey)
-        else Task.from(taskKey, taskInfo, /* isLocked= */ lockedUsers[taskKey.userId])
+        else
+            Task.from(taskKey, taskInfo, /* isLocked= */ lockedUsers[taskKey.userId]).apply {
+                cornerRadius = extraTaskInfo?.cornerRadius ?: 0f
+            }
     }
 
     private fun isTaskAutomated(taskKey: TaskKey): Boolean {
-        if (!hideAutomatedTasksInOverview()) {
-            return false
-        }
         return automationRepository.isPackageAutomated(taskKey.userId, taskKey.packageName)
     }
 
-    private fun createTask(taskInfo: TaskInfo, minimizedTaskIds: Set<Int>): Task =
-        Task.from(createTaskKey(taskInfo), taskInfo, false).apply {
+    private fun createTask(
+        taskInfo: TaskInfo,
+        minimizedTaskIds: Set<Int>,
+        extraTaskInfo: ExtraTaskInfo?,
+    ): Task {
+        val taskKey = createTaskKey(taskInfo, extraTaskInfo?.lastFocusedTime)
+        return Task.from(taskKey, taskInfo, false).apply {
             positionInParent = taskInfo.positionInParent
             appBounds = taskInfo.configuration.windowConfiguration.appBounds
             isVisible = taskInfo.isVisible
             isMinimized = minimizedTaskIds.contains(taskInfo.taskId)
+            cornerRadius = extraTaskInfo?.cornerRadius ?: 0f
         }
+    }
 
-    private fun createTaskKey(taskInfo: TaskInfo): TaskKey {
+    private fun createTaskKey(taskInfo: TaskInfo, lastFocusedTime: Long?): TaskKey {
         val displayId = getRecentsDisplayId(taskInfo.displayId)
-        return TaskKey(taskInfo, displayId)
+        return TaskKey(taskInfo, displayId).apply { this.lastFocusedTime = lastFocusedTime ?: 0 }
     }
 
     /**
@@ -402,9 +443,18 @@ constructor(
         val displayId = recentTaskInfo.deskDisplayId
         val tasks =
             recentTaskInfo.taskInfoList
-                .map { createTask(it, minimizedTaskIds) }
+                .map { taskInfo ->
+                    val extraInfo = recentTaskInfo.getExtraInfoById(taskInfo.taskId)
+                    createTask(taskInfo, minimizedTaskIds, extraInfo)
+                }
                 .filterNot { isTaskAutomated(it.key) }
-        return listOf(DesktopTask(deskId, displayId, tasks))
+
+        val currentMax = tasks.maxOfOrNull { it.key.lastActiveTime } ?: 0L
+        val prevMax = desktopLastActiveTimes[deskId] ?: 0L
+        val newMax = maxOf(prevMax, currentMax)
+        desktopLastActiveTimes[deskId] = newMax
+
+        return listOf(DesktopTask(deskId, displayId, tasks, newMax))
     }
 
     fun dump(prefix: String, writer: PrintWriter) {

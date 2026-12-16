@@ -18,31 +18,38 @@ package com.android.launcher3.deviceprofile
 
 import android.content.Context
 import com.android.launcher3.DeviceProfile
+import com.android.launcher3.deviceprofile.TaskbarProfile.Factory.createTaskbarProfile
 
 object TaskbarDeviceProfileFactory {
-    // TODO(b/430382569) Keep DeviceProfile immutable.
     fun createDeviceProfile(
         originDeviceProfile: DeviceProfile,
         context: Context,
         isTransient: Boolean,
     ): DeviceProfile {
-        val deviceProfile = originDeviceProfile
-        deviceProfile.hotseatProfile =
-            deviceProfile.hotseatProfile.copy(
-                // Taskbar should match the number of icons of hotseat
-                numShownIcons = originDeviceProfile.hotseatProfile.numShownIcons,
-                // Same QSB width to have a smooth animation
-                qsbWidth = originDeviceProfile.hotseatProfile.qsbWidth,
+        val builder = originDeviceProfile.toBuilder()
+        val copiedInstance = builder.build()
+
+        val workspaceProfile =
+            copiedInstance.workspaceProfile.copy(
+                iconSizePx = copiedInstance.taskbarProfile.iconSize
             )
-
-        deviceProfile.taskbarProfile =
-            deviceProfile.updateTaskbarProfile(context.resources, isTransient)
-
-        deviceProfile.workspaceProfile =
-            deviceProfile.workspaceProfile.changeIconSize(deviceProfile.taskbarProfile.iconSize)
-
-        deviceProfile.folderProfile =
-            deviceProfile.updateAvailableFolderCellDimensions(context.resources, context)
-        return deviceProfile
+        return copiedInstance.copy(
+            hotseatProfile =
+                copiedInstance.hotseatProfile.copy(
+                    // Taskbar should match the number of icons of hotseat
+                    numShownIcons = originDeviceProfile.hotseatProfile.numShownIcons,
+                    // Same QSB width to have a smooth animation
+                    qsbWidth = originDeviceProfile.hotseatProfile.qsbWidth,
+                ),
+            workspaceProfile = workspaceProfile,
+            taskbarProfile =
+                createTaskbarProfile(
+                    context.resources,
+                    isTransient,
+                    copiedInstance.deviceProperties.taskbarConfiguration.isTaskbarPresent,
+                    copiedInstance.displayOptionSpec,
+                ),
+            folderProfile = builder.createFolderProfile(context.resources, workspaceProfile),
+        )
     }
 }

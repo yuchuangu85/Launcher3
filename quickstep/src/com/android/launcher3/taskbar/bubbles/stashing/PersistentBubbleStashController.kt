@@ -35,6 +35,7 @@ import com.android.launcher3.taskbar.bubbles.stashing.BubbleStashController.Comp
 import com.android.launcher3.taskbar.bubbles.stashing.BubbleStashController.ControllersAfterInitAction
 import com.android.launcher3.taskbar.bubbles.stashing.BubbleStashController.TaskbarHotseatDimensionsProvider
 import com.android.launcher3.util.MultiPropertyFactory
+import com.android.wm.shell.Flags
 import com.android.wm.shell.shared.animation.PhysicsAnimator
 import com.android.wm.shell.shared.bubbles.BubbleBarLocation
 import java.io.PrintWriter
@@ -129,6 +130,18 @@ class PersistentBubbleStashController(
             return -bubbleBarVerticalCenterForHome + bubbleBarHeight / 2
         }
 
+    override val targetTranslationYForState: Float
+        get() {
+            val showingInDesktopWindowing =
+                Flags.fixBubbleBarDesktopPositionSize() &&
+                    taskbarUiState.showDesktopTaskbarForFreeformDisplay
+            return when {
+                showingInDesktopWindowing -> bubbleBarTranslationYForTaskbar
+                isBubblesShowingOnHome -> bubbleBarTranslationYForHotseat
+                else -> bubbleBarTranslationYForTaskbar
+            }
+        }
+
     /**
      * Returns bubble bar Y target position according to [isBubblesShowingOnHome] value. Value could
      * be adjusted to the display override progress.
@@ -215,9 +228,9 @@ class PersistentBubbleStashController(
         // operation is performed.
     }
 
-    override fun stashBubbleBar() {
-        // only stash persistent bubble bar if it is allowed to be stashed
-        if (allowStashing) {
+    override fun stashBubbleBar(forced: Boolean) {
+        // only stash persistent bubble bar if forced or if it is allowed to be stashed
+        if (forced || allowStashing) {
             isStashed = true
             animateBubbleBarY(stashedBubbleBarTranslationY)
         }

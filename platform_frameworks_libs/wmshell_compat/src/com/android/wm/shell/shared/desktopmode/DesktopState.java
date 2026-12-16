@@ -59,7 +59,11 @@ public interface DesktopState {
 
     boolean isFreeformEnabled();
 
-    boolean getShouldShowHomeBehindDesktop();
+    boolean shouldShowHomeBehindDesktop(int displayId);
+
+    default boolean isFreshStartOnRebootEnabled() {
+        return false;
+    }
 
     default void destroy() {}
 
@@ -150,7 +154,7 @@ final class DisabledDesktopState implements DesktopState {
     }
 
     @Override
-    public boolean getShouldShowHomeBehindDesktop() {
+    public boolean shouldShowHomeBehindDesktop(int displayId) {
         return false;
     }
 }

@@ -25,218 +25,99 @@ import com.android.launcher3.R
 import com.android.launcher3.widgetpicker.ui.theme.WidgetPickerColors
 
 /**
- * An adapter that maps the resource tokens for widget picker dark colors to the
- * [WidgetPickerColors] accepted by the widget picker module.
+ * An adapter that maps the resource tokens for widget picker colors to the [WidgetPickerColors]
+ * accepted by the widget picker module.
  */
 @Composable
-fun darkWidgetPickerColors(
-    supportsBlurTokens: Boolean,
-    isBlurEnabled: Boolean,
-): WidgetPickerColors {
+fun widgetPickerColors(supportsBlurTokens: Boolean, isBlurEnabled: Boolean): WidgetPickerColors {
     val sheetBackgroundBottomLayer =
         when {
             supportsBlurTokens && isBlurEnabled -> {
-                val layerFg = colorResource(R.color.widget_picker_blur_fg_dark)
-                val layerBg = colorResource(R.color.widget_picker_blur_bg_dark)
+                val layerFg = colorResource(R.color.widget_picker_blur_fg)
+                val layerBg = colorResource(R.color.widget_picker_blur_bg)
                 layerFg.compositeOver(layerBg)
             }
 
             supportsBlurTokens && !isBlurEnabled ->
-                colorResource(R.color.widget_picker_blur_fallback_dark)
+                colorResource(R.color.widget_picker_blur_fallback)
 
             else -> Color.Transparent
         }
 
     return WidgetPickerColors(
         // Bottom Sheet
-        sheetBackground = colorResource(R.color.widget_picker_primary_surface_color_dark),
+        sheetBackground = colorResource(R.color.widget_picker_primary_surface_color),
         sheetBackgroundBottomLayer = sheetBackgroundBottomLayer,
-        sheetBackgroundScrim =
-            colorResource(R.color.widget_picker_sheet_background_bottom_layer_dark),
-        dragHandle = colorResource(R.color.widget_picker_collapse_handle_color_dark),
-        sheetTitle = colorResource(R.color.widget_picker_title_color_dark),
-        sheetDescription = colorResource(R.color.widget_picker_description_color_dark),
+        sheetBackgroundScrim = colorResource(R.color.widget_picker_sheet_background_bottom_layer),
+        dragHandle = colorResource(R.color.widget_picker_collapse_handle_color),
+        sheetTitle = colorResource(R.color.widget_picker_title_color),
+        sheetDescription = colorResource(R.color.widget_picker_description_color),
 
         // Expand collapse list
-        expandCollapseIndicatorIcon =
-            colorResource(R.color.widget_picker_expand_icon_button_color_dark),
+        expandCollapseIndicatorIcon = colorResource(R.color.widget_picker_expand_icon_button_color),
         expandCollapseIndicatorBackground =
-            colorResource(R.color.widget_picker_expand_icon_button_background_dark),
+            colorResource(R.color.widget_picker_expand_icon_button_background),
         expandableListItemsBackground =
-            colorResource(R.color.widget_picker_expandable_list_items_background_dark),
-        expandableListHeaderTitle =
-            colorResource(R.color.widget_picker_header_app_title_color_dark),
+            colorResource(R.color.widget_picker_expandable_list_items_background),
+        expandableListHeaderTitle = colorResource(R.color.widget_picker_header_app_title_color),
         expandableListHeaderSubTitle =
-            colorResource(R.color.widget_picker_header_app_subtitle_color_dark),
+            colorResource(R.color.widget_picker_header_app_subtitle_color),
 
         // List header
         selectedListHeaderBackground =
-            colorResource(R.color.widget_picker_clickable_list_header_background_dark),
+            colorResource(R.color.widget_picker_clickable_list_header_background),
         unselectedListHeaderBackground = Color.Transparent,
         featuredHeaderLeadingIconBackground =
-            colorResource(R.color.widget_picker_featured_header_icon_background_dark),
-        featuredHeaderLeadingIcon =
-            colorResource(R.color.widget_picker_featured_header_icon_color_dark),
-        unSelectedListHeaderTitle =
-            colorResource(R.color.widget_picker_header_app_title_color_dark),
+            colorResource(R.color.widget_picker_featured_header_icon_background),
+        featuredHeaderLeadingIcon = colorResource(R.color.widget_picker_featured_header_icon_color),
+        unSelectedListHeaderTitle = colorResource(R.color.widget_picker_header_app_title_color),
         unSelectedListHeaderSubTitle =
-            colorResource(R.color.widget_picker_header_app_subtitle_color_dark),
+            colorResource(R.color.widget_picker_header_app_subtitle_color),
         selectedListHeaderTitle =
-            colorResource(R.color.widget_picker_selected_header_app_title_color_dark),
+            colorResource(R.color.widget_picker_selected_header_app_title_color),
         selectedListHeaderSubTitle =
-            colorResource(R.color.widget_picker_selected_header_app_subtitle_color_dark),
+            colorResource(R.color.widget_picker_selected_header_app_subtitle_color),
 
         // Error message
-        noWidgetsErrorText = colorResource(R.color.widget_picker_no_widget_error_color_dark),
+        noWidgetsErrorText = colorResource(R.color.widget_picker_no_widget_error_color),
 
         // Widgets container
         widgetsContainerBackground =
-            colorResource(R.color.widget_picker_widgets_container_background_dark),
+            colorResource(R.color.widget_picker_widgets_container_background),
 
         // App icon
         placeholderAppIcon = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f),
 
         // Widget details
-        widgetLabel = colorResource(R.color.widget_cell_title_color_dark),
-        widgetSpanText = colorResource(R.color.widget_cell_subtitle_color_dark),
-        widgetDescription = colorResource(R.color.widget_cell_subtitle_color_dark),
-        addButtonContent = colorResource(R.color.widget_picker_add_button_text_color_dark),
-        addButtonBackground = colorResource(R.color.widget_picker_add_button_background_color_dark),
+        widgetLabel = colorResource(R.color.widget_cell_title_color),
+        widgetSpanText = colorResource(R.color.widget_cell_subtitle_color),
+        widgetDescription = colorResource(R.color.widget_cell_subtitle_color),
+        addButtonContent = colorResource(R.color.widget_picker_add_button_text_color),
+        addButtonBackground = colorResource(R.color.widget_picker_add_button_background_color),
 
         // Widget preview
         widgetPlaceholderBackground =
-            colorResource(R.color.widget_picker_preview_placeholder_background_dark),
-        widgetPlaceholderContent =
-            colorResource(R.color.widget_picker_preview_placeholder_content_dark),
+            colorResource(R.color.widget_picker_preview_placeholder_background),
+        widgetPlaceholderContent = colorResource(R.color.widget_picker_preview_placeholder_content),
 
         // Floating Toolbar
-        toolbarBackground = colorResource(R.color.widget_picker_toolbar_background_dark),
+        toolbarBackground = colorResource(R.color.widget_picker_toolbar_background),
         toolbarTabSelectedBackground =
-            colorResource(R.color.widget_picker_toolbar_selected_tab_background_dark),
+            colorResource(R.color.widget_picker_toolbar_selected_tab_background),
         toolbarTabUnSelectedBackground =
-            colorResource(R.color.widget_picker_toolbar_unselected_tab_background_dark),
+            colorResource(R.color.widget_picker_toolbar_unselected_tab_background),
         toolbarSelectedTabContent =
-            colorResource(R.color.widget_picker_toolbar_selected_tab_content_color_dark),
+            colorResource(R.color.widget_picker_toolbar_selected_tab_content_color),
         toolbarUnSelectedTabContent =
-            colorResource(R.color.widget_picker_toolbar_unselected_tab_content_color_dark),
+            colorResource(R.color.widget_picker_toolbar_unselected_tab_content_color),
         // Search bar
-        searchBarBackground = colorResource(R.color.widget_picker_search_bar_background_color_dark),
-        searchBarPlaceholderText = colorResource(R.color.widget_picker_search_text_color_dark),
-        searchBarText = colorResource(R.color.widget_picker_search_text_color_dark),
-        searchBarSearchIcon = colorResource(R.color.widget_picker_search_text_color_dark),
-        searchBarClearButtonIcon = colorResource(R.color.widget_picker_search_text_color_dark),
-        searchBarBackButtonIcon = colorResource(R.color.widget_picker_search_text_color_dark),
-        searchBarCursor = colorResource(R.color.widget_picker_search_cursor_color_dark),
-        focusOutline = colorResource(R.color.widget_picker_focus_outline_color_dark),
-    )
-}
-
-/**
- * An adapter that maps the resource tokens for widget picker light colors to the
- * [WidgetPickerColors] accepted by the widget picker module
- */
-@Composable
-fun lightWidgetPickerColors(
-    supportsBlurTokens: Boolean,
-    isBlurEnabled: Boolean,
-): WidgetPickerColors {
-    val sheetBackgroundBottomLayer =
-        when {
-            supportsBlurTokens && isBlurEnabled -> {
-                val layerFg = colorResource(R.color.widget_picker_blur_fg_light)
-                val layerBg = colorResource(R.color.widget_picker_blur_bg_light)
-                layerFg.compositeOver(layerBg)
-            }
-
-            supportsBlurTokens && !isBlurEnabled ->
-                colorResource(R.color.widget_picker_blur_fallback_light)
-
-            else -> Color.Transparent
-        }
-
-    return WidgetPickerColors(
-        // Bottom Sheet
-        sheetBackground = colorResource(R.color.widget_picker_primary_surface_color_light),
-        sheetBackgroundBottomLayer = sheetBackgroundBottomLayer,
-        sheetBackgroundScrim =
-            colorResource(R.color.widget_picker_sheet_background_bottom_layer_light),
-        dragHandle = colorResource(R.color.widget_picker_collapse_handle_color_light),
-        sheetTitle = colorResource(R.color.widget_picker_title_color_light),
-        sheetDescription = colorResource(R.color.widget_picker_description_color_light),
-
-        // Expand collapse list
-        expandCollapseIndicatorIcon =
-            colorResource(R.color.widget_picker_expand_icon_button_color_light),
-        expandCollapseIndicatorBackground =
-            colorResource(R.color.widget_picker_expand_icon_button_background_light),
-        expandableListItemsBackground =
-            colorResource(R.color.widget_picker_expandable_list_items_background_light),
-        expandableListHeaderTitle =
-            colorResource(R.color.widget_picker_header_app_title_color_light),
-        expandableListHeaderSubTitle =
-            colorResource(R.color.widget_picker_header_app_subtitle_color_light),
-
-        // List header
-        selectedListHeaderBackground =
-            colorResource(R.color.widget_picker_clickable_list_header_background_light),
-        unselectedListHeaderBackground = Color.Transparent,
-        featuredHeaderLeadingIconBackground =
-            colorResource(R.color.widget_picker_featured_header_icon_background_light),
-        featuredHeaderLeadingIcon =
-            colorResource(R.color.widget_picker_featured_header_icon_color_light),
-        selectedListHeaderTitle =
-            colorResource(R.color.widget_picker_selected_header_app_title_color_light),
-        selectedListHeaderSubTitle =
-            colorResource(R.color.widget_picker_selected_header_app_subtitle_color_light),
-        unSelectedListHeaderTitle =
-            colorResource(R.color.widget_picker_header_app_title_color_light),
-        unSelectedListHeaderSubTitle =
-            colorResource(R.color.widget_picker_header_app_subtitle_color_light),
-
-        // Error message
-        noWidgetsErrorText = colorResource(R.color.widget_picker_no_widget_error_color_light),
-
-        // Widgets container
-        widgetsContainerBackground =
-            colorResource(R.color.widget_picker_widgets_container_background_light),
-
-        // App icon
-        placeholderAppIcon = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f),
-
-        // Widget details
-        widgetLabel = colorResource(R.color.widget_cell_title_color_light),
-        widgetSpanText = colorResource(R.color.widget_cell_subtitle_color_light),
-        widgetDescription = colorResource(R.color.widget_cell_subtitle_color_light),
-        addButtonContent = colorResource(R.color.widget_picker_add_button_text_color_light),
-        addButtonBackground =
-            colorResource(R.color.widget_picker_add_button_background_color_light),
-
-        // Widget preview
-        widgetPlaceholderBackground =
-            colorResource(R.color.widget_picker_preview_placeholder_background_light),
-        widgetPlaceholderContent =
-            colorResource(R.color.widget_picker_preview_placeholder_content_light),
-
-        // Floating Toolbar
-        toolbarBackground = colorResource(R.color.widget_picker_toolbar_background_light),
-        toolbarTabSelectedBackground =
-            colorResource(R.color.widget_picker_toolbar_selected_tab_background_light),
-        toolbarTabUnSelectedBackground =
-            colorResource(R.color.widget_picker_toolbar_unselected_tab_background_light),
-        toolbarSelectedTabContent =
-            colorResource(R.color.widget_picker_toolbar_selected_tab_content_color_light),
-        toolbarUnSelectedTabContent =
-            colorResource(R.color.widget_picker_toolbar_unselected_tab_content_color_light),
-
-        // Search bar
-        searchBarBackground =
-            colorResource(R.color.widget_picker_search_bar_background_color_light),
-        searchBarPlaceholderText = colorResource(R.color.widget_picker_search_text_color_light),
-        searchBarText = colorResource(R.color.widget_picker_search_text_color_light),
-        searchBarSearchIcon = colorResource(R.color.widget_picker_search_text_color_light),
-        searchBarClearButtonIcon = colorResource(R.color.widget_picker_search_text_color_light),
-        searchBarBackButtonIcon = colorResource(R.color.widget_picker_search_text_color_light),
-        searchBarCursor = colorResource(R.color.widget_picker_search_cursor_color_light),
-        focusOutline = colorResource(R.color.widget_picker_focus_outline_color_light),
+        searchBarBackground = colorResource(R.color.widget_picker_search_bar_background_color),
+        searchBarPlaceholderText = colorResource(R.color.widget_picker_search_text_color),
+        searchBarText = colorResource(R.color.widget_picker_search_text_color),
+        searchBarSearchIcon = colorResource(R.color.widget_picker_search_text_color),
+        searchBarClearButtonIcon = colorResource(R.color.widget_picker_search_text_color),
+        searchBarBackButtonIcon = colorResource(R.color.widget_picker_search_text_color),
+        searchBarCursor = colorResource(R.color.widget_picker_search_cursor_color),
+        focusOutline = colorResource(R.color.widget_picker_focus_outline_color),
     )
 }

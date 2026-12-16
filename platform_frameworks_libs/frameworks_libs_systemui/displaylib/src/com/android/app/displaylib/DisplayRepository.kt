@@ -15,6 +15,7 @@
  */
 package com.android.app.displaylib
 
+import android.annotation.UserIdInt
 import android.database.ContentObserver
 import android.hardware.display.DisplayManager
 import android.hardware.display.DisplayManager.DISPLAY_CATEGORY_ALL_INCLUDING_DISABLED
@@ -26,6 +27,7 @@ import android.hardware.display.DisplayManager.EXTERNAL_DISPLAY_CONNECTION_PREFE
 import android.hardware.display.DisplayManager.EXTERNAL_DISPLAY_CONNECTION_PREFERENCE_DESKTOP
 import android.hardware.display.DisplayManager.EXTERNAL_DISPLAY_CONNECTION_PREFERENCE_MIRROR
 import android.os.Handler
+import android.os.UserHandle
 import android.provider.Settings
 import android.util.Log
 import android.view.Display
@@ -94,7 +96,10 @@ interface DisplayRepository {
     /** Whether the default display is currently off. */
     val defaultDisplayOff: StateFlow<Boolean>
 
-    /** Whether the device is currently mirroring to an external display. */
+    /**
+     * Whether the device is currently mirroring to an external display. Checks the settings of the
+     * user associated with the injected ContentResolver.
+     */
     val isMirroringEnabled: StateFlow<Boolean>
 
     /**
@@ -121,6 +126,12 @@ interface DisplayRepository {
      * for why)
      */
     fun containsDisplay(displayId: Int): Boolean = displayIds.value.contains(displayId)
+
+    /**
+     * Whether the device is currently mirroring to an external display. Checks the setting of the
+     * specific user.
+     */
+    fun isMirroringEnabledForUser(@UserIdInt userId: Int): StateFlow<Boolean>
 
     /** Represents a connected display that has not been enabled yet. */
     interface PendingDisplay {
@@ -162,8 +173,8 @@ constructor(
     private val displayManager: DisplayManager,
     private val contentResolver: android.content.ContentResolver,
     private val backgroundHandler: Handler,
-    bgApplicationScope: CoroutineScope,
-    backgroundCoroutineDispatcher: CoroutineDispatcher,
+    private val bgApplicationScope: CoroutineScope,
+    private val backgroundCoroutineDispatcher: CoroutineDispatcher,
 ) : DisplayRepository {
     private val allDisplayEvents: Flow<DisplayEvent> =
         callbackFlow {
@@ -198,6 +209,19 @@ constructor(
     override val isMirroringEnabled: StateFlow<Boolean> =
         mirroringSettingFlow().stateIn(bgApplicationScope, SharingStarted.Eagerly, false)
 
+    private fun getMirroringSettingForUser(@UserIdInt userId: Int): Boolean =
+        Settings.Secure.getIntForUser(
+            /* cr= */ contentResolver,
+            /* name= */ Settings.Secure.MIRROR_BUILT_IN_DISPLAY,
+            /* def= */ 0,
+            /* userId= */ userId,
+        ) != 0
+
+    override fun isMirroringEnabledForUser(@UserIdInt userId: Int): StateFlow<Boolean> {
+        return mirroringSettingFlowForUser(userId)
+            .stateIn(bgApplicationScope, SharingStarted.Eagerly, getMirroringSettingForUser(userId))
+    }
+
     private fun mirroringSettingFlow(): Flow<Boolean> =
         callbackFlow {
                 val uri = Settings.Secure.getUriFor(Settings.Secure.MIRROR_BUILT_IN_DISPLAY)
@@ -218,6 +242,24 @@ constructor(
                     0,
                 ) != 0
             }
+
+    private fun mirroringSettingFlowForUser(@UserIdInt userId: Int): Flow<Boolean> =
+        callbackFlow {
+                val uri = Settings.Secure.getUriFor(Settings.Secure.MIRROR_BUILT_IN_DISPLAY)
+                val observer =
+                    object : ContentObserver(backgroundHandler) {
+                        override fun onChange(selfChange: Boolean) {
+                            trySend(Unit)
+                        }
+                    }
+                // Registering for all users because at registration time the current user is still
+                // system user
+                contentResolver.registerContentObserver(uri, false, observer, UserHandle.USER_ALL)
+                trySend(Unit)
+                awaitClose { contentResolver.unregisterContentObserver(observer) }
+            }
+            .map { getMirroringSettingForUser(userId) }
+            .flowOn(backgroundCoroutineDispatcher)
 
     override val displayChangeEvent: Flow<Int> =
         allDisplayEvents.filterIsInstance<DisplayEvent.Changed>().map { event -> event.displayId }
@@ -478,18 +520,15 @@ constructor(
     override fun getDisplay(displayId: Int): Display? {
         val cachedDisplay = getCachedDisplay(displayId)
         if (cachedDisplay != null) return cachedDisplay
-        // cachedDisplay could be null for 2 reasons:
+        // cachedDisplay could be null for multiple reasons:
         // 1. the displayId is being mapped to a display in the background, but the binder call is
         // not done
-        // 2. the display is not there
-        // In case of option one, let's get it synchronously from display manager to make sure for
-        // this to be consistent.
-        return if (displayIds.value.contains(displayId)) {
-            traceSection("$TAG#getDisplayFallbackToDisplayManager") {
-                getDisplayFromDisplayManager(displayId)
-            }
-        } else {
-            null
+        // 2. the display is not in the cached/enabled list yet (or the flow was inactive due to
+        // WhileSubscribed when the display was connected)
+        // 3. the display does not exist
+        // Fall back to getting it synchronously from display manager to ensure consistency.
+        return traceSection("$TAG#getDisplayFallbackToDisplayManager") {
+            getDisplayFromDisplayManager(displayId)
         }
     }
 

@@ -26,6 +26,8 @@ import android.widget.LinearLayout
 import com.android.launcher3.Insettable
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
+import com.android.launcher3.composelib.components.Direction
+import com.android.launcher3.composelib.components.PageIndicatorArrowClickListener
 
 class PageIndicatorDotsWithArrows
 @JvmOverloads
@@ -45,6 +47,10 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         leftArrow = pageIndicatorContentContainer.findViewById(R.id.left_indicator_arrow)
         rightArrow = pageIndicatorContentContainer.findViewById(R.id.right_indicator_arrow)
         pageIndicator = pageIndicatorContentContainer.findViewById(R.id.page_indicator_dots)
+
+        val spacing =
+            resources.getDimensionPixelSize(R.dimen.page_indicator_dots_horizontal_padding)
+        (pageIndicator as View).apply { setPadding(spacing, paddingTop, spacing, paddingBottom) }
     }
 
     override fun setScroll(currentScroll: Int, totalScroll: Int) =
@@ -69,20 +75,15 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
         // This logic handles when the counter is on the corners when can't scroll anymore
         if (Utilities.shouldEnableMouseInteractionChanges(context)) {
-            leftArrow.setAlpha(
-                if (0 == activePage) PaginationArrow.DISABLED_ARROW_OPACITY
-                else PaginationArrow.FULLY_OPAQUE
-            )
-            rightArrow.setAlpha(
-                if (markersCount == activePage + 1) PaginationArrow.DISABLED_ARROW_OPACITY
-                else PaginationArrow.FULLY_OPAQUE
-            )
+            leftArrow.isEnabled = 0 != activePage
+            rightArrow.isEnabled = markersCount != activePage + 1
         }
     }
 
-    fun setOnPrevArrowClickedListener(l: OnClickListener?) = leftArrow.setOnClickListener(l)
-
-    fun setOnNextArrowClickedListener(l: OnClickListener?) = rightArrow.setOnClickListener(l)
+    override fun setArrowClickListener(listener: PageIndicatorArrowClickListener?) {
+        leftArrow.setOnClickListener { listener?.onArrowClick(Direction.START) }
+        rightArrow.setOnClickListener { listener?.onArrowClick(Direction.END) }
+    }
 
     private fun setArrowsVisible(visible: Boolean) {
         val visibility = if (visible) View.VISIBLE else View.GONE

@@ -22,10 +22,12 @@ import android.content.Context
 import com.android.launcher3.dagger.LauncherComponentProvider.appComponent
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
 import com.android.launcher3.widget.custom.CustomWidget
+import javax.inject.Inject
 
-object OseCustomWidget : CustomWidget {
+class OseCustomWidget @Inject constructor(private val widgetViewFactory: OseWidgetView.Factory) :
+    CustomWidget {
 
-    override val id: String = "search-container-widget"
+    override val id: String = ID
 
     override fun updateWidgetInfo(context: Context, info: LauncherAppWidgetProviderInfo) {
         val idp = context.appComponent.idp
@@ -43,5 +45,10 @@ object OseCustomWidget : CustomWidget {
     override fun createView(
         context: Context,
         info: LauncherAppWidgetProviderInfo,
-    ): AppWidgetHostView = OseWidgetView(context).apply { autoUpdateTag = false }
+    ): AppWidgetHostView = widgetViewFactory.createView(context, autoUpdateTag = false)
+
+    companion object {
+
+        const val ID = "search-container-widget"
+    }
 }

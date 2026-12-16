@@ -123,4 +123,8 @@ public interface BaseState<T> {
      */
     float getDepth(ActivityContext context);
 
+    /**
+     * For this state, whether we allow hover and focus state for tasks.
+     */
+    boolean isTaskBorderEnabled();
 }

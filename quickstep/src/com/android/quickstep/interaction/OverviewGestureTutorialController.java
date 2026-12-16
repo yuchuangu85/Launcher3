@@ -27,7 +27,6 @@ import androidx.annotation.ColorInt;
 import androidx.core.graphics.ColorUtils;
 
 import com.android.launcher3.R;
-import com.android.launcher3.Utilities;
 import com.android.launcher3.anim.AnimatedFloat;
 import com.android.launcher3.anim.PendingAnimation;
 import com.android.quickstep.SwipeUpAnimationLogic;
@@ -43,27 +42,17 @@ final class OverviewGestureTutorialController extends SwipeUpGestureTutorialCont
 
     private static final float LAUNCHER_COLOR_BLENDING_RATIO = 0.4f;
 
-    OverviewGestureTutorialController(OverviewGestureTutorialFragment fragment,
-            TutorialType tutorialType) {
+    OverviewGestureTutorialController(
+            OverviewGestureTutorialFragment fragment, TutorialType tutorialType) {
         super(fragment, tutorialType);
-
-        // Set the Lottie animation colors specifically for the Overview gesture
-        LottieAnimationColorUtils.updateToArgbColors(
-                mAnimatedGestureDemonstration,
-                Map.of(".secondaryContainer", fragment.mRootView.mColorContainerOverview,
-                        ".onSecondaryContainer", fragment.mRootView.mColorOnContainerOverview));
-
         mAnimatedGestureDemonstration.setBackgroundColor(
                 fragment.mRootView.mColorContainerOverview);
 
+        // Set the Lottie animation colors to match the Overview tutorial colors
         LottieAnimationColorUtils.updateToArgbColors(
                 mCheckmarkAnimation,
-                Map.of(".onCheckmarkContainer", Utilities.isDarkTheme(mContext)
-                                ? fragment.mRootView.mColorOnContainerOverview
-                                : fragment.mRootView.mColorContainerOverview,
-                        ".checkmarkContainer", Utilities.isDarkTheme(mContext)
-                                ? fragment.mRootView.mColorContainerOverview
-                                : fragment.mRootView.mColorOnContainerOverview));
+                Map.of(".onCheckmarkContainer", fragment.mRootView.mColorOnPrimaryOverview,
+                        ".checkmarkContainer", fragment.mRootView.mColorPrimaryOverview));
     }
     @Override
     public int getIntroductionTitle() {
@@ -114,9 +103,7 @@ final class OverviewGestureTutorialController extends SwipeUpGestureTutorialCont
 
     @Override
     public int getDoneButtonColor() {
-        return Utilities.isDarkTheme(mContext)
-                ? mTutorialFragment.mRootView.mColorContainerOverview
-                : mTutorialFragment.mRootView.mColorOnContainerOverview;
+        return mTutorialFragment.mRootView.mColorPrimaryOverview;
     }
 
     @Override
@@ -162,9 +149,7 @@ final class OverviewGestureTutorialController extends SwipeUpGestureTutorialCont
 
     @Override
     protected int getHotseatIconColor() {
-        return Utilities.isDarkTheme(mContext)
-                ? mTutorialFragment.mRootView.mColorContainerOverview
-                : mTutorialFragment.mRootView.mColorOnContainerOverview;
+        return mTutorialFragment.mRootView.mColorPrimaryContainerOverview;
     }
 
     @Override

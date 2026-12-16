@@ -28,6 +28,7 @@
     <string name="shortcut_not_available" msgid="2536503539825726397">"მალსახმობი მიუწვდომელია"</string>
     <string name="home_screen" msgid="5629429142036709174">"მთავარი გვერდი"</string>
     <string name="set_default_home_app" msgid="5808906607627586381">"<xliff:g id="LAUNCHER_NAME">%1$s</xliff:g>-ის დაყენება ნაგულისხმევ Home აპად პარამეტრებში"</string>
+    <string name="create_a_custom_widget" msgid="1320948418532661554">"მორგებული ვიჯეტის შექმნა"</string>
     <string name="recent_task_option_split_screen" msgid="6690461455618725183">"ეკრანის გაყოფა"</string>
     <string name="recent_task_option_aspect_ratio" msgid="7008605516391096989">"თანაფარდობის შეცვლა"</string>
     <string name="split_app_info_accessibility" msgid="5475288491241414932">"%1$s-ის აპის ინფო"</string>
@@ -36,6 +37,7 @@
     <string name="new_window_option_taskbar" msgid="6448780542727767211">"ახალი ფანჯარა"</string>
     <string name="manage_windows_option_taskbar" msgid="2294109489960654212">"ფანჯრების მართვა"</string>
     <string name="close_app_taskbar" msgid="3238979263877091273">"დახურვა"</string>
+    <string name="always_show_taskbar" msgid="6488968371572652515">"ამოცანათა ზოლის მუდამ ჩვენება"</string>
     <string name="save_app_pair" msgid="5647523853662686243">"წყვილის შენახვა"</string>
     <string name="app_pair_default_title" msgid="4045241727446873529">"<xliff:g id="APP1">%1$s</xliff:g> | <xliff:g id="APP2">%2$s</xliff:g>"</string>
     <string name="app_pair_unlaunchable_at_screen_size" msgid="3446551575502685376">"ამ მოწყობილობაზე აღნიშნული აპთა წყვილი არ არის მხარდაჭერილი"</string>
@@ -63,12 +65,13 @@
     <string name="shortcuts_count" msgid="8471715556199592381">"{count,plural, =1{# მალსახმობი}other{# მალსახმობი}}"</string>
     <string name="widgets_and_shortcuts_count" msgid="7209136747878365116">"<xliff:g id="WIDGETS_COUNT">%1$s</xliff:g>, <xliff:g id="SHORTCUTS_COUNT">%2$s</xliff:g>"</string>
     <string name="widget_button_text" msgid="2880537293434387943">"ვიჯეტები"</string>
+    <string name="browse_widgets" msgid="7163860400838152930">"ვიჯეტების დათვალიერება"</string>
     <string name="no_widgets_available" msgid="4337693382501046170">"ვიჯეტები და მალსახმობები ხელმისაწვდომი არ არის"</string>
     <string name="no_search_results" msgid="3787956167293097509">"ვიჯეტები ან მალსახმობები ვერ მოიძებნა"</string>
     <string name="widgets_full_sheet_personal_tab" msgid="2743540105607120182">"პირადი"</string>
     <string name="widgets_full_sheet_work_tab" msgid="3767150027110633765">"სამსახური"</string>
     <string name="widget_category_conversations" msgid="8894438636213590446">"მიმოწერები"</string>
-    <string name="widget_category_note_taking" msgid="3469689394504266039">"ჩანიშვნა"</string>
+    <string name="widget_category_note_taking" msgid="4114968433886142615">"ჩანიშვნები"</string>
     <string name="widget_cell_tap_to_show_add_button_label" msgid="4354194214317043581">"დამატების ღილაკის ჩვენება"</string>
     <string name="widget_cell_tap_to_hide_add_button_label" msgid="6117805205101555997">"დამატების ღილაკის დამალვა"</string>
     <string name="widget_add_button_label" msgid="2761267068711937179">"დამატება"</string>
@@ -102,8 +105,8 @@
     <string name="dismiss_prediction_label" msgid="3357562989568808658">"არ შემომთავაზო აპი"</string>
     <string name="pin_prediction" msgid="4196423321649756498">"ჩამაგრების პროგნოზირება"</string>
     <string name="bubble" msgid="3072951361014076670">"ბუშტი"</string>
-    <string name="enable_app_lock" msgid="5606772593969266718">"აპის დაბლოკვა"</string>
-    <string name="disable_app_lock" msgid="2252606435270354961">"აპის დაბლოკ. გაუქმ."</string>
+    <string name="enable_app_lock" msgid="5606772593969266718">"აპის ჩაკეტვა"</string>
+    <string name="disable_app_lock" msgid="2252606435270354961">"ჩაკეტვის გაუქმება"</string>
     <string name="widget_settings" msgid="5280157748464495511">"პარამეტრები"</string>
     <string name="add_to_taskbar" msgid="1442306985857150792">"ამოც. ზოლში დამატება"</string>
     <string name="remove_from_taskbar" msgid="5817026706030273018">"ამოც. ზოლიდან ამოშლა"</string>
@@ -113,6 +116,7 @@
     <string name="remove_system_shortcut_label" msgid="3991201411148073972">"ამოშლა"</string>
     <string name="home_screen_files_context_menu_copy_label" msgid="8769381168712216221">"კოპირება"</string>
     <string name="home_screen_files_context_menu_open_in_app_label" msgid="7930552598671791537">"გახსნა"</string>
+    <string name="home_screen_files_context_menu_paste_label" msgid="4805526083755566560">"ჩასმა"</string>
     <string name="home_screen_files_context_menu_rename_label" msgid="699579827537411711">"გადარქმევა"</string>
     <string name="home_screen_files_context_menu_delete_permanently_label" msgid="8660443461874174185">"სამუდამოდ წაშლა"</string>
     <string name="home_screen_files_context_menu_move_to_trash_label" msgid="1145655050674479315">"წაშლილებში გადატანა"</string>
@@ -142,28 +146,37 @@
     <string name="hotseat_prediction_content_description" msgid="7680403232742709704">"პროგნოზირებული აპი: <xliff:g id="TITLE">%1$s</xliff:g>"</string>
     <string name="default_scroll_format" msgid="7475544710230993317">"გვერდი %1$d %2$d-დან"</string>
     <string name="workspace_scroll_format" msgid="8458889198184077399">"მთავარი ეკრანი %1$d, %2$d-დან"</string>
+    <string name="page_indicator_description" msgid="1876831508665405067">"გვერდის ინდიკატორი"</string>
     <string name="workspace_new_page" msgid="257366611030256142">"მთავარი ეკრანის ახალი გვერდი"</string>
     <string name="app_running_state_description" msgid="5645053189564740904">"აქტიური"</string>
     <string name="app_minimized_state_description" msgid="710740620044902509">"დაპატარავებული"</string>
+    <string name="app_group_opened" msgid="1009539868549242034">"აპების ჯგუფი გაიხსნა, <xliff:g id="WIDTH">%1$d</xliff:g> x <xliff:g id="HEIGHT">%2$d</xliff:g>"</string>
+    <string name="app_group_tap_to_close" msgid="4958481063185629444">"შეეხეთ აპების ჯგუფის დასახურად"</string>
+    <string name="app_group_tap_to_rename" msgid="5936022754085698127">"შეეხეთ გადარქმეული სახელის შესანახად"</string>
+    <string name="app_group_closed" msgid="3831288932574898853">"აპების ჯგუფი დაიხურა"</string>
+    <string name="app_group_renamed" msgid="5091331997585064036">"აპების ჯგუფს დაერქვა შემდეგი სახელი: <xliff:g id="NAME">%1$s</xliff:g>"</string>
+    <string name="app_group_name_format_exact" msgid="6852633290424433717">"აპების ჯგუფი: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> ერთეული"</string>
+    <string name="app_group_name_format_exact_with_dot" msgid="1142589160194685751">"აპების ჯგუფი: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> ერთეული, აქვს შეტყობინებები"</string>
+    <string name="app_group_name_format_overflow" msgid="6300393340391181616">"აპების ჯგუფი: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> ან მეტი ერთეული"</string>
+    <string name="app_group_name_format_overflow_with_dot" msgid="3237669408606660547">"აპების ჯგუფი: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> ან მეტი ერთეული, აქვს შეტყობინებები"</string>
+    <string name="unnamed_app_group" msgid="103344411509486483">"აპების უსახელო ჯგუფი"</string>
     <string name="folder_opened" msgid="94695026776264709">"საქაღალდე გახსნილია, <xliff:g id="WIDTH">%1$d</xliff:g> x <xliff:g id="HEIGHT">%2$d</xliff:g>"</string>
     <string name="folder_tap_to_close" msgid="4625795376335528256">"შეეხეთ საქაღალდის დასახურად"</string>
-    <string name="folder_tap_to_rename" msgid="4017685068016979677">"შეეხეთ გადარქმეული სახელის შესანახად"</string>
     <string name="folder_closed" msgid="4100806530910930934">"საქაღალდე დაიხურა"</string>
     <string name="folder_renamed" msgid="1794088362165669656">"საქაღალდეს შეეცვალა სახელი „<xliff:g id="NAME">%1$s</xliff:g>“-ად"</string>
-    <string name="folder_type_name" msgid="506043307348675355">"საქაღალდე"</string>
-    <string name="app_folder_type_name" msgid="149643408248060284">"აპების საქაღალდე"</string>
-    <string name="apps_folder_name_format_exact" msgid="891345161390366700">"<xliff:g id="TYPE">%1$s</xliff:g>: <xliff:g id="NAME">%2$s</xliff:g>, <xliff:g id="SIZE">%3$d</xliff:g> ერთეული"</string>
-    <string name="apps_folder_name_format_exact_with_dot" msgid="7729062268048931718">"<xliff:g id="TYPE">%1$s</xliff:g>: <xliff:g id="NAME">%2$s</xliff:g>, <xliff:g id="SIZE">%3$d</xliff:g> ერთეული, აქვს შეტყობინებები"</string>
-    <string name="apps_folder_name_format_overflow" msgid="4614729357510054194">"<xliff:g id="TYPE">%1$s</xliff:g> <xliff:g id="NAME">%2$s</xliff:g>, <xliff:g id="SIZE">%3$d</xliff:g> ან მეტი ერთეული"</string>
-    <string name="apps_folder_name_format_overflow_with_dot" msgid="4738681518782744688">"<xliff:g id="TYPE">%1$s</xliff:g>: <xliff:g id="NAME">%2$s</xliff:g>, <xliff:g id="SIZE">%3$d</xliff:g> ან მეტი ერთეული, აქვს შეტყობინებები"</string>
+    <string name="folder_name_format_exact" msgid="8626242716117004803">"საქაღალდე: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> ერთეული"</string>
+    <string name="folder_name_format_exact_with_dot" msgid="30828041991324911">"საქაღალდე: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> ერთეული, შეტყობინებები აქვს"</string>
+    <string name="folder_name_format_overflow" msgid="4270108890534995199">"საქაღალდე: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> ან მეტი ერთეული"</string>
+    <string name="folder_name_format_overflow_with_dot" msgid="9174809519194154156">"საქაღალდე: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> ან მეტი ერთეული, შეტყობინებები აქვს"</string>
     <string name="unnamed_folder" msgid="2420192029474044442">"უსახელო საქაღალდე"</string>
-    <string name="files_folder_name" msgid="7712191128817533622">"ფაილების საქაღალდე: <xliff:g id="NAME">%1$s</xliff:g>"</string>
+    <string name="files_folder_name" msgid="924182732972108781">"საქაღალდე: <xliff:g id="NAME">%1$s</xliff:g>"</string>
     <string name="app_pair_name_format" msgid="8134106404716224054">"აპთა წყვილი: <xliff:g id="APP1">%1$s</xliff:g> და <xliff:g id="APP2">%2$s</xliff:g>"</string>
     <string name="styles_wallpaper_button_text" msgid="8216961355289236794">"ფონი და სტილი"</string>
     <string name="edit_home_screen" msgid="8947858375782098427">"მთავარი ეკრანის რედაქტირება"</string>
     <string name="settings_button_text" msgid="8873672322605444408">"მთავარი გვერდის პარამეტრები"</string>
     <string name="msg_disabled_by_admin" msgid="6898038085516271325">"გათიშულია თქვენი ადმინისტრატორის მიერ"</string>
-    <string name="settings_home_organizer" msgid="5184766349407080054">"Home ორგანიზატორი"</string>
+    <string name="settings_home_organizer" msgid="7896225661401040923">"ეკრანების ორგანიზება"</string>
+    <string name="settings_paste_button_text" msgid="6263003086681640143">"ჩასმა"</string>
     <string name="allow_rotation_desc" msgid="8662546029078692509">"ტელეფონის შეტრიალებისას"</string>
     <string name="compose_developer_options_section" msgid="8211460486549952595">"Jetpack Compose"</string>
     <string name="enable_composition_tracing_title" msgid="8989606591739368424">"კომპოზიციის ტრასირების ჩართვა"</string>
@@ -176,9 +189,16 @@
     <string name="title_missing_notification_access" msgid="7503287056163941064">"საჭიროა შეტყობინებებზე წვდომა"</string>
     <string name="msg_missing_notification_access" msgid="281113995110910548">"შეტყობინებათა ნიშნულების საჩვენებლად, ჩართეთ აპის შეტყობინებები <xliff:g id="NAME">%1$s</xliff:g>-ისთვის"</string>
     <string name="title_change_settings" msgid="1376365968844349552">"პარამეტრების შეცვლა"</string>
-    <string name="notification_dots_service_title" msgid="4284221181793592871">"შეტყობინების ნიშნულების ჩვენება"</string>
+    <string name="notification_dots_service_title" msgid="2373758745165121567">"შეტყობინების ნიშნული აპის ხატულაზე"</string>
+    <string name="search_bar_settings" msgid="1566929945994276459">"ძიების ზოლის პარამეტრები"</string>
+    <string name="search_bar_customize" msgid="2012819771443648692">"ძიების ზოლის მორგება"</string>
+    <string name="title_show_search_bar" msgid="742968698681995986">"ძიების ზოლის ჩვენება"</string>
+    <string name="subtitle_show_search_bar" msgid="4879536730195711936">"მთავარი ეკრანის ქვედა ნაწილში"</string>
+    <string name="search_provider_title" msgid="8171139293335758722">"საძიებო სისტემა"</string>
+    <string name="search_provider_none" msgid="1357701762497202598">"არცერთი"</string>
     <string name="developer_options_title" msgid="700788437593726194">"დეველოპერთა პარამეტრები"</string>
     <string name="auto_add_shortcuts_label" msgid="4926805029653694105">"აპის ხატულების მთავარ ეკრანზე დამატება"</string>
+    <string name="add_new_apps_to_home_screen" msgid="2360872361307835304">"მთავარ ეკრანზე ახალი აპების დამატება"</string>
     <string name="auto_add_shortcuts_description" msgid="7117251166066978730">"ახალი აპებისთვის"</string>
     <string name="package_state_unknown" msgid="7592128424511031410">"უცნობი"</string>
     <string name="abandoned_clean_this" msgid="7610119707847920412">"ამოშლა"</string>
@@ -197,6 +217,7 @@
     <string name="widgets_list" msgid="796804551140113767">"ვიჯეტების სია"</string>
     <string name="widgets_list_closed" msgid="6141506579418771922">"ვიჯეტების სია დაიხურა"</string>
     <string name="action_add_to_workspace" msgid="215894119683164916">"მთავარ ეკრანზე დამატება"</string>
+    <string name="action_add_shortcut_to_workspace" msgid="2840286812001926038">"<xliff:g id="NAME">%1$s</xliff:g>-ის დამატება მთავარ ეკრანზე"</string>
     <string name="action_move_here" msgid="2170188780612570250">"ერთეულის გადაადგილება აქ"</string>
     <string name="item_removed" msgid="851119963877842327">"ერთეული წაიშალა"</string>
     <string name="undo" msgid="4151576204245173321">"მოქმედების გაუქმება"</string>
@@ -204,6 +225,8 @@
     <string name="move_to_empty_cell_description" msgid="5254852678218206889">"გადაიტანეთ მწკრივი #<xliff:g id="NUMBER_0">%1$s</xliff:g> სვეტი #<xliff:g id="NUMBER_1">%2$s</xliff:g> <xliff:g id="STRING">%3$s</xliff:g>-ში"</string>
     <string name="move_to_position" msgid="6750008980455459790">"გადატანა <xliff:g id="NUMBER">%1$s</xliff:g> პოზიციაზე"</string>
     <string name="move_to_hotseat_position" msgid="6295412897075147808">"გადატანა რჩეულთა პოზიციაზე <xliff:g id="NUMBER">%1$s</xliff:g>"</string>
+    <string name="hotseat_overflow_opened" msgid="1273604341120684925">"გადავსების პანელი გაიხსნა"</string>
+    <string name="move_to_hotseat_overflow_position" msgid="4304953075135620079">"გადატანა აპების გადავსების პოზიციაზე <xliff:g id="NUMBER">%1$s</xliff:g>"</string>
     <string name="item_moved" msgid="4606538322571412879">"ერთეული გადაადგილდა"</string>
     <string name="add_to_folder" msgid="9040534766770853243">"საქაღალდეში დამატება: <xliff:g id="NAME">%1$s</xliff:g>"</string>
     <string name="add_to_folder_with_position" msgid="4457486890869662">"<xliff:g id="NAME">%1$s</xliff:g> საქაღალდეში დამატება. მწკრივი <xliff:g id="NUMBER_0">%2$s</xliff:g>, სვეტი <xliff:g id="NUMBER_1">%3$s</xliff:g>, <xliff:g id="STRING">%4$s</xliff:g>-ში"</string>
@@ -227,7 +250,11 @@
     <string name="widget_resized" msgid="9130327887929620">"ვიჯეტის ზომები შეიცვალა: სიგანე <xliff:g id="NUMBER_0">%1$s</xliff:g> სიმაღლე <xliff:g id="NUMBER_1">%2$s</xliff:g>"</string>
     <string name="action_deep_shortcut" msgid="4766835855579976045">"მალსახმობის მენიუ"</string>
     <string name="widget_frame_name" msgid="8782828448471444270">"ვიჯეტის ზომის შეცვლის ფრეიმი <xliff:g id="STRING">%1$s</xliff:g>-ისთვის"</string>
+    <string name="widget_resize_frame_keyboard_instruction" msgid="2199731678467096659">"ვიჯეტის ზომის შეცვლის ფრეიმი <xliff:g id="STRING">%1$s</xliff:g>-ისთვის. გამოიყენეთ ისრიანი კლავიშები ზომის შესაცვლელად ან Tab ფოკუსის ვარიანტების მენიუზე გადასატანად."</string>
+    <string name="widget_resize_state" msgid="6783069458699614774">"სიგანე <xliff:g id="WIDTH">%1$d</xliff:g>, სიმაღლე <xliff:g id="HEIGHT">%2$d</xliff:g>"</string>
     <string name="action_close" msgid="1077760267194136901">"დახურვა"</string>
+    <string name="action_copy" msgid="891203006154511812">"კოპირება"</string>
+    <string name="action_paste" msgid="6815421913849632534">"ჩასმა"</string>
     <string name="action_dismiss_notification" msgid="5909461085055959187">"დახურვა"</string>
     <string name="accessibility_close" msgid="2277148124685870734">"დახურვა"</string>
     <string name="all_apps_personal_tab" msgid="4190252696685155002">"პირადი"</string>
@@ -236,6 +263,8 @@
     <string name="all_apps_work_tab_content_description" msgid="3835637212347968316">"სამსახურის აპების ჩანართი"</string>
     <string name="work_profile_toggle_label" msgid="3081029915775481146">"სამსახურის პროფილი"</string>
     <string name="work_profile_edu_work_apps" msgid="7895468576497746520">"სამსახურის აპები ბეჯით არის მონიშნული და ხილულია თქვენი IT ადმინისტრატორისთვის"</string>
+    <string name="work_profile_edu_desktop_title" msgid="766557020787234771">"ბეჯის მქონე აპებს თქვენი ორგანიზაცია მართავს"</string>
+    <string name="work_profile_edu_subtext" msgid="2621188899257119115">"თქვენს IT ადმინისტრატორს აქვს ამ აპებზე ხილვადობისა და მართვის შესაძლებლობა"</string>
     <string name="work_apps_paused_title" msgid="3040901117349444598">"სამსახურის აპები დაპაუზებულია"</string>
     <string name="work_apps_paused_info_body" msgid="1687828929959237477">"თქვენ არ მიიღებთ შეტყობინებებს თქვენი სამსახურის აპებიდან"</string>
     <string name="work_apps_paused_body" msgid="261634750995824906">"თქვენს სამსახურის აპებს არ შეუძლია თქვენთვის შეტყობინებების გამოგზავნა, თქვენი ბატარეის გამოყენება, ან თქვენს მდებარეობაზე წვდომა"</string>
@@ -266,13 +295,43 @@
     <string name="arch_shape_title" msgid="2213843822192871318">"თაღი"</string>
     <string name="create_new_folder_button_text" msgid="4037052463794735069">"ახალი საქაღალდე"</string>
     <string name="default_new_folder_name" msgid="8821062664729412079">"ახალი საქაღალდე"</string>
+    <string name="home_screen_files_file_not_available" msgid="434129743995582740">"ფაილი მიუწვდომელია"</string>
+    <string name="home_screen_files_folder_not_available" msgid="9076160756039529397">"საქაღალდე მიუწვდომელია"</string>
     <string name="home_screen_files_rename_dialog_clear_button" msgid="1516608063079626727">"გასუფთავება"</string>
     <string name="home_screen_files_rename_dialog_neutral_button" msgid="961781261154618336">"გაუქმება"</string>
     <string name="home_screen_files_rename_dialog_positive_button" msgid="6506701192246379747">"გადარქმევა"</string>
     <string name="home_screen_files_rename_dialog_file_title" msgid="3540941610992603887">"ფაილის გადარქმევა"</string>
     <string name="home_screen_files_rename_dialog_folder_title" msgid="2453152990256864379">"საქაღალდის გადარქმევა"</string>
+    <string name="home_screen_files_rename_dialog_warning_hidden_file" msgid="5042662033890429193">"ფაილები, რომელთა სახელიც იწყება წერტილით დამალულია"</string>
+    <string name="home_screen_files_drag_and_drop_max_batch_size_exceeded" msgid="189382688425440662">"{count,plural, =1{ერთდროულად # ფაილზე მეტის გადათრევა შეუძლებელია}other{ერთდროულად # ფაილზე მეტის გადათრევა შეუძლებელია}}"</string>
+    <string name="home_screen_files_drag_and_drop_unsupported_destination" msgid="6324604664589280359">"ზოგიერთი ფაილის მთავარ ეკრანზე გადატანა ვერ მოხერხდა"</string>
+    <string name="home_screen_files_drag_and_drop_unsupported_source" msgid="5097361195965192656">"მხოლოდ თქვენს მოწყობილობაში არსებული ფაილების გადატანა შეგიძლიათ მთავარ ეკრანზე"</string>
+    <string name="home_screen_files_paste_max_batch_size_exceeded" msgid="7440426915936264227">"{count,plural, =1{ერთდროულად # ფაილზე მეტის ჩასმა შეუძლებელია}other{ერთდროულად # ფაილზე მეტის ჩასმა შეუძლებელია}}"</string>
+    <string name="home_screen_files_paste_unsupported_destination" msgid="6121582752083735573">"ზოგიერთი ფაილის მთავარ ეკრანზე ჩასმა ვერ მოხერხდა"</string>
+    <string name="home_screen_files_max_item_count_exceeded" msgid="8522012527005198607">"მთავარ ეკრანზე მეტი ფაილის ჩვენება შეუძლებელია"</string>
     <string name="something_went_wrong" msgid="1492883246069060632">"წარმოიქმნა შეფერხება"</string>
     <string name="organizer_create_screen_title" msgid="1052454457895703433">"ეკრანის შექმნა"</string>
-    <string name="organizer_create_screen_description" msgid="3224132391919219061">"აირჩიეთ კატეგორია, რათა დაამატოთ აპები და ვიჯეტები თქვენი ტელეფონიდან"</string>
+    <string name="organizer_create_screen_description" msgid="6627332625811690387">"აირჩიეთ კატეგორია, რათა დაამატოთ აპები\nდა ვიჯეტები თქვენი ტელეფონიდან"</string>
+    <string name="organizer_tailored_badge_text" msgid="6212086787265953695">"მორგებული"</string>
+    <string name="organizer_create_empty_title" msgid="1717172408902508543">"უკაცრავად"</string>
+    <string name="organizer_create_empty_description" msgid="578042071969387059">"განლაგებების დასაგენერირებლად ცადეთ მეტი აპის ჩამოტვირთვა"</string>
+    <string name="organizer_create_empty_button" msgid="2572140443348651686">"აპების ჩამოტვირთვა"</string>
     <string name="organizer_choose_layout_title" msgid="127228966942084947">"განლაგების არჩევა"</string>
+    <string name="organizer_choose_layout_loading_title" msgid="1820618792911936282">"იქმნება…"</string>
+    <string name="organizer_add_layout_button_text" msgid="3219826860356553218">"განლაგების დამატება"</string>
+    <string name="folder_creator_title" msgid="4030254299988927842">"აპების ჯგუფების არჩევა"</string>
+    <string name="folder_creator_loading_title" msgid="4416398748203584577">"მიმდინარეობს აპების ჯგუფების შექმნა…"</string>
+    <string name="folder_creator_remove_duplicates" msgid="6159939432602202122">"მთავარ ეკრანზე დუბლიკატების ამოშლა"</string>
+    <string name="folder_creator_select_categories_warning" msgid="7030845034502181631">"ზემოთ აირჩიეთ აპების ჯგუფების კატეგორიები"</string>
+    <string name="folder_creator_error_title" msgid="693654695806283442">"უკაცრავად"</string>
+    <string name="folder_creator_error_subtitle" msgid="3789963433595654">"აპების ჯგუფების შესაქმნელად ცადეთ მეტი აპის ჩამოტვირთვა"</string>
+    <string name="triggering_launcher_all_apps_title_text" msgid="7182409765229660719">"თქვენი აპების პოვნას ცდილობთ?"</string>
+    <string name="triggering_launcher_all_apps_description_text" msgid="542153561988284184">"თქვენი ყველა აპის სანახავად მთავარ ეკრანზე შუიდან გადაფურცლეთ ზემოთ"</string>
+    <string name="all_apps_edu_popup_feedback_up" msgid="3447427690426531881">"ზევით აწეული ცერი"</string>
+    <string name="all_apps_edu_popup_feedback_down" msgid="8868061881717961362">"ქვემოთ დაწეული ცერი"</string>
+    <string name="delete_screen_title" msgid="2460856369190107345">"გსურთ ეკრანის წაშლა?"</string>
+    <string name="delete_screen_body_question" msgid="2857312552502364420">"ნამდვილად გსურთ ეკრანის წაშლა?"</string>
+    <string name="delete_screen_body_confirmation" msgid="5879541425091330295">"დაადასტურეთ ან გააუქმეთ."</string>
+    <string name="delete_screen_cancel" msgid="3249599513198316537">"გაუქმება"</string>
+    <string name="delete_screen_confirm" msgid="304119244768310497">"დადასტურება"</string>
 </resources>

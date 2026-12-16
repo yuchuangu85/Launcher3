@@ -16,17 +16,26 @@
 
 package com.android.launcher3.widget;
 
-import static com.android.launcher3.BuildConfig.WIDGETS_ENABLED;
+import static com.android.app.animation.Interpolators.STANDARD_ACCELERATE;
+import static com.android.app.animation.Interpolators.STANDARD_DECELERATE;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
 import android.annotation.TargetApi;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Context;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.UserHandle;
 import android.util.Log;
+import android.view.View;
+import android.view.ViewGroup;
 import android.widget.RemoteViews;
 
 import androidx.annotation.NonNull;
@@ -34,6 +43,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
 import androidx.annotation.VisibleForTesting;
 
+import com.android.launcher3.R;
 import com.android.launcher3.logging.FileLog;
 import com.android.launcher3.model.data.LauncherAppWidgetInfo;
 import com.android.launcher3.pm.UserCache;
@@ -57,6 +67,7 @@ public class WidgetManagerHelper {
 
     final AppWidgetManager mAppWidgetManager;
     final Context mContext;
+    private final boolean mWidgetsEnabled;
 
     public WidgetManagerHelper(Context context) {
         this(context, AppWidgetManager.getInstance(context));
@@ -66,6 +77,7 @@ public class WidgetManagerHelper {
     public WidgetManagerHelper(Context context, AppWidgetManager appWidgetManager) {
         mContext = context;
         mAppWidgetManager = appWidgetManager;
+        mWidgetsEnabled = mContext.getResources().getBoolean(R.bool.config_widgets_enabled);
     }
 
     /**
@@ -96,7 +108,7 @@ public class WidgetManagerHelper {
      */
     @TargetApi(Build.VERSION_CODES.O)
     public List<AppWidgetProviderInfo> getAllProviders(@Nullable PackageUserKey packageUser) {
-        if (!WIDGETS_ENABLED) {
+        if (!mWidgetsEnabled) {
             return Collections.emptyList();
         }
 
@@ -123,7 +135,7 @@ public class WidgetManagerHelper {
      */
     public boolean bindAppWidgetIdIfAllowed(int appWidgetId, AppWidgetProviderInfo info,
             Bundle options) {
-        if (!WIDGETS_ENABLED) {
+        if (!mWidgetsEnabled) {
             return false;
         }
         if (appWidgetId <= LauncherAppWidgetInfo.CUSTOM_WIDGET_ID) {
@@ -134,7 +146,7 @@ public class WidgetManagerHelper {
     }
 
     public LauncherAppWidgetProviderInfo findProvider(ComponentName provider, UserHandle user) {
-        if (!WIDGETS_ENABLED) {
+        if (!mWidgetsEnabled) {
             return null;
         }
         for (AppWidgetProviderInfo info :
@@ -152,7 +164,7 @@ public class WidgetManagerHelper {
      * Returns if a AppWidgetProvider has marked a widget restored
      */
     public boolean isAppWidgetRestored(int appWidgetId) {
-        return WIDGETS_ENABLED && mAppWidgetManager.getAppWidgetOptions(appWidgetId)
+        return mWidgetsEnabled && mAppWidgetManager.getAppWidgetOptions(appWidgetId)
                 .getBoolean(WIDGET_OPTION_RESTORE_COMPLETED);
     }
 
@@ -180,5 +192,72 @@ public class WidgetManagerHelper {
                         .stream()
                         .flatMap(u -> awm.getInstalledProvidersForProfile(u).stream()),
                 CustomWidgetManager.INSTANCE.get(context).stream());
+    }
+
+    /**
+     * Animates the transition from the old widget state (captured as a snapshot)
+     * to the new widget layout.
+     *
+     * @param hostView the host container view (e.g. LauncherAppWidgetHostView)
+     * @param newView the new view being bound
+     * @param snapshot a snapshot of the previous layout/state
+     * @param onComplete callback executed when the animation finishes
+     * @return the Animator set representing the transition animation
+     */
+    public static Animator animateCrossFadeToNewWidget(
+            @NonNull ViewGroup hostView,
+            @NonNull View newView,
+            @NonNull Drawable snapshot,
+            @Nullable Runnable onComplete) {
+        if (snapshot.getBounds().isEmpty()) {
+            snapshot.setBounds(0, 0, hostView.getWidth(), hostView.getHeight());
+        }
+        snapshot.setAlpha(255);
+        hostView.getOverlay().add(snapshot);
+
+        float initialScaleDuringRevealAnim = 0.8f;
+        newView.setAlpha(0f);
+        newView.setScaleX(initialScaleDuringRevealAnim);
+        newView.setScaleY(initialScaleDuringRevealAnim);
+
+        // 1. Fade out the snapshot of the old layout
+        ObjectAnimator fadeOut = ObjectAnimator.ofInt(snapshot, "alpha", 255, 0);
+        fadeOut.setDuration(200);
+        fadeOut.setInterpolator(STANDARD_ACCELERATE);
+        fadeOut.addUpdateListener(animation -> hostView.invalidate());
+        fadeOut.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                hostView.getOverlay().remove(snapshot);
+            }
+        });
+
+        // 2. Fade in and scale up the new view
+        ObjectAnimator alphaIn = ObjectAnimator.ofFloat(newView, View.ALPHA, 0f, 1f);
+        alphaIn.setDuration(200);
+        PropertyValuesHolder scaleX = PropertyValuesHolder
+                .ofFloat(View.SCALE_X, initialScaleDuringRevealAnim, 1f);
+        PropertyValuesHolder scaleY = PropertyValuesHolder
+                .ofFloat(View.SCALE_Y, initialScaleDuringRevealAnim, 1f);
+        ObjectAnimator scaleIn = ObjectAnimator.ofPropertyValuesHolder(newView, scaleX, scaleY);
+        scaleIn.setDuration(300);
+
+        AnimatorSet widgetInSet = new AnimatorSet();
+        widgetInSet.playTogether(alphaIn, scaleIn);
+        widgetInSet.setInterpolator(STANDARD_DECELERATE);
+        widgetInSet.setStartDelay(200);
+
+        AnimatorSet animSet = new AnimatorSet();
+        animSet.playTogether(fadeOut, widgetInSet);
+        animSet.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (onComplete != null) {
+                    onComplete.run();
+                }
+            }
+        });
+        animSet.start();
+        return animSet;
     }
 }

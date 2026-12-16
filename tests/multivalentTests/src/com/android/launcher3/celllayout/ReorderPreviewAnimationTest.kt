@@ -40,27 +40,15 @@ class Mock(context: Context) : Reorderable, View(context) {
         mRight = 100
     }
 
-    private val translateDelegate = MultiTranslateDelegate(this)
+    override val translateDelegate = MultiTranslateDelegate(this)
 
-    private var scaleForReorderBounce = 1f
-
-    override fun getTranslateDelegate(): MultiTranslateDelegate {
-        return translateDelegate
-    }
-
-    override fun setReorderBounceScale(scale: Float) {
-        scaleForReorderBounce = scale
-    }
-
-    override fun getReorderBounceScale(): Float {
-        return scaleForReorderBounce
-    }
+    override var reorderBounceScale = 1f
 
     fun toAnimationValues(): AnimationValues {
         return AnimationValues(
             (translateDelegate.getTranslationX(INDEX_REORDER_BOUNCE_OFFSET).value * 100).toInt(),
             (translateDelegate.getTranslationY(INDEX_REORDER_BOUNCE_OFFSET).value * 100).toInt(),
-            (scaleForReorderBounce * 100).toInt(),
+            (reorderBounceScale * 100).toInt(),
         )
     }
 }

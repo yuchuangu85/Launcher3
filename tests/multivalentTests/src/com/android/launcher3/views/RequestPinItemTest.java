@@ -20,10 +20,10 @@ import static android.app.PendingIntent.FLAG_ONE_SHOT;
 
 import static androidx.test.platform.app.InstrumentationRegistry.getInstrumentation;
 
-import static com.android.launcher3.util.rule.TestStabilityRule.LOCAL;
-
+import static com.google.common.truth.Truth.assertWithMessage;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.fail;
 
 import static java.util.regex.Pattern.CASE_INSENSITIVE;
 
@@ -41,7 +41,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.LargeTest;
 import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.BySelector;
+import androidx.test.uiautomator.UiObject2;
+import androidx.test.uiautomator.Until;
 
+import com.android.launcher3.R;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherSettings.Favorites;
 import com.android.launcher3.model.data.ItemInfo;
@@ -56,8 +59,7 @@ import com.android.launcher3.util.BlockingBroadcastReceiver;
 import com.android.launcher3.util.LauncherBindableItemsContainer.ItemOperator;
 import com.android.launcher3.util.ModelTestExtensions;
 import com.android.launcher3.util.RoboApiWrapper;
-import com.android.launcher3.util.TestUtil;
-import com.android.launcher3.util.rule.TestStabilityRule.DesktopStability;
+import com.android.launcher3.util.TestConstants;
 
 import org.junit.Before;
 import org.junit.Rule;
@@ -95,6 +97,15 @@ public class RequestPinItemTest extends BaseLauncherActivityTest<Launcher> {
     public void setUp() throws Exception {
         mCallbackAction = UUID.randomUUID().toString();
         mShortcutId = UUID.randomUUID().toString();
+
+        try {
+            if (!uiDevice.isScreenOn()) {
+                uiDevice.wakeUp();
+            }
+            uiDevice.executeShellCommand("wm dismiss-keyguard");
+        } catch (Exception e) {
+            fail("Failed to wake up device or dismiss keyguard: " + e.getMessage());
+        }
     }
 
     @Test
@@ -102,7 +113,6 @@ public class RequestPinItemTest extends BaseLauncherActivityTest<Launcher> {
      * Test is is hanging on Robolectric, possibly an issue with threading.
      */
     @SkipOnDeviceless
-    @DesktopStability(flavors = LOCAL, bug = 486280528)
     public void testPinWidgetNoConfig() throws Throwable {
         runTest("pinWidgetNoConfig", true, (info, view) -> info instanceof LauncherAppWidgetInfo
                 && ((LauncherAppWidgetInfo) info).appWidgetId == mAppWidgetId
@@ -115,7 +125,6 @@ public class RequestPinItemTest extends BaseLauncherActivityTest<Launcher> {
      * Test is is hanging on Robolectric, possibly an issue with threading.
      */
     @SkipOnDeviceless
-    @DesktopStability(flavors = LOCAL, bug = 486280528)
     public void testPinWidgetNoConfig_customPreview() throws Throwable {
         // Command to set custom preview
         Intent command = RequestPinItemActivity.getCommandIntent(
@@ -133,7 +142,6 @@ public class RequestPinItemTest extends BaseLauncherActivityTest<Launcher> {
      * Test is is hanging on Robolectric, possibly an issue with threading.
      */
     @SkipOnDeviceless
-    @DesktopStability(flavors = LOCAL, bug = 486280528)
     public void testPinWidgetWithConfig() throws Throwable {
         runTest("pinWidgetWithConfig", true,
                 (info, view) -> info instanceof LauncherAppWidgetInfo
@@ -165,14 +173,20 @@ public class RequestPinItemTest extends BaseLauncherActivityTest<Launcher> {
 
     @Test
     @SkipOnDeviceless
-    @DesktopStability(flavors = LOCAL, bug = 486280528)
     public void testPinCancel_canClick() throws Throwable {
         // Command to set the shortcut id
         initPinActivity("pinWidgetNoConfig");
 
-        BySelector selector = By.text(Pattern.compile("^Cancel$", CASE_INSENSITIVE))
+        String cancelText = targetContext().getString(R.string.widget_cancel_pin_button_label);
+        BySelector selector = By.text(Pattern.compile("^" + Pattern.quote(cancelText) + "$",
+                        Pattern.CASE_INSENSITIVE))
                 .pkg(targetContext().getPackageName());
-        uiDevice.wait(device -> device.findObject(selector), TestUtil.DEFAULT_UI_TIMEOUT).click();
+        UiObject2 cancelBtn = uiDevice.wait(
+                Until.findObject(selector), TestConstants.DEFAULT_UI_TIMEOUT);
+        assertWithMessage("Timed out waiting for Cancel button matching: " + selector)
+                .that(cancelBtn)
+                .isNotNull();
+        cancelBtn.click();
     }
 
     private void initPinActivity(String activityMethod, Intent... commandIntents)
@@ -212,9 +226,17 @@ public class RequestPinItemTest extends BaseLauncherActivityTest<Launcher> {
 
         // Accept confirmation:
         BlockingBroadcastReceiver resultReceiver = new BlockingBroadcastReceiver(mCallbackAction);
-        BySelector selector = By.text(Pattern.compile("^Add to home screen$", CASE_INSENSITIVE))
+        String addText = targetContext().getString(
+                R.string.widget_add_to_homescreen_button_label);
+        BySelector selector = By.text(Pattern.compile(
+                "^" + Pattern.quote(addText) + "$", CASE_INSENSITIVE))
                 .pkg(targetContext().getPackageName());
-        uiDevice.wait(device -> device.findObject(selector), TestUtil.DEFAULT_UI_TIMEOUT).click();
+        UiObject2 addBtn = uiDevice.wait(
+                Until.findObject(selector), TestConstants.DEFAULT_UI_TIMEOUT);
+        assertWithMessage("Timed out waiting for Add to home screen button matching: " + selector)
+                .that(addBtn)
+                .isNotNull();
+        addBtn.click();
         Intent result = resultReceiver.blockingGetIntent();
         assertNotNull(result);
         mAppWidgetId = result.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);

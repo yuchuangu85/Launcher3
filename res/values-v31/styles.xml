@@ -30,6 +30,13 @@
         <item name="android:windowNoTitle">true</item>
         <item name="preferenceTheme">@style/HomeSettings.PreferenceTheme</item>
         <item name="android:fontFamily">google-sans-flex</item>
+        <item name="focusRingsEnabled">true</item>
+        <item name="android:selectableItemBackground">@drawable/m3_focus_ring_item_background</item>
+        <item name="selectableItemBackground">@drawable/m3_focus_ring_item_background</item>
+        <item name="focusRingsOuterStrokeColor">?android:attr/colorAccent</item>
+        <item name="focusRingsInnerStrokeColor">@android:color/white</item>
+        <item name="focusRingsOuterStrokeWidth">2dp</item>
+        <item name="focusRingsInnerStrokeWidth">3dp</item>
     </style>
 
     <style name="HomeSettings.PreferenceTheme" parent="@style/PreferenceThemeOverlay">

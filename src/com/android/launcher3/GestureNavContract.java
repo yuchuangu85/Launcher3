@@ -19,6 +19,7 @@ import static android.content.Intent.EXTRA_COMPONENT_NAME;
 import static android.content.Intent.EXTRA_USER;
 
 import static com.android.launcher3.AbstractFloatingView.TYPE_ICON_SURFACE;
+import static com.android.launcher3.views.FloatingSurfaceView.MSG_CLOSE_LAST_TARGET_PENDING;
 
 import android.content.ComponentName;
 import android.content.Intent;
@@ -40,6 +41,7 @@ import androidx.annotation.Nullable;
 import com.android.launcher3.util.ObjectWrapper;
 import com.android.launcher3.util.StableViewInfo;
 import com.android.launcher3.views.ActivityContext;
+import com.android.launcher3.views.FloatingSurfaceView;
 
 import java.lang.ref.WeakReference;
 
@@ -173,7 +175,11 @@ public class GestureNavContract {
             if (message.what == MSG_CLOSE_LAST_TARGET) {
                 ActivityContext lastContext = mLastTarget.get();
                 if (lastContext != null) {
-                    AbstractFloatingView.closeOpenViews(lastContext, false, TYPE_ICON_SURFACE);
+                    if (AbstractFloatingView.getTopOpenViewWithType(lastContext, TYPE_ICON_SURFACE)
+                            instanceof FloatingSurfaceView floatingSurfaceView) {
+                        floatingSurfaceView.updateGestureContractAnimationStateForFlag(
+                                MSG_CLOSE_LAST_TARGET_PENDING, /* enabled= */ false);
+                    }
                 }
                 return true;
             }

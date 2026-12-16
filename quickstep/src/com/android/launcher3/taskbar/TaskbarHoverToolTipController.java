@@ -51,7 +51,7 @@ public class TaskbarHoverToolTipController implements View.OnHoverListener {
     private final TaskbarActivityContext mActivity;
     private final ViewGroup mContainer;
     private final View mHoverView;
-    private final ArrowTipView mHoverToolTipView;
+    private ArrowTipView mHoverToolTipView;
     private final int mYOffset;
 
     public TaskbarHoverToolTipController(TaskbarActivityContext activity, ViewGroup container,
@@ -60,6 +60,16 @@ public class TaskbarHoverToolTipController implements View.OnHoverListener {
         mContainer = container;
         mHoverView = hoverView;
 
+        ContextThemeWrapper arrowContextWrapper = new ContextThemeWrapper(mActivity,
+                R.style.ArrowTipTaskbarStyle);
+        mYOffset = arrowContextWrapper.getResources().getDimensionPixelSize(
+                R.dimen.taskbar_tooltip_y_offset);
+    }
+
+    private void ensureHoverToolTipView() {
+        if (mHoverToolTipView != null) {
+            return;
+        }
         ContextThemeWrapper arrowContextWrapper = new ContextThemeWrapper(mActivity,
                 R.style.ArrowTipTaskbarStyle);
         mHoverToolTipView = new ArrowTipView(arrowContextWrapper, /* isPointingUp = */ false,
@@ -71,8 +81,6 @@ public class TaskbarHoverToolTipController implements View.OnHoverListener {
         mHoverToolTipView.findViewById(R.id.text).setPadding(horizontalPadding, verticalPadding,
                 horizontalPadding, verticalPadding);
         mHoverToolTipView.setAlpha(0);
-        mYOffset = arrowContextWrapper.getResources().getDimensionPixelSize(
-                R.dimen.taskbar_tooltip_y_offset);
 
         AnimatorSet hoverOpenAnimator = new AnimatorSet();
         ObjectAnimator alphaOpenAnimator = ObjectAnimator.ofFloat(mHoverToolTipView, ALPHA, 0f, 1f);
@@ -91,7 +99,9 @@ public class TaskbarHoverToolTipController implements View.OnHoverListener {
     public boolean onHover(View v, MotionEvent event) {
         // If hover leaves a taskbar icon animate the tooltip closed.
         if (event.getAction() == ACTION_HOVER_EXIT) {
-            mHoverToolTipView.close(/* animate= */ false);
+            if (mHoverToolTipView != null) {
+                mHoverToolTipView.close(/* animate= */ false);
+            }
             mActivity.setAutohideSuspendFlag(FLAG_AUTOHIDE_SUSPEND_HOVERING_ICONS, false);
         } else if (event.getAction() == ACTION_HOVER_ENTER) {
             maybeRevealHoverToolTip();
@@ -123,6 +133,7 @@ public class TaskbarHoverToolTipController implements View.OnHoverListener {
             return;
         }
 
+        ensureHoverToolTipView();
         Rect iconViewBounds = Utilities.getViewBounds(mHoverView);
         mHoverToolTipView.showAtLocation(toolTipText, iconViewBounds.centerX(),
                 mContainer.getTop() - mYOffset, /* shouldAutoClose= */ false);

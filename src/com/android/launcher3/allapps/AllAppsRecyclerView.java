@@ -129,10 +129,6 @@ public class AllAppsRecyclerView extends FastScrollRecyclerView {
         updatePoolSize();
     }
 
-    public void onSearchResultsChanged() {
-        // Always scroll the view to the top so the user can see the changed results
-        scrollToTop();
-    }
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent event) {

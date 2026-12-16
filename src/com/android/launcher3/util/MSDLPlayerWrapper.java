@@ -16,8 +16,12 @@
 
 package com.android.launcher3.util;
 
+import static com.android.launcher3.Flags.useMultisensoryManagerFeedback;
+
 import android.content.Context;
+import android.os.Build;
 import android.os.Vibrator;
+import android.os.multisensory.MultisensoryManager;
 
 import androidx.annotation.Nullable;
 
@@ -33,6 +37,8 @@ import com.google.android.msdl.logging.MSDLEvent;
 
 import java.io.PrintWriter;
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 import javax.inject.Inject;
 
@@ -52,9 +58,26 @@ public class MSDLPlayerWrapper {
     public MSDLPlayerWrapper(@ApplicationContext Context context,
             DumpManager dumpManager, DaggerSingletonTracker lifeCycle) {
         Vibrator vibrator = context.getSystemService(Vibrator.class);
-        mMSDLPlayer = MSDLPlayer.Companion.createPlayer(vibrator,
-                java.util.concurrent.Executors.newSingleThreadExecutor(),
-                null /* useHapticFeedbackForToken */);
+        Executor executor = Executors.newSingleThreadExecutor();
+        if (android.os.multisensory.Flags.enableMultisensoryFeedback()
+                && useMultisensoryManagerFeedback()
+                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            MultisensoryManager multisensoryManager =
+                    context.getSystemService(MultisensoryManager.class);
+            if (multisensoryManager != null) {
+                mMSDLPlayer =
+                        MSDLPlayer.Companion.createDelegatePlayer(
+                                multisensoryManager, vibrator, executor);
+            } else {
+                mMSDLPlayer =
+                        MSDLPlayer.Companion.createPlayer(
+                                vibrator, executor, null /* useHapticFeedbackForToken */);
+            }
+        } else {
+            mMSDLPlayer =
+                    MSDLPlayer.Companion.createPlayer(
+                            vibrator, executor, null /* useHapticFeedbackForToken */);
+        }
         lifeCycle.addCloseable(dumpManager.register(this::dump));
     }
 

@@ -33,10 +33,6 @@ class FakeLauncherUiStateNotifier : LauncherUiStateNotifier {
         receivedCallbacks.remove(callback)
     }
 
-    override fun notifyItemModifiedOptimistically(item: ItemInfo) {
-        optimisticModifications.add(item)
-    }
-
     override fun notifyModelChanged(
         changeLog: IModelWriter.ChangeLog,
         owner: BgDataModel.Callbacks?,

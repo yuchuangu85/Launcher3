@@ -38,10 +38,19 @@ public class RootSandboxLayout extends RelativeLayout {
     @ColorInt final int mColorSurfaceContainer;
     @ColorInt final int mColorOnContainerHome;
     @ColorInt final int mColorContainerHome;
+    @ColorInt final int mColorOnPrimaryHome;
+    @ColorInt final int mColorPrimaryHome;
+    @ColorInt final int mColorPrimaryContainerHome;
     @ColorInt final int mColorOnContainerBack;
     @ColorInt final int mColorContainerBack;
+    @ColorInt final int mColorOnPrimaryBack;
+    @ColorInt final int mColorPrimaryBack;
+    @ColorInt final int mColorPrimaryContainerBack;
     @ColorInt final int mColorOnContainerOverview;
     @ColorInt final int mColorContainerOverview;
+    @ColorInt final int mColorOnPrimaryOverview;
+    @ColorInt final int mColorPrimaryOverview;
+    @ColorInt final int mColorPrimaryContainerOverview;
 
     public RootSandboxLayout(Context context) {
         this(context, null);
@@ -76,14 +85,32 @@ public class RootSandboxLayout extends RelativeLayout {
                 R.styleable.RootSandboxLayout_containerHome, colorSurface);
         mColorOnContainerHome = ta.getColor(
                 R.styleable.RootSandboxLayout_onContainerHome, colorOnSurface);
+        mColorOnPrimaryHome = ta.getColor(
+                R.styleable.RootSandboxLayout_onPrimaryHome, colorSurface);
+        mColorPrimaryHome = ta.getColor(
+                R.styleable.RootSandboxLayout_primaryHome, colorOnSurface);
+        mColorPrimaryContainerHome = ta.getColor(
+                R.styleable.RootSandboxLayout_primaryContainerHome, colorSurface);
         mColorContainerBack = ta.getColor(
                 R.styleable.RootSandboxLayout_containerBack, colorSurface);
         mColorOnContainerBack = ta.getColor(
                 R.styleable.RootSandboxLayout_onContainerBack, colorOnSurface);
+        mColorOnPrimaryBack = ta.getColor(
+                R.styleable.RootSandboxLayout_onPrimaryBack, colorSurface);
+        mColorPrimaryBack = ta.getColor(
+                R.styleable.RootSandboxLayout_primaryBack, colorOnSurface);
+        mColorPrimaryContainerBack = ta.getColor(
+                R.styleable.RootSandboxLayout_primaryContainerBack, colorSurface);
         mColorContainerOverview = ta.getColor(
                 R.styleable.RootSandboxLayout_containerOverview, colorSurface);
         mColorOnContainerOverview = ta.getColor(
                 R.styleable.RootSandboxLayout_onContainerOverview, colorOnSurface);
+        mColorOnPrimaryOverview = ta.getColor(
+                R.styleable.RootSandboxLayout_onPrimaryOverview, colorSurface);
+        mColorPrimaryOverview = ta.getColor(
+                R.styleable.RootSandboxLayout_primaryOverview, colorOnSurface);
+        mColorPrimaryContainerOverview = ta.getColor(
+                R.styleable.RootSandboxLayout_primaryContainerOverview, colorSurface);
 
         ta.recycle();
     }

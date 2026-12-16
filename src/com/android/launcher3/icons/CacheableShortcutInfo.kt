@@ -24,7 +24,7 @@ import android.content.pm.ShortcutInfo
 import android.graphics.drawable.Drawable
 import android.os.UserHandle
 import android.util.Log
-import com.android.launcher3.BuildConfig
+import com.android.launcher3.R
 import com.android.launcher3.icons.BaseIconFactory.IconOptions
 import com.android.launcher3.icons.cache.CachingLogic
 import com.android.launcher3.icons.cache.IconLoadRequest
@@ -62,7 +62,7 @@ constructor(
          */
         @JvmStatic
         fun getIcon(context: Context, shortcutInfo: ShortcutInfo, density: Int): Drawable? {
-            if (!BuildConfig.WIDGETS_ENABLED) {
+            if (!context.resources.getBoolean(R.bool.config_widgets_enabled)) {
                 return null
             }
             try {

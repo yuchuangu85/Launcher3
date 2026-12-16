@@ -16,23 +16,33 @@
 
 package com.android.launcher3.qsb
 
+import android.app.ActivityThread
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID
 import android.appwidget.AppWidgetProviderInfo
-import android.content.Context
-import android.content.ContextWrapper
 import android.widget.RemoteViews
 import com.android.launcher3.qsb.OSEManager.Companion.OSE_LOOPER
 import com.android.launcher3.util.MutableListenableRef
 import com.android.launcher3.util.SafeCloseable
+import com.android.launcher3.widget.WidgetHostProvider.LooperContext
 import java.util.concurrent.CopyOnWriteArraySet
 
-/** AppWidgetHost used for QSB */
-abstract class QsbAppWidgetHost(ctx: Context) : AppWidgetHost(WrappedContext(ctx), HOST_ID) {
+// Any fixed integer as long as it doesn't conflict with other widget hosts
+const val QSB_HOST_ID = 1025
+
+/** AppWidgetHost used for QSB, defined as a process level constant */
+object QsbAppWidgetHost :
+    AppWidgetHost(LooperContext(ActivityThread.currentApplication(), OSE_LOOPER), QSB_HOST_ID) {
 
     private val currentState = MutableState()
     private val callbacks = CopyOnWriteArraySet<MutableState>().apply { add(currentState) }
-    private var activeWidgetId = INVALID_APPWIDGET_ID
+    private var activeWidgetId = getBoundWidgetId()
+
+    private var firstListenerAdded = false
+
+    init {
+        startListening()
+    }
 
     fun addCallbacks(c: MutableState): SafeCloseable {
         callbacks.add(c)
@@ -43,9 +53,13 @@ abstract class QsbAppWidgetHost(ctx: Context) : AppWidgetHost(WrappedContext(ctx
 
     /** Starts listening for any updates for the provided widget id */
     fun setActiveWidget(appWidgetId: Int, info: AppWidgetProviderInfo?) {
-        if (activeWidgetId == appWidgetId) return
-        if (activeWidgetId != INVALID_APPWIDGET_ID) deleteAppWidgetId(activeWidgetId)
-
+        if (activeWidgetId != appWidgetId) {
+            if (activeWidgetId != INVALID_APPWIDGET_ID) deleteAppWidgetId(activeWidgetId)
+        } else {
+            // Ensure that the first call with last bound widgetId causes startUpdateListener
+            if (firstListenerAdded) return
+        }
+        firstListenerAdded = true
         activeWidgetId = appWidgetId
         if (appWidgetId != INVALID_APPWIDGET_ID) {
             startUpdateListener(appWidgetId, info)
@@ -53,10 +67,14 @@ abstract class QsbAppWidgetHost(ctx: Context) : AppWidgetHost(WrappedContext(ctx
     }
 
     /** Starts an update listener for the [appWidgetId] with [info] */
-    protected abstract fun startUpdateListener(appWidgetId: Int, info: AppWidgetProviderInfo?)
+    private fun startUpdateListener(appWidgetId: Int, info: AppWidgetProviderInfo?) {
+        val listener = DelegateListener(appWidgetId)
+        listener.onUpdateProviderInfo(info)
+        setListener(appWidgetId, listener)
+    }
 
     /** Executes the [update] for all registered callbacks if [appWidgetId] is currently active */
-    protected fun updateAllCallbacks(appWidgetId: Int, update: MutableState.() -> Unit) {
+    private fun updateAllCallbacks(appWidgetId: Int, update: MutableState.() -> Unit) {
         if (appWidgetId == activeWidgetId) callbacks.forEach { update.invoke(it) }
     }
 
@@ -77,18 +95,17 @@ abstract class QsbAppWidgetHost(ctx: Context) : AppWidgetHost(WrappedContext(ctx
         }
     }
 
-    private class WrappedContext(ctx: Context) : ContextWrapper(ctx) {
+    private class DelegateListener(val widgetId: Int) : AppWidgetHostListener {
 
-        override fun getMainLooper() = OSE_LOOPER.looper
+        override fun onUpdateProviderInfo(info: AppWidgetProviderInfo?) =
+            updateAllCallbacks(widgetId) { providerInfo.dispatchValue(info) }
+
+        override fun updateAppWidget(remoteViews: RemoteViews?) =
+            updateAllCallbacks(widgetId) { views.dispatchValue(remoteViews) }
     }
 
     class MutableState {
         val providerInfo = MutableListenableRef<AppWidgetProviderInfo?>(null)
         val views = MutableListenableRef<RemoteViews?>(null)
-    }
-
-    companion object {
-        // Any fixed integer as long as it doesn't conflict with other widget hosts
-        const val HOST_ID = 1025
     }
 }

@@ -35,6 +35,7 @@ import com.android.app.tracing.traceSection
 import com.android.internal.jank.Cuj
 import com.android.internal.util.LatencyTracker
 import com.android.launcher3.DeviceProfile
+import com.android.launcher3.OverviewFlags.enableDismissWidgetPickerAsSystemDialog
 import com.android.launcher3.anim.AnimatorListeners
 import com.android.launcher3.logger.LauncherAtom
 import com.android.launcher3.logging.StatsLogManager
@@ -64,8 +65,9 @@ import com.android.quickstep.views.DesktopTaskView
 import com.android.quickstep.views.KeyboardFocusTask
 import com.android.quickstep.views.RecentsView
 import com.android.quickstep.views.TaskView
-import com.android.quickstep.window.RecentsWindowManager
+import com.android.quickstep.window.RecentsSurfaceManager
 import com.android.systemui.shared.recents.model.ThumbnailData
+import com.android.systemui.shared.system.ActivityManagerWrapper.CLOSE_SYSTEM_WINDOWS_REASON_RECENTS
 import com.android.systemui.shared.system.InteractionJankMonitorWrapper
 import com.android.wm.shell.Flags.enableShellTopTaskTracking
 import java.io.PrintWriter
@@ -95,6 +97,7 @@ constructor(
     @ElapsedRealtimeLong private val elapsedRealtime: () -> Long,
     private val systemUiProxy: SystemUiProxy,
     private val latencyTracker: LatencyTracker,
+    private val taskUtils: TaskUtils,
 ) {
     private val coroutineScope =
         CoroutineScope(SupervisorJob() + dispatcherProvider.lightweightBackground)
@@ -423,9 +426,9 @@ constructor(
         val taskbarInteractor: TaskbarInteractor? =
             if (
                 command.displayId != DEFAULT_DISPLAY &&
-                    recentsViewContainer !is RecentsWindowManager
+                    recentsViewContainer !is RecentsSurfaceManager
             ) {
-                // When recentsViewContainer is not RecentsWindowManager, get TaskbarUiController
+                // When recentsViewContainer is not RecentsSurfaceManager, get TaskbarUiController
                 // from TaskbarManager as a workaround.
                 taskbarManager.getTaskbarInteractor(command.displayId)
             } else {
@@ -439,7 +442,7 @@ constructor(
             return false
         }
         // Make sure the recents view is available if the recents window hasn't been created yet
-        (recentsViewContainer as? RecentsWindowManager)?.createWindowView()
+        (recentsViewContainer as? RecentsSurfaceManager)?.createSurfaceView()
 
         val recentsView: RecentsView<*, *>? = recentsViewContainer?.getOverviewPanel()
 
@@ -451,17 +454,17 @@ constructor(
                 ) {
                     return true
                 }
-                val focusedTaskIds =
-                    try {
-                        taskbarInteractor.launchFocusedTask().get()
-                    } catch (e: Exception) {
-                        null
-                    }
-                keyboardFocusTask =
-                    if (focusedTaskIds == null) KeyboardFocusTask.Unfocused
-                    else KeyboardFocusTask.TaskViewWithIds(focusedTaskIds)
+                try {
+                    taskbarInteractor.launchFocusedTask()
+                } catch (e: Exception) {
+                    Log.e(
+                        TAG,
+                        "Error launching KQS focused task from display ${command.displayId}",
+                        e,
+                    )
+                }
 
-                if (keyboardFocusTask is KeyboardFocusTask.Unfocused) return true
+                return true
             }
 
             SHOW_ALT_TAB ->
@@ -498,15 +501,23 @@ constructor(
                 }
             }
 
-            TOGGLE_WITH_FOCUS ->
+            TOGGLE_WITH_FOCUS -> {
                 // When Recents is not currently visible, the command's type is SHOW
                 // when overview is triggered via the keyboard overview button or Action+Tab
                 // keys (Not Alt+Tab which is KQS). The overview button on-screen in 3-button
                 // nav is TYPE_TOGGLE.
                 keyboardFocusTask = KeyboardFocusTask.ExpectedCurrentTask
+                if (enableDismissWidgetPickerAsSystemDialog()) {
+                    taskUtils.closeSystemWindowsAsync(CLOSE_SYSTEM_WINDOWS_REASON_RECENTS)
+                }
+            }
 
             TOGGLE,
-            TOGGLE_OVERVIEW_PREVIOUS -> {}
+            TOGGLE_OVERVIEW_PREVIOUS -> {
+                if (enableDismissWidgetPickerAsSystemDialog()) {
+                    taskUtils.closeSystemWindowsAsync(CLOSE_SYSTEM_WINDOWS_REASON_RECENTS)
+                }
+            }
         }
 
         recentsView?.setKeyboardFocusTask(keyboardFocusTask)
@@ -528,7 +539,7 @@ constructor(
                     onCallbackResult()
                 }
             }
-        if (containerInterface.switchToRecentsIfVisible(animatorListener)) {
+        if (containerInterface.switchToRecentsIfLauncherIsVisible(animatorListener)) {
             OverviewCommandHelperProtoLogProxy.logSwitchingToOverviewStateWaiting(command)
             // If successfully switched, wait until animation finishes
             return false
@@ -556,7 +567,7 @@ constructor(
         if (gestureEndTarget == GestureEndTarget.RECENTS) {
             // If we get here then launcher is not the top visible task, so we should animate
             // that task.
-            if (recentsViewContainer !is RecentsWindowManager) {
+            if (recentsViewContainer !is RecentsSurfaceManager) {
                 recentsViewContainer?.rootView?.let { view ->
                     InteractionJankMonitorWrapper.begin(view, Cuj.CUJ_LAUNCHER_QUICK_SWITCH)
                 }
@@ -612,7 +623,7 @@ constructor(
                 ) {
                     OverviewCommandHelperProtoLogProxy.logRecentsAnimStarted(command)
                     if (gestureEndTarget == GestureEndTarget.RECENTS) {
-                        if (recentsViewContainer is RecentsWindowManager) {
+                        if (recentsViewContainer is RecentsSurfaceManager) {
                             recentsViewContainer.rootView.let { view ->
                                 InteractionJankMonitorWrapper.begin(
                                     view,
@@ -766,9 +777,6 @@ constructor(
 
     private fun onRecentsViewFocusUpdated(command: CommandInfo) {
         val recentsView: RecentsView<*, *> = getVisibleRecentsView(command.displayId) ?: return
-        if (command.type == HIDE_ALT_TAB && keyboardFocusTask !is KeyboardFocusTask.Unfocused) {
-            recentsView.currentPage = recentsView.indexOfChild(recentsView.keyboardFocusTaskView)
-        }
         keyboardFocusTask = KeyboardFocusTask.Unfocused
         recentsView.setKeyboardFocusTask(KeyboardFocusTask.Unfocused)
     }

@@ -26,6 +26,7 @@
     <string name="recent_task_option_external_display" msgid="4533840664313389484">"移至外接显示屏"</string>
     <string name="recent_task_option_remove_task" msgid="803559928027541555">"清除"</string>
     <string name="recent_task_desktop" msgid="8081113562549637334">"桌面设备"</string>
+    <string name="desktop_move_task_failed" msgid="3604872113388427313">"未能移动任务"</string>
     <string name="recents_empty_message" msgid="7040467240571714191">"近期没有任何内容"</string>
     <string name="accessibility_app_usage_settings" msgid="6312864233673544149">"应用使用设置"</string>
     <string name="recents_clear_all" msgid="5328176793634888831">"全部清除"</string>
@@ -98,6 +99,7 @@
     <string name="allset_hint_expressive" msgid="756856423510976261">"向上滑动"</string>
     <string name="allset_button_hint_expressive" msgid="667643693410494225">"点按主屏幕按钮"</string>
     <string name="allset_device_type_tablet" msgid="2173392009787325894">"平板电脑"</string>
+    <string name="allset_device_type_other" msgid="4056566500902646563">"设备"</string>
     <string name="allset_device_type_phone" msgid="6842334562074507337">"手机"</string>
     <string name="action_share" msgid="2648470652637092375">"分享"</string>
     <string name="action_screenshot" msgid="8171125848358142917">"屏幕截图"</string>
@@ -109,6 +111,8 @@
     <string name="toast_split_select_cont_desc" msgid="2119685056059607602">"退出分屏选择模式"</string>
     <string name="toast_split_app_unsupported" msgid="2360229567007828914">"另外选择一个应用才可使用分屏模式"</string>
     <string name="blocked_by_policy" msgid="2071401072261365546">"该应用或您所在的单位不允许执行此操作"</string>
+    <string name="blocked_by_app_lock" msgid="8123990905378474461">"已被应用锁停用"</string>
+    <string name="app_screenshot_unavailable" msgid="8508161790303378800">"无法对应用进行截屏"</string>
     <string name="split_widgets_not_supported" msgid="1355743038053053866">"目前不支持微件，请选择其他应用"</string>
     <string name="action_image_copy" msgid="6877540054727709339">"复制"</string>
     <string name="action_image_save" msgid="6205538612408306742">"保存"</string>
@@ -117,13 +121,13 @@
     <string name="taskbar_edu_pinning_animation_description" msgid="8148601093590683880">"该动画展示了如何使用切换开关固定任务栏，让任务栏始终显示在屏幕底部"</string>
     <string name="taskbar_edu_bubbles_animation_description" msgid="421866726938396813">"通过拖动手势从任务栏创建气泡的动画演示"</string>
     <string name="taskbar_edu_split_screen_animation_description" msgid="371796444988899166">"该动画展示了如何通过将应用从任务栏拖放到打开的应用的上方，来创建分屏"</string>
-    <string name="taskbar_edu_suggested_app_animation_description" msgid="3443453246478079085">"该动画展示了如何在设备上访问推荐的应用"</string>
+    <string name="taskbar_edu_recent_apps_animation_description" msgid="2013985270979564024">"该动画展示了如何在设备上访问近期应用"</string>
     <string name="taskbar_edu_suggested_search_animation_description" msgid="1874284242557104818">"该动画展示了如何通过轻触并按住快捷操作按键并选择相应内容所在的区域，在界面中搜索相应内容"</string>
     <string name="taskbar_edu_a11y_title" msgid="5417986057866415355">"任务栏教程"</string>
     <string name="taskbar_edu_splitscreen" msgid="5605512479258053350">"将一个应用拖到一侧，即可同时使用两个应用"</string>
     <string name="taskbar_edu_bubbles" msgid="5179266214319135127">"拖到下方角落即可使其悬浮"</string>
     <string name="taskbar_edu_stashing" msgid="911857479758694381">"缓慢向上滑动即可显示任务栏"</string>
-    <string name="taskbar_edu_suggestions" msgid="8215044496435527982">"根据您的日常使用习惯获得应用建议"</string>
+    <string name="taskbar_edu_recents" msgid="273999183482480932">"快速打开最近使用过的应用"</string>
     <string name="taskbar_edu_pinning" msgid="6708550858580071558">"长按分隔线即可固定任务栏"</string>
     <string name="taskbar_edu_features" msgid="3320337287472848162">"体验任务栏的更多功能"</string>
     <string name="taskbar_edu_pinning_title" msgid="210102174154211712">"始终显示任务栏"</string>
@@ -145,12 +149,12 @@
     <string name="taskbar_a11y_title" msgid="6432169809852243110">"任务栏"</string>
     <string name="bubble_bar_a11y_title" msgid="7743340801055597168">"气泡条"</string>
     <string name="taskbar_phone_a11y_title" msgid="4933360237131229395">"导航栏"</string>
-    <string name="always_show_taskbar" msgid="3608801276107751229">"始终显示任务栏"</string>
     <string name="change_navigation_mode" msgid="9088393078736808968">"更改导航模式"</string>
     <string name="taskbar_divider_a11y_title" msgid="6608690309720242080">"任务栏分隔线"</string>
     <string name="taskbar_recents_overflow_a11y_title" msgid="8005941062446304304">"其他最近用过的应用"</string>
     <string name="taskbar_pinned_overflow_a11y_title" msgid="2314810718333302626">"其他应用"</string>
     <string name="taskbar_drag_to_unpin_title" msgid="7652941692376783721">"移除"</string>
+    <string name="taskbar_app_pair_split_selection_error_toast" msgid="4798342802006531737">"无法使用应用对进行分屏，请选择其他应用。"</string>
     <string name="move_drop_target_top_or_left" msgid="2988702185049595807">"移到顶部/左侧"</string>
     <string name="move_drop_target_bottom_or_right" msgid="5431393418797620162">"移到底部/右侧"</string>
     <string name="open_app_as_a_bubble" msgid="6642626287247807473">"以气泡的形式打开应用"</string>
@@ -158,8 +162,6 @@
     <string name="action_move_item_right" msgid="682950193875586183">"向右移动项目"</string>
     <string name="quick_switch_pane_title" msgid="4677158207760585812">"最近打开过的应用"</string>
     <string name="quick_switch_content_description" msgid="2851244536728720005">"“最近打开过的应用”列表"</string>
-    <string name="quick_switch_overflow" msgid="3679780650881041632">"{count,plural, =1{多个应用}other{多个应用}}"</string>
-    <string name="quick_switch_desktop" msgid="8393802056024499749">"桌面模式"</string>
     <string name="quick_switch_split_task" msgid="5598194724255333896">"<xliff:g id="APP_NAME_1">%1$s</xliff:g>和<xliff:g id="APP_NAME_2">%2$s</xliff:g>"</string>
     <string name="quick_switch_task_with_position_in_parent" msgid="9082434281522648105">"<xliff:g id="TASK_DESCRIPTION">%1$s</xliff:g>，第 <xliff:g id="INDEX_IN_PARENT">%2$d</xliff:g> 项，共 <xliff:g id="TOTAL_TASKS">%3$d</xliff:g> 项，松开按键即可选择"</string>
     <string name="quick_switch_scroll_arrow_left" msgid="6527033155534184309">"向左滚动"</string>
@@ -171,7 +173,10 @@
     <string name="bubble_bar_action_move_left" msgid="3306922475737714758">"左移"</string>
     <string name="bubble_bar_action_move_right" msgid="3455099638571411251">"右移"</string>
     <string name="bubble_bar_action_dismiss_all" msgid="3290722022983403060">"全部关闭"</string>
+    <string name="bubble_bar_action_move_to_fullscreen" msgid="8399608430372421663">"切换到全屏"</string>
     <string name="search_gesture_feature_title" msgid="1294044108313175306">"圈定即搜"</string>
+    <string name="ose_pkg_suspended_toast_hint" msgid="4025972702179287797">"“<xliff:g id="APP_NAME">%1$s</xliff:g>”应用已暂停"</string>
+    <string name="scroll_to_minus_one_action" msgid="5747889343646649247">"滚动即可显示“<xliff:g id="APP_NAME">%1$s</xliff:g>”应用"</string>
     <string name="header_app_icon_description" msgid="2184625881433608027">"应用图标"</string>
     <string name="header_default_app_title" msgid="8308052350689531566">"应用名称"</string>
     <string name="header_close_icon_description" msgid="9216416109255777643">"关闭"</string>
@@ -179,12 +184,4 @@
     <string name="nudge_a11y_close" msgid="4513937143817625570">"关闭"</string>
     <string name="nudge_a11y_image" msgid="117910310515857252">"智能推送图片"</string>
     <string name="running_app_description" msgid="1309281047289078871">"<xliff:g id="APP_TITLE">%1$s</xliff:g> <xliff:g id="RUNNING_STATE">%2$s</xliff:g>"</string>
-    <string name="ambientcue_first_time_edu_icon_description" msgid="899917821554299010">"图标"</string>
-    <string name="ambientcue_first_time_edu_title" msgid="2018548669156363447">"获取实用建议"</string>
-    <string name="ambientcue_first_time_edu_text" msgid="4645551981871066999">"我们会运用 AI 技术，根据您在屏幕上的操作主动提供相关信息和操作建议"</string>
-    <string name="underlay_close_button_content_description" msgid="5386282762373529057">"关闭"</string>
-    <string name="ambient_cue_expand_action" msgid="3718141784327417087">"展开"</string>
-    <string name="ambient_cue_icon_content_description" msgid="6470228671884918485">"情境建议图标"</string>
-    <string name="ambientcue_long_press_edu_text" msgid="2399090372677751105">"轻触并按住即可查看建议是如何生成的"</string>
-    <string name="ambient_cue_autofill_action" msgid="5880997492149716614">"自动填充"</string>
 </resources>

@@ -61,6 +61,7 @@
         android:contentDescription="@string/header_close_icon_description"
         android:src="@drawable/task_header_close_button"
         android:tint="@android:color/darker_gray"
+        android:focusable="true"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintHorizontal_bias="1"

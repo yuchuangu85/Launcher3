@@ -35,8 +35,7 @@ class LauncherLayoutBuilderTest {
 
     @Test
     fun appOnHotseat() {
-        val xml: String =
-            LauncherLayoutBuilder().atHotseat(0).putApp(PKG, TEST_ACTIVITY).build()
+        val xml: String = LauncherLayoutBuilder().atHotseat(0).putApp(PKG, TEST_ACTIVITY).build()
         assertEquals(
             "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\r\n" +
                 "<workspace>\r\n" +
@@ -175,5 +174,25 @@ class LauncherLayoutBuilderTest {
                 .addApp(PKG, TEST_ACTIVITY2)
                 .addApp(PKG, TEST_ACTIVITY3)
         }
+    }
+
+    @Test
+    fun workspaceWithSourceDevice() {
+        val xml: String = LauncherLayoutBuilder(sourceDevice = "test_device").build()
+        assertEquals(
+            "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\r\n" +
+                "<workspace sourceDevice=\"test_device\" />",
+            xml,
+        )
+    }
+
+    @Test
+    fun workspaceWithAllAppsVerticalGestureEduRequired() {
+        val xml: String = LauncherLayoutBuilder(allAppsVerticalGestureEduRequired = true).build()
+        assertEquals(
+            "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\r\n" +
+                "<workspace allAppsVerticalGestureEduRequired=\"true\" />",
+            xml,
+        )
     }
 }

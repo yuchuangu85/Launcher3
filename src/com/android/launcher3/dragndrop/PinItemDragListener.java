@@ -56,6 +56,7 @@ public class PinItemDragListener extends BaseItemDragListener<Launcher> {
     private final float mPreviewScale;
     @Nullable
     private String mMimeType = null;
+    private boolean mIsMouseDrag = false;
 
     /**
      * {@link DragSource} for handling drop from a different window with the scale = 1 and a
@@ -75,6 +76,13 @@ public class PinItemDragListener extends BaseItemDragListener<Launcher> {
             @NonNull String mimeType) {
         this(request, previewRect, previewBitmapWidth, previewViewWidth, /* previewScale= */ 1f);
         mMimeType = mimeType;
+    }
+
+    public PinItemDragListener(PinItemRequest request, Rect previewRect,
+            int previewBitmapWidth, int previewViewWidth,
+            @NonNull String mimeType, boolean isMouseDrag) {
+        this(request, previewRect, previewBitmapWidth, previewViewWidth, mimeType);
+        mIsMouseDrag = isMouseDrag;
     }
 
     /**
@@ -112,6 +120,7 @@ public class PinItemDragListener extends BaseItemDragListener<Launcher> {
     @Override
     protected void startDrag(Rect previewRect, int previewBitmapWidth, int previewViewWidth,
             Point screenPos, DragOptions options) {
+        options.isMouseDrag = mIsMouseDrag;
         final PendingAddItemInfo item;
         if (mRequest.getRequestType() == PinItemRequest.REQUEST_TYPE_SHORTCUT) {
             item = new PendingAddShortcutInfo(

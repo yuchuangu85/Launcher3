@@ -17,12 +17,13 @@
 package com.android.launcher3.widget
 
 import android.content.Context
-import com.android.launcher3.BuildConfig
 import com.android.launcher3.Launcher
+import com.android.launcher3.R
 import com.android.launcher3.backuprestore.LauncherRestoreEventLogger.RestoreError
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.logging.FileLog
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
+import com.android.launcher3.util.PackageManagerHelper
 import javax.inject.Inject
 import javax.inject.Named
 
@@ -40,20 +41,33 @@ constructor(
         if (isSafeModeEnabled) return InflationResult(TYPE_PENDING)
 
         val appWidgetInfo: LauncherAppWidgetProviderInfo?
-        var removalReason = ""
-        @RestoreError var logReason = RestoreError.OTHER_WIDGET_INFLATION_FAIL
+        var removalReason: RemovalReason? = null
         var update = false
 
         if (item.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_ID_NOT_VALID)) {
             // The widget id is not valid. Try to find the widget based on the provider info.
             appWidgetInfo = widgetHelper.findProvider(item.providerName, item.user)
             if (appWidgetInfo == null) {
-                if (!BuildConfig.WIDGETS_ENABLED) {
-                    removalReason = "widgets are disabled on go device."
-                    logReason = RestoreError.WIDGETS_DISABLED
+                if (!context.resources.getBoolean(R.bool.config_widgets_enabled)) {
+                    removalReason =
+                        RemovalReason(
+                            "widgets are disabled on go device.",
+                            RestoreError.WIDGETS_DISABLED,
+                        )
+                } else if (
+                    PackageManagerHelper.isComponentDisabled(context, item.providerName, item.user)
+                ) {
+                    removalReason =
+                        RemovalReason(
+                            "Widget provider component is disabled.",
+                            RestoreError.DISABLED_WIDGET,
+                        )
                 } else {
-                    removalReason = "WidgetManagerHelper cannot find a provider from provider info."
-                    logReason = RestoreError.MISSING_WIDGET_PROVIDER
+                    removalReason =
+                        RemovalReason(
+                            "WidgetManagerHelper cannot find a provider from provider info.",
+                            RestoreError.MISSING_WIDGET_PROVIDER,
+                        )
                 }
             } else if (item.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_PROVIDER_NOT_READY)) {
                 // since appWidgetInfo is not null anymore, update the provider status
@@ -66,15 +80,40 @@ constructor(
                 widgetHelper.getLauncherAppWidgetInfo(item.appWidgetId, item.targetComponent)
             if (appWidgetInfo == null) {
                 if (item.appWidgetId <= LauncherAppWidgetInfo.CUSTOM_WIDGET_ID) {
-                    removalReason = "CustomWidgetManager cannot find provider from that widget id."
-                    logReason = RestoreError.INVALID_CUSTOM_WIDGET_ID
+                    removalReason =
+                        RemovalReason(
+                            "CustomWidgetManager cannot find provider from that widget id.",
+                            RestoreError.INVALID_CUSTOM_WIDGET_ID,
+                        )
+                } else if (
+                    PackageManagerHelper.isComponentDisabled(context, item.providerName, item.user)
+                ) {
+                    removalReason =
+                        RemovalReason(
+                            "Widget provider component is disabled.",
+                            RestoreError.DISABLED_WIDGET,
+                        )
+                } else if (
+                    PackageManagerHelper.isPackageEnabled(
+                        context,
+                        item.providerName?.packageName,
+                        item.user,
+                    )
+                ) {
+                    removalReason =
+                        RemovalReason(
+                            "AppWidgetManager returned null for installed provider (Zombie Widget).",
+                            RestoreError.ZOMBIE_WIDGET,
+                        )
                 } else {
                     removalReason =
-                        ("AppWidgetManager cannot find provider for that widget id." +
-                            " It could be because AppWidgetService is not available, or the" +
-                            " appWidgetId has not been bound to a the provider yet, or you" +
-                            " don't have access to that appWidgetId.")
-                    logReason = RestoreError.INVALID_WIDGET_ID
+                        RemovalReason(
+                            "AppWidgetManager cannot find provider for that widget id." +
+                                " It could be because AppWidgetService is not available, or the" +
+                                " appWidgetId has not been bound to a the provider yet, or you" +
+                                " don't have access to that appWidgetId.",
+                            RestoreError.INVALID_WIDGET_ID,
+                        )
                 }
             }
         }
@@ -95,8 +134,11 @@ constructor(
                 return InflationResult(
                     type = TYPE_DELETE,
                     reason =
-                        "Removing restored widget: id=${item.appWidgetId} belongs to component ${item.providerName} user ${item.user}, as the provider is null and $removalReason",
-                    restoreErrorType = logReason,
+                        "Removing restored widget: id=${item.appWidgetId} belongs to component " +
+                            "${item.providerName} user ${item.user}, as the provider is null" +
+                            (removalReason?.reason?.let { " and $it" } ?: ""),
+                    restoreErrorType =
+                        removalReason?.errorType ?: RestoreError.OTHER_WIDGET_INFLATION_FAIL,
                 )
             }
 
@@ -116,8 +158,6 @@ constructor(
                     val pendingInfo = PendingAddWidgetInfo(appWidgetInfo, item.sourceContainer)
                     pendingInfo.spanX = item.spanX
                     pendingInfo.spanY = item.spanY
-                    pendingInfo.minSpanX = item.minSpanX
-                    pendingInfo.minSpanY = item.minSpanY
                     var options = pendingInfo.getDefaultSizeOptions(context)
                     val isDirectConfig =
                         item.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_DIRECT_CONFIG)
@@ -176,15 +216,27 @@ constructor(
             // Verify that we own the widget
             if (appWidgetInfo == null) {
                 FileLog.e(Launcher.TAG, "Removing invalid widget: id=" + item.appWidgetId)
-                return InflationResult(TYPE_DELETE, reason = removalReason)
+                return InflationResult(
+                    type = TYPE_DELETE,
+                    reason = removalReason?.reason,
+                    restoreErrorType =
+                        removalReason?.errorType ?: RestoreError.OTHER_WIDGET_INFLATION_FAIL,
+                )
             }
-            item.minSpanX = appWidgetInfo.minSpanX
-            item.minSpanY = appWidgetInfo.minSpanY
             return InflationResult(TYPE_REAL, isUpdate = update, widgetInfo = appWidgetInfo)
         } else {
-            return InflationResult(TYPE_PENDING, isUpdate = update, widgetInfo = appWidgetInfo)
+            return InflationResult(
+                TYPE_PENDING,
+                reason = removalReason?.reason,
+                restoreErrorType =
+                    removalReason?.errorType ?: RestoreError.UNSPECIFIED_WIDGET_INFLATION_RESULT,
+                isUpdate = update,
+                widgetInfo = appWidgetInfo,
+            )
         }
     }
+
+    private data class RemovalReason(val reason: String, @RestoreError val errorType: String)
 
     data class InflationResult(
         val type: Int,

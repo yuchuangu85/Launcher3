@@ -42,7 +42,9 @@ import com.android.launcher3.anim.AnimationSuccessListener;
 import com.android.launcher3.icons.IconProvider;
 import com.android.quickstep.TaskAnimationManager;
 import com.android.systemui.shared.pip.PipSurfaceTransactionHelper;
+import com.android.wm.shell.Flags;
 import com.android.wm.shell.common.pip.IPipAnimationListener.PipResources;
+import com.android.wm.shell.shared.pip.OptimizedPipAppIconOverlay;
 import com.android.wm.shell.shared.pip.PipContentOverlay;
 
 /**
@@ -183,9 +185,15 @@ public class SwipePipToHomeAnimator extends RectFSpringAnim {
         if (sourceRectHint.isEmpty()) {
             mSourceRectHint.set(
                     getEnterPipWithOverlaySrcRectHint(appBounds, aspectRatio.floatValue()));
-            mPipContentOverlay = new PipContentOverlay.PipAppIconOverlay(view.getContext(),
-                    mAppBounds, mDestinationBounds,
-                    new IconProvider(context).getIcon(mActivityInfo), appIconSizePx);
+            if (Flags.optimizePipAppIconOverlay()) {
+                mPipContentOverlay = new OptimizedPipAppIconOverlay.PipAppIconBoundsOverlay(
+                        view.getContext(), mAppBounds, mDestinationBounds,
+                        new IconProvider(context).getIcon(mActivityInfo), appIconSizePx);
+            } else {
+                mPipContentOverlay = new PipContentOverlay.PipAppIconOverlay(view.getContext(),
+                        mAppBounds, mDestinationBounds,
+                        new IconProvider(context).getIcon(mActivityInfo), appIconSizePx);
+            }
             final SurfaceControl.Transaction tx = new SurfaceControl.Transaction();
             mPipContentOverlay.attach(tx, mLeash);
             Log.d(TAG, getContentOverlay() + " is created: " + reasonForCreateOverlay);

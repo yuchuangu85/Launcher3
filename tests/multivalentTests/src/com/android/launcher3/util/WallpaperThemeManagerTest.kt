@@ -21,6 +21,7 @@ import android.content.ComponentCallbacks
 import android.content.res.Configuration
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
+import com.android.launcher3.util.StaticMockRule.StaticMockHelper
 import com.android.launcher3.util.WallpaperThemeManager.Companion.setWallpaperDependentTheme
 import org.junit.Before
 import org.junit.Rule
@@ -44,8 +45,8 @@ class WallpaperThemeManagerTest {
 
     @get:Rule val context = SandboxApplication()
 
-    private val themeStatic = RoboApiWrapper.StaticMockHelper(Themes::class.java)
-    @get:Rule val mockito = RoboApiWrapper.StaticMockRule(themeStatic)
+    private val themeStatic = StaticMockHelper(Themes::class.java)
+    @get:Rule val mockito = StaticMockRule(themeStatic)
 
     @Mock lateinit var activity: Activity
     @Captor lateinit var callbacksCaptor: ArgumentCaptor<ComponentCallbacks>

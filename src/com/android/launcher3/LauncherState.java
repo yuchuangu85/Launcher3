@@ -52,7 +52,6 @@ import com.android.launcher3.uioverrides.states.AllAppsState;
 import com.android.launcher3.uioverrides.states.HintState;
 import com.android.launcher3.uioverrides.states.OverviewState;
 import com.android.launcher3.views.ActivityContext;
-import com.android.launcher3.views.ScrimColors;
 
 import java.util.Arrays;
 
@@ -99,6 +98,9 @@ public abstract class LauncherState implements BaseState<LauncherState> {
 
     // Flag indicating that the icons are being dragged in workspace.
     public static final int FLAG_WORKSPACE_ICONS_BEING_DRAGGED = BaseState.getFlag(9);
+
+    // Flag indicating that if task borders should be drawn.
+    public static final int FLAG_TASK_BORDER_ENABLED = BaseState.getFlag(10);
 
 
     public static final float NO_OFFSET = 0;
@@ -283,10 +285,11 @@ public abstract class LauncherState implements BaseState<LauncherState> {
     /** We should remove Launcher param after roll out refactorTaskbarUiState() flag. */
     public int getVisibleElements(LauncherUiState launcherUiState) {
         int elements = HOTSEAT_ICONS | WORKSPACE_PAGE_INDICATOR | VERTICAL_SWIPE_INDICATOR;
+        DeviceProfile dp = launcherUiState.getDeviceProfileRef().getValue();
+        if (dp == null) return elements;
         // Floating search bar is visible in normal state except in landscape on phones.
-        DeviceProperties dp = launcherUiState.getDeviceProfileRef().getValue()
-                .getDeviceProperties();
-        if (!(dp.isPhone() && dp.isLandscape())) {
+        DeviceProperties displayProps = dp.getDeviceProperties();
+        if (!(displayProps.isPhone() && displayProps.isLandscape())) {
             elements |= FLOATING_SEARCH_BAR;
         }
         return elements;
@@ -305,7 +308,7 @@ public abstract class LauncherState implements BaseState<LauncherState> {
      * 1) replace hotseat or taskbar icons with a handle in gesture navigation mode or
      * 2) fade out the hotseat or taskbar icons in 3-button navigation mode.
      */
-    public boolean isTaskbarStashed(DeviceProfile deviceProfile) {
+    public boolean isTaskbarStashed(LauncherUiState launcherUiState) {
         return false;
     }
 
@@ -345,9 +348,8 @@ public abstract class LauncherState implements BaseState<LauncherState> {
      * What color should the workspace scrim be in when at rest in this state.
      * Return {@link Color#TRANSPARENT} for no scrim.
      */
-    public ScrimColors getWorkspaceScrimColor(Launcher launcher) {
-        return new ScrimColors(/* backgroundColor */ Color.TRANSPARENT,
-                /* foregroundColor */ Color.TRANSPARENT);
+    public int getWorkspaceScrimColor(Launcher launcher) {
+        return Color.TRANSPARENT;
     }
 
     /**
@@ -453,6 +455,11 @@ public abstract class LauncherState implements BaseState<LauncherState> {
     @Override
     public String toString() {
         return TestProtocol.stateOrdinalToString(ordinal);
+    }
+
+    @Override
+    public boolean isTaskBorderEnabled() {
+        return hasFlag(FLAG_TASK_BORDER_ENABLED);
     }
 
     /** Called when predictive back gesture is started. */

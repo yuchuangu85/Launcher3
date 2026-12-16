@@ -36,6 +36,7 @@ import com.android.launcher3.Flags;
 import com.android.launcher3.Insettable;
 import com.android.launcher3.R;
 import com.android.launcher3.allapps.ActivityAllAppsContainerView.AdapterHolder;
+import com.android.launcher3.util.DefaultsValueProvider;
 import com.android.launcher3.util.PluginManagerWrapper;
 import com.android.launcher3.views.ActivityContext;
 import com.android.launcher3.workprofile.PersonalWorkSlidingTabStrip;
@@ -278,7 +279,9 @@ public class FloatingHeaderView extends LinearLayout implements
     private void updateExpectedHeight() {
         updateFloatingRowsHeight();
         mMaxTranslation = 0;
-        boolean shouldAddSearchBarHeight = mSearchBarOffset > 0 && !Flags.floatingSearchBar();
+        boolean shouldAddSearchBarHeight = mSearchBarOffset > 0 && !Flags.floatingSearchBar()
+                && !(Flags.allAppsFloatingSearchBar()
+                && DefaultsValueProvider.get(getContext()).getSupportsAllAppsFloatingSearchBar());
         if (shouldAddSearchBarHeight) {
             mMaxTranslation += mSearchBarOffset;
         }

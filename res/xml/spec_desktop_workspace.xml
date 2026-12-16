@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (C) 2026 The Android Open Source Project
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~      http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+
+<workspaceSpecs xmlns:launcher="http://schemas.android.com/apk/res-auto">
+    <specs launcher:maxAspectRatio="@dimen/aspect_ratio_landscape">
+        <!-- The thresholds are selected to optimize appearance on 2880x1800 screen with
+            240 dpi for 5 discrete screen dimensions (depending on scaling users can set in display
+            size settings).
+
+            Generally, spec is set up to use equivalent vertical and horizontal gutters, and ensure
+            minimal padding (e.g. ensuring 48 dp height padding for workspace pagination arrows).
+
+             Ratio of top and bottom padding is selected so to grid row margin to top of the screen
+             is half the bottom grid margin to bottom of the screen (on the particular display sizes
+             the spec is tweaked towards).
+            -->
+
+        <!-- Height -->
+
+        <!-- Fallback for available height smaller than what's needed to show 76dp icon with 16dp
+             top and 48 bottom padding -->
+        <workspaceSpec
+            launcher:dimensionType="height"
+            launcher:maxAvailableSize="672dp">
+            <startPadding launcher:fixedSize="16dp" />
+            <endPadding launcher:fixedSize="48dp" />
+            <gutter launcher:fixedSize="0dp" />
+            <cellSize launcher:ofRemainderSpace="1" />
+        </workspaceSpec>
+        <!-- 76dp icon - the max threshold is selected as min height required to fit he next speced
+             icon size (88dp) with at least 16dp top and 48dp bottom padding. -->
+        <workspaceSpec
+            launcher:dimensionType="height"
+            launcher:maxAvailableSize="767dp">
+            <startPadding launcher:ofRemainderSpace="0.25" />
+            <endPadding launcher:ofRemainderSpace="0.75" />
+            <gutter launcher:ofRemainderSpace="0" />
+            <cellSize launcher:fixedSize="76dp" />
+        </workspaceSpec>
+        <!-- 90dp icon - the max threshold is selected as min height required to fit he next speced
+            icon size (96dp) with 8dp gutters and at least 32dp top and 48dp bottom padding. -->
+        <workspaceSpec
+            launcher:dimensionType="height"
+            launcher:maxAvailableSize="903dp">
+            <startPadding launcher:ofRemainderSpace="0.25" />
+            <endPadding launcher:ofRemainderSpace="0.75" />
+            <gutter launcher:fixedSize="0dp" />
+            <cellSize launcher:fixedSize="88dp" />
+        </workspaceSpec>
+        <!-- 96dp icon with 8dp gutters - the threshold is selected so next icon size and gutters
+             match the min width used for the same icon spec, assuming 1.6 aspect ratio
+             (width / (height + 36dp for status bar + 88dp for hotseat) == 1.6). -->
+        <workspaceSpec
+            launcher:dimensionType="height"
+            launcher:maxAvailableSize="1068dp">
+            <startPadding launcher:ofRemainderSpace="0.4" />
+            <endPadding launcher:ofRemainderSpace="0.6" />
+            <gutter launcher:fixedSize="8dp" />
+            <cellSize launcher:fixedSize="96dp" />
+        </workspaceSpec>
+        <!-- 96dp icon with 30dp gutters - the threshold is selected so next icon size and gutters
+             match the min width used for the same icon spec, assuming 1.6 aspect ratio
+             (width / (height + 36dp for status bar + 88dp for hotseat) == 1.6). -->
+        <workspaceSpec
+            launcher:dimensionType="height"
+            launcher:maxAvailableSize="1287dp">
+            <startPadding launcher:ofRemainderSpace="0.39" />
+            <endPadding launcher:ofRemainderSpace="0.61" />
+            <gutter launcher:fixedSize="30dp" />
+            <cellSize launcher:fixedSize="96dp" />
+        </workspaceSpec>
+        <!-- 96dp icon with 55dp gutters -->
+        <workspaceSpec
+            launcher:dimensionType="height"
+            launcher:maxAvailableSize="9999dp">
+            <startPadding launcher:ofRemainderSpace="0.37" />
+            <endPadding launcher:ofRemainderSpace="0.63" />
+            <gutter launcher:fixedSize="55dp" />
+            <cellSize launcher:fixedSize="96dp" />
+        </workspaceSpec>
+
+        <!-- Width -->
+
+        <!-- Fallback for the case there is no available size to show 80dp wide cells - scales the
+             cell size down -->
+        <workspaceSpec
+            launcher:dimensionType="width"
+            launcher:maxAvailableSize="1248dp">
+            <startPadding launcher:fixedSize="24dp" />
+            <endPadding launcher:fixedSize="24dp" />
+            <gutter launcher:fixedSize="0dp" />
+            <cellSize launcher:ofRemainderSpace="1" />
+        </workspaceSpec>
+        <!-- 80dp icon  - the threshold is selected so next icon size and gutters match the min
+            height used for the same icon spec, assuming 1.6 aspect ratio
+            (width / (height + 36dp for status bar + 88dp for hotseat) == 1.6).
+            Note that the icon width is slightly larger than height to reduce grid's horizontal
+            padding. -->
+        <workspaceSpec
+            launcher:dimensionType="width"
+            launcher:maxAvailableSize="1427dp">
+            <startPadding launcher:ofRemainderSpace="0.5" />
+            <endPadding launcher:ofRemainderSpace="0.5" />
+            <gutter launcher:fixedSize="0dp" />
+            <cellSize launcher:fixedSize="80dp" />
+        </workspaceSpec>
+        <!-- 90dp icon  - the threshold is selected so next icon size and gutters match the min
+            height used for the same icon spec, assuming 1.6 aspect ratio
+            (width / (height + 36dp for status bar + 88dp for hotseat) == 1.6).
+            Note that the icon width is slightly larger than height to reduce grid's horizontal
+            padding. -->
+        <workspaceSpec
+            launcher:dimensionType="width"
+            launcher:maxAvailableSize="1644dp">
+            <startPadding launcher:ofRemainderSpace="0.5" />
+            <endPadding launcher:ofRemainderSpace="0.5" />
+            <gutter launcher:fixedSize="0dp" />
+            <cellSize launcher:fixedSize="90dp" />
+        </workspaceSpec>
+        <!-- 96dp icon with 8dp gutters - max available size selected to match min width required
+             to support next spec - 96dp icon with 30dp gutter and at least 24dp padding. -->
+        <workspaceSpec
+            launcher:dimensionType="width"
+            launcher:maxAvailableSize="1907dp">
+            <startPadding launcher:ofRemainderSpace="0.5" />
+            <endPadding launcher:ofRemainderSpace="0.5" />
+            <gutter launcher:fixedSize="8dp" />
+            <cellSize launcher:fixedSize="96dp" />
+        </workspaceSpec>
+        <!-- 96dp icon with 30dp gutters - max available size selected to match min width required
+             to support next spec - 96dp icon with 55dp gutter and at least 24dp padding. -->
+        <workspaceSpec
+            launcher:dimensionType="width"
+            launcher:maxAvailableSize="2257dp">
+            <startPadding launcher:ofRemainderSpace="0.5" />
+            <endPadding launcher:ofRemainderSpace="0.5" />
+            <gutter launcher:fixedSize="30dp" />
+            <cellSize launcher:fixedSize="96dp" />
+        </workspaceSpec>
+        <!-- 96dp icon with 55dp gutters -->
+        <workspaceSpec
+            launcher:dimensionType="width"
+            launcher:maxAvailableSize="9999dp">
+            <startPadding launcher:ofRemainderSpace="0.5" />
+            <endPadding launcher:ofRemainderSpace="0.5" />
+            <gutter launcher:fixedSize="55dp" />
+            <cellSize launcher:fixedSize="96dp" />
+        </workspaceSpec>
+    </specs>
+
+    <!-- Portrait - cells are spread out up to max gutter, while maintaining constant padding. -->
+    <specs launcher:maxAspectRatio="@dimen/aspect_ratio_portrait">
+        <workspaceSpec
+            launcher:dimensionType="height"
+            launcher:maxAvailableSize="847dp">
+            <startPadding launcher:fixedSize="32dp" />
+            <endPadding launcher:fixedSize="48dp" />
+            <gutter launcher:fixedSize="0dp" />
+            <cellSize launcher:ofRemainderSpace="1" />
+        </workspaceSpec>
+        <workspaceSpec
+            launcher:dimensionType="height"
+            launcher:maxAvailableSize="1295dp">
+            <startPadding launcher:fixedSize="32dp" />
+            <endPadding launcher:fixedSize="48dp" />
+            <gutter launcher:ofRemainderSpace="1" />
+            <cellSize launcher:fixedSize="96dp" />
+        </workspaceSpec>
+        <workspaceSpec
+            launcher:dimensionType="height"
+            launcher:maxAvailableSize="9999dp">
+            <startPadding launcher:ofRemainderSpace="0.4" />
+            <endPadding launcher:ofRemainderSpace="0.6" />
+            <gutter launcher:fixedSize="80dp" />
+            <cellSize launcher:fixedSize="96dp" />
+        </workspaceSpec>
+        <workspaceSpec
+            launcher:dimensionType="width"
+            launcher:maxAvailableSize="999dp">
+            <startPadding launcher:fixedSize="20dp" />
+            <endPadding launcher:fixedSize="20dp" />
+            <gutter launcher:fixedSize="0dp" />
+            <cellSize launcher:ofRemainderSpace="1" />
+        </workspaceSpec>
+        <workspaceSpec
+            launcher:dimensionType="width"
+            launcher:maxAvailableSize="1719dp">
+            <startPadding launcher:fixedSize="20dp" />
+            <endPadding launcher:fixedSize="20dp" />
+            <gutter launcher:ofRemainderSpace="1" />
+            <cellSize launcher:fixedSize="96dp" />
+        </workspaceSpec>
+        <workspaceSpec
+            launcher:dimensionType="width"
+            launcher:maxAvailableSize="9999dp">
+            <startPadding launcher:ofRemainderSpace="0.5" />
+            <endPadding launcher:ofRemainderSpace="0.5" />
+            <gutter launcher:fixedSize="80dp" />
+            <cellSize launcher:fixedSize="96dp" />
+        </workspaceSpec>
+    </specs>
+</workspaceSpecs>

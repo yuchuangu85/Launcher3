@@ -22,20 +22,16 @@ import static android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION;
 import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
 import static com.android.quickstep.util.ImageActionUtils.persistBitmapAndStartActivity;
 
-import android.app.prediction.AppTarget;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.ShortcutInfo;
 import android.graphics.Bitmap;
 import android.graphics.Insets;
 import android.graphics.Rect;
-import android.graphics.RectF;
 import android.util.Log;
 
 import androidx.annotation.Nullable;
 import androidx.annotation.UiThread;
 
-import com.android.launcher3.BuildConfig;
 import com.android.quickstep.util.ImageActionUtils;
 import com.android.systemui.shared.recents.model.Task;
 
@@ -46,7 +42,7 @@ import java.util.function.Supplier;
  */
 public class ImageActionsApi {
 
-    private static final String TAG = BuildConfig.APPLICATION_ID + "ImageActionsApi";
+    private static final String TAG = "ImageActionsApi";
 
     protected final Context mContext;
     protected final Supplier<Bitmap> mBitmapSupplier;
@@ -60,16 +56,8 @@ public class ImageActionsApi {
 
     /**
      * Share the image this api was constructed with using the provided intent. The implementation
-     * should add an {@link Intent#EXTRA_STREAM} with the URI pointing to the image to the intent.
-     */
-    @UiThread
-    public void shareWithExplicitIntent(@Nullable Rect crop, Intent intent) {
-        addImageAndSendIntent(crop, intent, false, null /* exceptionCallback */);
-    }
-
-    /**
-     * Share the image this api was constructed with using the provided intent. The implementation
      * should set the intent's data field to the URI pointing to the image.
+     * Note: This is used by TaskOverlayFactoryGo only.
      * @param exceptionCallback An optional callback to be called when the intent can't be resolved
      */
     @UiThread
@@ -80,7 +68,6 @@ public class ImageActionsApi {
 
     private void addImageAndSendIntent(@Nullable Rect crop, Intent intent, boolean setData,
             @Nullable Runnable exceptionCallback) {
-
         UI_HELPER_EXECUTOR.execute(() -> {
             Bitmap bitmap = mBitmapSupplier.get();
             if (bitmap == null) {
@@ -89,14 +76,14 @@ public class ImageActionsApi {
             }
             persistBitmapAndStartActivity(mContext,
                     bitmap, crop, intent, (uri, intentForUri) -> {
-                    intentForUri.addFlags(FLAG_GRANT_READ_URI_PERMISSION);
-                    if (setData) {
-                        intentForUri.setData(uri);
-                    } else {
-                        intentForUri.putExtra(EXTRA_STREAM, uri);
-                    }
-                    return new Intent[]{intentForUri};
-                }, TAG, exceptionCallback);
+                        intentForUri.addFlags(FLAG_GRANT_READ_URI_PERMISSION);
+                        if (setData) {
+                            intentForUri.setData(uri);
+                        } else {
+                            intentForUri.putExtra(EXTRA_STREAM, uri);
+                        }
+                        return new Intent[]{intentForUri};
+                    }, TAG, exceptionCallback);
         });
     }
 
@@ -119,13 +106,5 @@ public class ImageActionsApi {
             Insets visibleInsets, Task.TaskKey task) {
         ImageActionUtils.saveScreenshot(mSystemUiProxy, screenshot, screenshotBounds, visibleInsets,
                 task);
-    }
-
-    /**
-     * Share the image when user taps on overview share targets.
-     */
-    @UiThread
-    public void shareImage(RectF rectF, ShortcutInfo shortcutInfo, AppTarget appTarget) {
-        ImageActionUtils.shareImage(mContext, mBitmapSupplier, rectF, shortcutInfo, appTarget, TAG);
     }
 }

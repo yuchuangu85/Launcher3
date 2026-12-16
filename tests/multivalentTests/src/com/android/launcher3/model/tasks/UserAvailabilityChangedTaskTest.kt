@@ -20,7 +20,6 @@ import android.os.Process.myUserHandle
 import android.platform.test.annotations.EnableFlags
 import android.platform.test.flag.junit.SetFlagsRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.android.launcher3.Flags
 import com.android.launcher3.Flags.FLAG_ENABLE_PRIVATE_SPACE
 import com.android.launcher3.LauncherModel.ModelUpdateTask
 import com.android.launcher3.model.ModelTaskController
@@ -62,7 +61,7 @@ class UserAvailabilityChangedTaskTest {
     }
 
     @Test
-    @EnableFlags(FLAG_ENABLE_PRIVATE_SPACE, Flags.FLAG_MODEL_REPOSITORY)
+    @EnableFlags(FLAG_ENABLE_PRIVATE_SPACE)
     @MockUser(userType = UserType.MAIN)
     fun update_triggers_no_callbacks_if_current_user_not_work_or_private() {
         UserAvailabilityChangedTask(myUserHandle()).executeSync()
@@ -72,7 +71,7 @@ class UserAvailabilityChangedTaskTest {
     }
 
     @Test
-    @EnableFlags(FLAG_ENABLE_PRIVATE_SPACE, Flags.FLAG_MODEL_REPOSITORY)
+    @EnableFlags(FLAG_ENABLE_PRIVATE_SPACE)
     @MockUser(userType = UserType.PRIVATE, isQuietModeEnabled = true)
     fun update_flag_when_private_user_is_quiet() {
         UserAvailabilityChangedTask(myUserHandle()).executeSync()
@@ -83,7 +82,7 @@ class UserAvailabilityChangedTaskTest {
     }
 
     @Test
-    @EnableFlags(FLAG_ENABLE_PRIVATE_SPACE, Flags.FLAG_MODEL_REPOSITORY)
+    @EnableFlags(FLAG_ENABLE_PRIVATE_SPACE)
     @MockUser(userType = UserType.WORK, isQuietModeEnabled = true)
     fun update_flag_when_work_user_is_quiet() {
         UserAvailabilityChangedTask(myUserHandle()).executeSync()

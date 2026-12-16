@@ -20,11 +20,12 @@ android {
     }
 
     sourceSets {
-        main.java.srcDirs = ["src"]
+        main.java.srcDirs = ["src", "src-platform"]
         main.manifest.srcFile "AndroidManifest.xml"
     }
 }
 
 dependencies {
+    rootProject.addFrameworkJarFor(project, 'framework-android17.jar')
     implementation libs.androidx.annotation
 }

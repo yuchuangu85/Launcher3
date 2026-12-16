@@ -44,7 +44,6 @@ import static com.android.launcher3.BaseActivity.INVISIBLE_ALL;
 import static com.android.launcher3.BaseActivity.INVISIBLE_BY_APP_TRANSITIONS;
 import static com.android.launcher3.BaseActivity.INVISIBLE_BY_PENDING_FLAGS;
 import static com.android.launcher3.BaseActivity.PENDING_INVISIBLE_BY_WALLPAPER_ANIMATION;
-import static com.android.launcher3.Flags.appLaunchBlur;
 import static com.android.launcher3.LauncherAnimUtils.SCALE_PROPERTY;
 import static com.android.launcher3.LauncherAnimUtils.getScaleProperty;
 import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET;
@@ -52,6 +51,7 @@ import static com.android.launcher3.LauncherState.ALL_APPS;
 import static com.android.launcher3.LauncherState.BACKGROUND_APP;
 import static com.android.launcher3.LauncherState.NORMAL;
 import static com.android.launcher3.LauncherState.OVERVIEW;
+import static com.android.launcher3.OverviewFlags.enableRecentsTransitionTuning;
 import static com.android.launcher3.Utilities.mapBoundToRange;
 import static com.android.launcher3.config.FeatureFlags.SEPARATE_RECENTS_ACTIVITY;
 import static com.android.launcher3.desktop.DesktopAppLaunchTransitionManager.createDesktopAppLaunchRemoteTransition;
@@ -62,13 +62,17 @@ import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.MultiPropertyFactory.MULTI_PROPERTY_VALUE;
 import static com.android.launcher3.util.window.RefreshRateTracker.getSingleFrameMs;
 import static com.android.launcher3.views.FloatingIconView.SHAPE_PROGRESS_DURATION;
-import static com.android.quickstep.TaskViewUtils.findTaskViewToLaunch;
 import static com.android.quickstep.util.AnimUtils.clampToDuration;
 import static com.android.quickstep.util.AnimUtils.completeRunnableListCallback;
 import static com.android.quickstep.util.FloatingIconViewHelper.getFloatingIconView;
 import static com.android.systemui.shared.Flags.enableRecentsInTaskbar;
+import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_HOME_SCREEN_PEEKING;
 import static com.android.systemui.shared.system.QuickStepContract.getWindowCornerRadius;
 import static com.android.systemui.shared.system.QuickStepContract.supportsRoundedCornersOnWindows;
+import static com.android.window.flags.Flags.crossDisplayTransitionV2;
+import static com.android.window.flags.Flags.disableHomeAnimationWhenSlidingToDesk;
+import static com.android.window.flags.Flags.enableHomeScreenPeeking;
+import static com.android.window.flags.Flags.enableTaskbarDeskToFullscreenSwitch;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
@@ -79,6 +83,7 @@ import android.app.ActivityOptions;
 import android.app.WindowConfiguration;
 import android.app.role.RoleManager;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Matrix;
 import android.graphics.Point;
@@ -109,7 +114,6 @@ import android.view.WindowManager;
 import android.view.animation.AnimationUtils;
 import android.view.animation.Interpolator;
 import android.view.animation.PathInterpolator;
-import android.window.DesktopModeFlags;
 import android.window.IRemoteTransition;
 import android.window.IRemoteTransitionFinishedCallback;
 import android.window.RemoteTransition;
@@ -120,6 +124,7 @@ import android.window.WindowAnimationState;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
 import com.android.app.animation.Animations;
 import com.android.app.animation.Interpolators;
@@ -130,7 +135,9 @@ import com.android.launcher3.LauncherAnimationRunner.RemoteAnimationFactory;
 import com.android.launcher3.anim.AnimationSuccessListener;
 import com.android.launcher3.anim.AnimatorListeners;
 import com.android.launcher3.compat.AccessibilityManagerCompat;
+import com.android.launcher3.desktop.DeskToFullscreenTransition;
 import com.android.launcher3.desktop.DesktopAppLaunchTransition.AppLaunchType;
+import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.dragndrop.DragLayer;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.remoteanimations.AnimOpenProperties;
@@ -143,9 +150,9 @@ import com.android.launcher3.taskbar.TaskbarInteractor;
 import com.android.launcher3.touch.PagedOrientationHandler;
 import com.android.launcher3.uioverrides.QuickstepLauncher;
 import com.android.launcher3.util.ActivityOptionsWrapper;
+import com.android.launcher3.util.AsyncAnimator;
 import com.android.launcher3.util.RunnableList;
 import com.android.launcher3.util.StableViewInfo;
-import com.android.launcher3.util.TaskbarAsyncAnimator;
 import com.android.launcher3.views.FloatingIconView;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
 import com.android.quickstep.AnimatedSurfaces;
@@ -219,6 +226,8 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             new PathInterpolator(0.2f, 0f, 1f, 1f);
 
     public static final int RECENTS_LAUNCH_DURATION = 336;
+    public static final int RECENTS_DESK_LAUNCH_DURATION =
+            enableRecentsTransitionTuning() ? 500 : RECENTS_LAUNCH_DURATION;
     private static final int LAUNCHER_RESUME_START_DELAY = 100;
     private static final int CLOSING_TRANSITION_DURATION_MS = 250;
     public static final int SPLIT_LAUNCH_DURATION = 370;
@@ -283,7 +292,8 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
     // (e.g. System UI), but we still want the contents of Launcher to animate instead of just
     // popping in statically.
     private ScalingWorkspaceRevealAnim mFallbackRevealAnimation;
-    private boolean mIsLauncherAnimating = false;
+    @VisibleForTesting
+    boolean mIsLauncherAnimating = false;
 
     private LauncherBackAnimationController mBackAnimationController;
     private final AnimatorListenerAdapter mForceInvisibleListener = new AnimatorListenerAdapter() {
@@ -303,8 +313,10 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
     private final Interpolator mOpeningInterpolator;
 
     private final SystemUiProxy mSystemUiProxy;
+    private final TaskViewUtils mTaskViewUtils;
 
-    private HomeVisibilityState.VisibilityChangeListener mHomeVisibilityChangeListener;
+    @VisibleForTesting
+    HomeVisibilityState.VisibilityChangeListener mHomeVisibilityChangeListener;
 
     public QuickstepTransitionManager(QuickstepLauncher launcher) {
         mLauncher = launcher;
@@ -321,6 +333,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
         mLauncher.addOnDeviceProfileChangeListener(this);
         mSystemUiProxy = SystemUiProxy.INSTANCE.get(mLauncher);
+        mTaskViewUtils = TaskViewUtils.INSTANCE.get(mLauncher);
 
         if (ENABLE_SHELL_STARTING_SURFACE) {
             mCleanupTask.add(mSystemUiProxy.getStartingWindowListeners()
@@ -338,20 +351,32 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
                 @Override
                 public void onHomeVisibilityChanged(boolean isVisible,
-                        boolean keyguardGoingAwayOrWaking, boolean behindDesktop) {
+                        boolean keyguardGoingAwayOrWaking, boolean behindDesktop,
+                        boolean skipHomeRevealAnimation) {
                     if (isVisible && mLauncher.isInState(NORMAL) && !mIsLauncherAnimating
-                            && !keyguardGoingAwayOrWaking) {
+                            && !keyguardGoingAwayOrWaking && !skipHomeRevealAnimation) {
                         mIsLauncherAnimating = true;
+                        final boolean skipScalingAnimation =
+                                disableHomeAnimationWhenSlidingToDesk() && behindDesktop;
+                        if (skipScalingAnimation) {
+                            // When sliding in to a desk (from fullscreen) we don't want to animate
+                            Log.v(TAG, "Skip home reveal scale animation - home behind desktop");
+                        }
+
                         mFallbackRevealAnimation =
                                 new ScalingWorkspaceRevealAnim(
                                         mLauncher, null /* siblingAnimation */,
-                                        null /* windowTargetRect */, true /* playAlphaReveal */,
+                                        null /* windowTargetRect */,
+                                        true /* startImminent */,
+                                        !skipScalingAnimation /* forceScalingAnimation */,
+                                        true /* playAlphaReveal */,
                                         true /* playBlur */);
                         mFallbackRevealAnimation.getAnimators().addListener(
                                 new AnimatorListenerAdapter() {
                                     @Override
                                     public void onAnimationEnd(Animator animation) {
                                         mIsLauncherAnimating = false;
+                                        mFallbackRevealAnimation = null;
                                     }
                                 });
                         mFallbackRevealAnimation.start();
@@ -369,8 +394,8 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
         mMaxBlurRadius = res.getDimensionPixelSize(
                 R.dimen.max_depth_blur_radius_enhanced);
-        mIsAppLaunchBlurEnabled = appLaunchBlur() && res.getBoolean(
-                com.android.internal.R.bool.config_enableAppLaunchBlur);
+        mIsAppLaunchBlurEnabled = res.getBoolean(
+            com.android.internal.R.bool.config_enableAppLaunchBlur);
     }
 
     @Override
@@ -436,7 +461,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             mLauncher.addEventCallback(EVENT_RESUMED, options.onEndCallback::executeAllAndDestroy);
             return options;
         }
-        boolean fromRecents = isLaunchingFromRecents(v, null /* targets */);
+        boolean fromRecents = isLaunchingFromRecents(v, null /* surfaces */,  null /* info */);
         RunnableList onEndCallback = new RunnableList();
 
         // Handle the case where an already visible task is launched which results in no transition
@@ -455,12 +480,12 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         RemoteAnimationRunnerCompat appLaunchRunner = createAppLaunchRunner(v, onEndCallback);
         IRemoteTransition appLaunchRemoteTransition =
                 createAppLaunchRemoteTransition(
-                        appLaunchRunner, onEndCallback::executeAllAndDestroy);
+                        appLaunchRunner, v, onEndCallback::executeAllAndDestroy);
 
         RemoteTransition remoteTransition = new RemoteTransition(appLaunchRemoteTransition,
                 mLauncher.getIApplicationThread(), "QuickstepLaunch");
 
-        if (com.android.window.flags.Flags.crossDisplayTransitionV2()) {
+        if (crossDisplayTransitionV2()) {
             TransitionFilter filter = new TransitionFilter();
             filter.mRequirements = new TransitionFilter.Requirement[]{
                     new TransitionFilter.Requirement()};
@@ -531,44 +556,66 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
      * The app launch runner picks an animation based on the view type (e.g. icon, widget).
      *
      * However, for cross-display moves, we need to pick a different animation based on the
-     * (dynamic) TransitionInfo content. This is controlled by the
-     * enableCrossDisplaysAppLaunchTransition flag.
+     * (dynamic) TransitionInfo content.
      *
-     * If the flag is enabled, the returned transition will:
+     * The returned transition will:
      * 1. Check if the transition is a cross-display move, and if so, use the cross-display
      *    animation.
      * 2. Otherwise, use the default app launch animation from the runner.
-     *
-     * If the flag is disabled, this will always return the default app launch animation.
      */
     private IRemoteTransition createAppLaunchRemoteTransition(
             RemoteAnimationRunnerCompat defaultAppLaunchRunner,
+            View v,
             Runnable onEndCallback
     ) {
         IRemoteTransition defaultAppLaunchTransition = defaultAppLaunchRunner.toRemoteTransition();
-        if (!com.android.window.flags.Flags.enableCrossDisplaysAppLaunchTransition()
-                || com.android.window.flags.Flags.crossDisplayTransitionV2()) {
-            return defaultAppLaunchTransition;
-        }
-
         IRemoteTransition crossDisplayMoveTransition = new MoveDisplayChangeRunner(this);
         mAppLaunchTransition = new RemoteTransitionPickerDelegate(
                 (info) -> {
-                    if (CrossDisplayMoveTransition.isCrossDisplayMove(info)) {
+                    if (!crossDisplayTransitionV2()
+                            && CrossDisplayMoveTransition.isCrossDisplayMove(info)) {
                         Log.d(TAG, "Handling launch as a cross display move transition");
                         return crossDisplayMoveTransition;
+                    } else if (enableTaskbarDeskToFullscreenSwitch()
+                            && isLaunchingFromRecents(v, null /* surfaces */, info)) {
+                        Log.d(TAG, "Handling an app launch from recents.");
+                        return defaultAppLaunchTransition;
+                    } else if (enableTaskbarDeskToFullscreenSwitch()
+                            && isDeskToFullscreenTransition(info)) {
+                        // TODO: b/498465274 - move this to the Shell.
+                        Log.d(TAG, "Handling launch as a desk to fullscreen transition");
+                        return createDeskToFullscreenRemoteTransition(
+                                mLauncher.getApplicationContext(), onEndCallback);
                     } else if (isDesktopAppLaunch(mLauncher.getApplicationContext(), info)) {
                         Log.d(TAG, "Handling launch as a Desktop app launch transition");
+                        TaskbarInteractor taskbarInteractor = mLauncher.getTaskbarInteractor();
                         return createDesktopAppLaunchRemoteTransition(
                                 mLauncher.getApplicationContext(),
                                 AppLaunchType.LAUNCH,
                                 Cuj.CUJ_DESKTOP_MODE_APP_LAUNCH_FROM_INTENT,
-                                onEndCallback);
+                                onEndCallback,
+                                taskbarInteractor == null
+                                        ? null : taskbarInteractor.getTaskbarIconLocator());
                     } else {
                         return defaultAppLaunchTransition;
                     }
                 });
         return IRemoteTransitionEx.toWeakRef(mAppLaunchTransition);
+    }
+
+    private boolean isDeskToFullscreenTransition(TransitionInfo info) {
+        return DeskToFullscreenTransition.isDeskToFullscreenTransition(info,
+                DisplayController.INSTANCE.get(mLauncher));
+    }
+
+    private IRemoteTransition createDeskToFullscreenRemoteTransition(
+            Context context, Runnable onEndCallback) {
+        return new DeskToFullscreenTransition(
+                context,
+                mHandler,
+                DisplayController.INSTANCE.get(context),
+                onEndCallback,
+                MAIN_EXECUTOR);
     }
 
     /**
@@ -579,12 +626,14 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
      *
      * @param v         the view to launch from
      * @param surfaces  apps that are opening/closing
+     * @param info      a {@link TransitionInfo} that may contain recents tasks changes
      * @return true if the app is launching from recents, false if it most likely is not
      */
     protected boolean isLaunchingFromRecents(@NonNull View v,
-            @Nullable AnimatedSurface[] surfaces) {
+            @Nullable AnimatedSurface[] surfaces, @Nullable TransitionInfo info) {
         return mLauncher.getStateManager().getState().isRecentsViewVisible
-                && findTaskViewToLaunch(mLauncher.getOverviewPanel(), v, surfaces) != null;
+                && mTaskViewUtils.findTaskViewToLaunch(
+                        mLauncher.getOverviewPanel(), v, surfaces, info) != null;
     }
 
     /**
@@ -599,7 +648,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             @NonNull RemoteAnimationTarget[] appTargets,
             @NonNull RemoteAnimationTarget[] wallpaperTargets,
             @NonNull RemoteAnimationTarget[] nonAppTargets, boolean launcherClosing) {
-        TaskViewUtils.composeRecentsLaunchAnimator(anim, v, appTargets, wallpaperTargets,
+        mTaskViewUtils.composeRecentsLaunchAnimator(anim, v, appTargets, wallpaperTargets,
                 nonAppTargets, launcherClosing, mLauncher.getStateManager(),
                 mLauncher.getOverviewPanel(), mLauncher.getDepthController(),
                 /* transitionInfo= */ null, /* appearedTaskId= */ INVALID_TASK_ID);
@@ -859,7 +908,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
     private boolean shouldCropToInset(AnimatedSurface surface) {
         return mDeviceProfile.getDeviceProperties().getTaskbarConfiguration().isTaskbarPresent()
-                && mDeviceProfile.getTaskbarProfile().isTaskbarPresentInApps()
+                && !mLauncher.getLauncherUiState().isTaskbarStashedInApp()
                 && surface != null && !surface.willShowImeOnTarget
                 && !isTransientTaskbar();
     }
@@ -953,7 +1002,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                 if (taskbarInteractor != null) {
                     taskbarInteractor.showEduOnAppLaunch();
                 }
-                if (mIsAppLaunchBlurEnabled) {
+                if (isAppLaunchBlurEnabled()) {
                     resetScrim(surfaceApplier, scrimLayer);
                 }
                 openingSurfaces.release();
@@ -1148,7 +1197,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                     }
                 }
 
-                if (mIsAppLaunchBlurEnabled && scrimLayer != null && scrimLayer.isValid()) {
+                if (isAppLaunchBlurEnabled() && scrimLayer != null && scrimLayer.isValid()) {
                     SurfaceProperties builder = transaction.forSurface(scrimLayer);
                     builder.setAlpha(mBlurScrimAlpha.value);
                     builder.setBackgroundBlurRadius((int) mBlurRadius.value);
@@ -1223,7 +1272,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         appAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
-                if (mIsAppLaunchBlurEnabled) {
+                if (isAppLaunchBlurEnabled()) {
                     resetScrim(surfaceApplier, scrimLayer);
                 }
                 openingSurfaces.release();
@@ -1305,7 +1354,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                     }
                 }
 
-                if (mIsAppLaunchBlurEnabled && scrimLayer != null && scrimLayer.isValid()) {
+                if (isAppLaunchBlurEnabled() && scrimLayer != null && scrimLayer.isValid()) {
                     SurfaceProperties builder = transaction.forSurface(scrimLayer);
                     builder.setAlpha(percent * scrimAlpha);
                     builder.setBackgroundBlurRadius((int) (percent * mMaxBlurRadius));
@@ -1327,7 +1376,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
     private SurfaceControl addScrimLayer(SurfaceTransactionApplier applier,
             AnimatedSurfaces surfaces) {
-        if (!mIsAppLaunchBlurEnabled) {
+        if (!isAppLaunchBlurEnabled()) {
             return null;
         }
 
@@ -1367,6 +1416,13 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                 .setLayer(1000);
         applier.scheduleApply(transaction);
         return scrimLayer;
+    }
+
+    private boolean isAppLaunchBlurEnabled() {
+        boolean isPeekingHomeScreen = enableHomeScreenPeeking() && (
+                (mSystemUiProxy.getLastSystemUiStateFlags() & SYSUI_STATE_HOME_SCREEN_PEEKING)
+                        != 0);
+        return mIsAppLaunchBlurEnabled && !isPeekingHomeScreen;
     }
 
     private float getScrimAlpha() {
@@ -1515,8 +1571,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
          * launch happens via a different means (e.g. desktop mode), we also need to handle the
          * cross-display move via a remote transition.
          */
-        if (com.android.window.flags.Flags.enableCrossDisplaysAppLaunchTransition()
-                && !com.android.window.flags.Flags.crossDisplayTransitionV2()) {
+        if (!com.android.window.flags.Flags.crossDisplayTransitionV2()) {
             mMoveDisplayTransition = new RemoteTransition(new MoveDisplayChangeRunner(this),
                     mLauncher.getIApplicationThread(), "QuickstepDisplayMove");
             TransitionFilter changeCheck = new TransitionFilter();
@@ -1545,7 +1600,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             mSystemUiProxy.getHomeVisibilityState().removeListener(mHomeVisibilityChangeListener);
             mHomeVisibilityChangeListener = null;
         }
-        if (BuildConfig.IS_STUDIO_BUILD && !mRegisteredTaskStackChangeListener.isEmpty()) {
+        if (Utilities.IS_DEBUG_DEVICE && !mRegisteredTaskStackChangeListener.isEmpty()) {
             Log.e(TAG, "IllegalState: Failed to run onEndCallback created from"
                     + " getActivityLaunchOptions()");
         }
@@ -1939,7 +1994,6 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
     private boolean isFreeformAnimation(RemoteAnimationTarget[] appTargets) {
         return DesktopModeStatus.canEnterDesktopMode(mLauncher.getApplicationContext())
-                && DesktopModeFlags.ENABLE_DESKTOP_WINDOWING_EXIT_TRANSITIONS_BUGFIX.isTrue()
                 && Arrays.stream(appTargets)
                         .anyMatch(app -> app.taskInfo != null && app.taskInfo.isFreeform());
     }
@@ -2051,13 +2105,15 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
         boolean playWorkspaceReveal = true;
         boolean skipAllAppsScale = false;
+        boolean hadFallbackAnimation = false;
+        boolean replacedCurrentAnimation = false;
 
         if (Flags.fallbackRevealAnimation()) {
             if (mFallbackRevealAnimation != null) {
-                mFallbackRevealAnimation.cancelAnimations();
+                mLauncher.getStateManager().cancelAnimation();
+                replacedCurrentAnimation = true;
                 mFallbackRevealAnimation = null;
             }
-            mIsLauncherAnimating = true;
         }
 
         if (mLauncher.isInState(OVERVIEW)) {
@@ -2071,17 +2127,33 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                 // layout bounds.
                 skipAllAppsScale = true;
             } else {
+                if (mLauncher.getStateManager().isInTransition()) {
+                    replacedCurrentAnimation = true;
+                }
                 anim.play(
                         new ScalingWorkspaceRevealAnim(mLauncher, rectFSpringAnim,
-                                rectFSpringAnim.getTargetRect(),
+                                rectFSpringAnim.getTargetRect(), true /* startImmenint */,
+                                true /* forceScalingAnimation */,
                                 !fromPredictiveBack /* playAlphaReveal */,
                                 true /* playBlur */).getAnimators());
-
                 // We play StaggeredWorkspaceAnim as a part of the closing window animation.
                 playWorkspaceReveal = false;
             }
         } else {
             anim.play(getFallbackClosingWindowAnimators(appTargets));
+        }
+
+        // If the running state animation has potentially been canceled, register the new animation
+        // as a launcher state transition animation to ensure that any previously registered state
+        // animation success callback get run eventually.
+        // Note that for predictive back, the animation will be reset as current transition
+        // animation when the `AnimationBackState` starts.
+        if (replacedCurrentAnimation && !fromPredictiveBack) {
+            mLauncher.getStateManager().setCurrentAnimation(anim, NORMAL);
+        }
+
+        if (Flags.fallbackRevealAnimation()) {
+            mIsLauncherAnimating = true;
         }
 
         AnimatorListenerAdapter endListener = new AnimatorListenerAdapter() {
@@ -2126,7 +2198,9 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             }
 
             // Only register the content animation for cancellation when state changes
-            mLauncher.getStateManager().setCurrentAnimation(anim);
+            if (!replacedCurrentAnimation) {
+                mLauncher.getStateManager().setCurrentAnimation(anim);
+            }
 
             if (mLauncher.isInState(LauncherState.ALL_APPS)) {
                 Pair<AnimatorSet, Runnable> contentAnimator =
@@ -2144,7 +2218,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             }
         }
 
-        return new AnimatorBackState(rectFSpringAnim, anim);
+        return new AnimatorBackState(rectFSpringAnim, anim, replacedCurrentAnimation);
     }
 
     /** Get animation duration for taskbar for going to home. */
@@ -2249,7 +2323,8 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             boolean launcherClosing =
                     launcherIsASurfaceWithMode(appSurfaces, AnimatedSurface.Mode.CLOSING);
             final boolean launchingFromWidget = mV instanceof LauncherAppWidgetHostView;
-            final boolean launchingFromRecents = isLaunchingFromRecents(mV, appSurfaces);
+            final boolean launchingFromRecents =
+                    isLaunchingFromRecents(mV, appSurfaces, null /* info */);
             final boolean skipFirstFrame;
             if (launchingFromWidget) {
                 composeWidgetLaunchAnimator(anim, (LauncherAppWidgetHostView) mV, appSurfaces,
@@ -2273,7 +2348,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
             // Syncs the app launch animation and taskbar stash animation (if exists).
             TaskbarInteractor taskbarInteractor = mLauncher.getTaskbarInteractor();
-            TaskbarAsyncAnimator taskbarStashAnimation = null;
+            AsyncAnimator taskbarStashAnimation = null;
             if (taskbarInteractor != null) {
                 taskbarInteractor.setIgnoreInAppFlagForSync(false);
 

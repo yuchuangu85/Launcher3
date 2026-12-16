@@ -36,7 +36,7 @@ import com.android.systemui.animation.ActivityTransitionAnimator.Controller
 import com.android.systemui.animation.ActivityTransitionAnimator.Controller.Companion.fromView
 import com.android.systemui.animation.ActivityTransitionAnimator.LegacyAnimationDelegate
 import com.android.systemui.animation.ActivityTransitionAnimator.Listener
-import com.android.systemui.animation.DelegateTransitionAnimatorController
+import com.android.systemui.animation.DelegateActivityTransitionController
 import com.android.systemui.animation.LaunchableView
 import com.android.systemui.animation.RemoteAnimationDelegate
 
@@ -129,7 +129,7 @@ class ContainerAnimationRunner(
             // This wrapper allows us to override the default value, telling the controller that the
             // current window is below the animating window as well as information about the return
             // animation.
-            return object : DelegateTransitionAnimatorController(controllerDelegate) {
+            return object : DelegateActivityTransitionController(controllerDelegate) {
                 override val isLaunching = isLaunching
 
                 override val isBelowAnimatingWindow = true

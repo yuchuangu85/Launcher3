@@ -21,6 +21,7 @@ import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import com.android.internal.jank.Cuj
 import com.android.internal.policy.DesktopModeCompatPolicy
+import com.android.internal.policy.WindowingExemptionsInfo
 import com.android.launcher3.AbstractFloatingViewHelper
 import com.android.launcher3.R
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
@@ -107,13 +108,14 @@ private constructor(
             return when {
                 !desktopState.isDesktopModeSupportedOnDisplay(context.display) -> null
                 desktopModeCompatPolicy.shouldDisableDesktopEntryPoints(
-                    taskKey.baseActivity?.packageName,
-                    taskKey.baseActivity?.className,
-                    taskKey.numActivities,
-                    taskKey.isTopActivityNoDisplay,
-                    taskKey.isActivityStackTransparent,
-                    taskKey.topActivityType,
-                    context.userId,
+                    WindowingExemptionsInfo.Builder()
+                        .setBaseActivity(taskKey.baseActivity)
+                        .setIsTopActivityNoDisplay(taskKey.isTopActivityNoDisplay)
+                        .setIsActivityStackTransparent(taskKey.isActivityStackTransparent)
+                        .setNumActivities(taskKey.numActivities)
+                        .setUserId(context.userId)
+                        .setTopActivityType(taskKey.topActivityType)
+                        .build()
                 ) -> null
                 !taskContainer.task.isDockable -> null
                 else ->

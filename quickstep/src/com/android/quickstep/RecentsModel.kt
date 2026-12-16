@@ -15,16 +15,13 @@
  */
 package com.android.quickstep
 
-import android.content.ComponentCallbacks
+import android.app.ActivityManager.RunningTaskInfo
 import android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
-import android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
-import android.os.Process
 import android.os.UserHandle
-import com.android.launcher3.Flags.enableLowResThumbnailPreloading
 import com.android.launcher3.Flags.enableTaskbarUiThread
+import com.android.launcher3.Flags.showTaskDescriptionIconInTaskbar
 import com.android.launcher3.concurrent.annotations.Ui
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppSingleton
@@ -35,8 +32,6 @@ import com.android.launcher3.util.ListenableStream
 import com.android.launcher3.util.LooperExecutor
 import com.android.launcher3.util.MutableListenableStream
 import com.android.quickstep.RecentsFilterState.EMPTY_FILTER
-import com.android.quickstep.RecentsModel.RecentTasksChangedListener
-import com.android.quickstep.TaskUtils.checkCurrentOrManagedUserId
 import com.android.quickstep.dagger.QuickstepBaseAppComponent
 import com.android.quickstep.recents.data.RecentTasksDataSource
 import com.android.quickstep.recents.data.TaskVisualsChangeNotifier
@@ -44,9 +39,9 @@ import com.android.quickstep.util.GroupTask
 import com.android.quickstep.util.TaskVisualsChangeListener
 import com.android.systemui.shared.recents.model.Task
 import com.android.systemui.shared.recents.model.ThumbnailData
-import com.android.systemui.shared.system.ActivityManagerWrapper
 import com.android.systemui.shared.system.TaskStackChangeListener
 import com.android.systemui.shared.system.TaskStackChangeListeners
+import com.android.wm.shell.recents.IRecentTasksListener
 import java.io.PrintWriter
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.function.BiConsumer
@@ -75,33 +70,19 @@ constructor(
 
     private val thumbnailChangeListeners = ConcurrentLinkedQueue<TaskVisualsChangeListener>()
     private val recentTasksChangedListeners = ConcurrentLinkedQueue<RecentTasksChangedListener>()
-    private val tasksChangedListenable = MutableListenableStream<Void?>()
+    private val tasksChangedListenable = MutableListenableStream<Int>()
 
     init {
-        val recentTasksListObserver = RecentTasksChangedListener {
+        val recentTasksListObserver = RecentTasksChangedListener { updatedFlags ->
             if (enableTaskbarUiThread()) {
-                tasksChangedListenable.dispatchValue(null)
+                tasksChangedListenable.dispatchValue(updatedFlags)
             } else {
-                recentTasksChangedListeners.forEach { it.onRecentTasksChanged() }
+                recentTasksChangedListeners.forEach { it.onRecentTasksChanged(updatedFlags) }
             }
         }
 
         taskList.setRecentTasksChangedListener(recentTasksListObserver)
         iconCache.registerTaskVisualsChangeListener(this)
-
-        val componentCallbacks =
-            object : ComponentCallbacks {
-                override fun onConfigurationChanged(configuration: Configuration) {
-                    // Cache update happens in RecentsViewModelHelper now
-                    if (enableLowResThumbnailPreloading()) return
-
-                    updateCacheSizeAndPreloadIfNeeded()
-                }
-
-                override fun onLowMemory() {}
-            }
-        context.registerComponentCallbacks(componentCallbacks)
-        tracker.addCloseable { context.unregisterComponentCallbacks(componentCallbacks) }
 
         taskStackChangeListeners.registerTaskStackListener(this)
         val iconChangeCloseable =
@@ -117,7 +98,7 @@ constructor(
         }
     }
 
-    val tasksChanges: ListenableStream<Void?>
+    val tasksChanges: ListenableStream<Int>
         get() = tasksChangedListenable
 
     /**
@@ -130,6 +111,8 @@ constructor(
      */
     override fun getTasks(callback: Consumer<List<GroupTask>>?) =
         taskList.getTasks(loadKeysOnly = false, callback, EMPTY_FILTER)
+
+    override fun getTaskById(taskId: Int) = taskList.getTaskById(taskId)
 
     /**
      * Fetches the list of recent tasks, based on a filter
@@ -167,7 +150,7 @@ constructor(
     fun isTaskRemoved(taskId: Int, callback: Consumer<Boolean>, filter: Predicate<GroupTask>) {
         // Invalidate the existing list before checking to ensure this reflects the current state in
         // the system
-        taskList.onRecentTasksChanged()
+        taskList.onRecentTasksChanged(IRecentTasksListener.FLAG_TASK_ORDER)
         taskList.getTasks(
             loadKeysOnly = true,
             callback@{ taskGroups ->
@@ -184,33 +167,6 @@ constructor(
     }
 
     fun getRecentsDisplayId(displayId: Int) = taskList.getRecentsDisplayId(displayId)
-
-    override fun onTaskStackChangedBackground() {
-        // Preloading is handled in PreloadThumbnailUseCase when this flag is enabled
-        if (enableLowResThumbnailPreloading()) return
-
-        // Skip if we aren't preloading
-        if (!thumbnailCache.isPreloadingEnabled()) return
-
-        // Skip if we are not the current user
-        val currentUserId = Process.myUserHandle().identifier
-        if (!checkCurrentOrManagedUserId(currentUserId, context)) return
-
-        preloadNonRunningTasks()
-    }
-
-    private fun preloadNonRunningTasks() {
-        val runningTask = ActivityManagerWrapper.getInstance().runningTask
-        val runningTaskId = runningTask?.id ?: -1
-        taskList.getTaskKeys(thumbnailCache.getCacheSize()) { taskGroups ->
-            taskGroups
-                // Skip the running task, it's not going to have an up-to-date snapshot by the
-                // time the user next enters overview
-                .filterNot { it.containsTask(runningTaskId) }
-                .flatMap { it.tasks }
-                .forEach { t -> thumbnailCache.updateThumbnailInCache(t, lowResolution = true) }
-        }
-    }
 
     override fun onTaskSnapshotChanged(taskId: Int, snapshot: ThumbnailData): Boolean {
         thumbnailCache.updateTaskSnapShot(taskId, snapshot)
@@ -229,6 +185,12 @@ constructor(
         removeTask(taskId)
     }
 
+    override fun onTaskDescriptionChanged(taskInfo: RunningTaskInfo) {
+        if (showTaskDescriptionIconInTaskbar()) {
+            taskList.onRecentTasksChanged(IRecentTasksListener.FLAG_TASK_DESCRIPTION_CHANGED)
+        }
+    }
+
     private fun removeTask(taskId: Int) {
         val stubKey =
             Task.TaskKey(
@@ -238,15 +200,15 @@ constructor(
                 /* sourceComponent= */ null,
                 /* userId= */ 0,
                 /* lastActiveTime= */ 0,
+                /* lastFocusedTime= */ 0,
+                /* taskDescriptionIcon= */ null,
+                /* taskDescriptionLabel= */ null,
             )
         thumbnailCache.remove(stubKey)
         iconCache.onTaskRemoved(stubKey)
     }
 
     fun onTrimMemory(level: Int) {
-        if (level == TRIM_MEMORY_UI_HIDDEN) {
-            thumbnailCache.highResLoadingState.visible = false
-        }
         if (level == TRIM_MEMORY_RUNNING_CRITICAL) {
             // Clear everything once we reach a low-mem situation
             thumbnailCache.clear()
@@ -290,41 +252,10 @@ constructor(
         recentTasksChangedListeners.remove(listener)
     }
 
-    /** Preloads cache if reloading is enabled and highResLoadingState is enabled. */
-    fun preloadCacheIfNeeded() {
-        // Preloading is handled in PreloadThumbnailUseCase when this flag is enabled
-        if (enableLowResThumbnailPreloading()) return
-
-        if (!isPreloadCacheNeeded()) return
-
-        taskList.getTaskKeys(thumbnailCache.getCacheSize()) { taskGroups ->
-            taskGroups.flatMap(GroupTask::tasks).forEach { t ->
-                thumbnailCache.updateThumbnailInCache(t, lowResolution = false)
-            }
-        }
-    }
-
-    private fun isPreloadCacheNeeded(): Boolean {
-        // Skip if we aren't preloading.
-        if (!thumbnailCache.isPreloadingEnabled()) return false
-
-        // Skip if high-res loading state is disabled.
-        if (!thumbnailCache.highResLoadingState.isEnabled) return false
-        return true
-    }
-
-    /** Updates cache size and preloads more tasks if cache size increases */
-    fun updateCacheSizeAndPreloadIfNeeded() {
-        // If new size is larger than original size, preload more cache to fill the gap
-        if (thumbnailCache.updateCacheSizeAndRemoveExcess()) {
-            preloadCacheIfNeeded()
-        }
-    }
-
     /** Listener for receiving recent tasks changes */
     fun interface RecentTasksChangedListener {
         /** Called when there's a change to recent tasks */
-        fun onRecentTasksChanged()
+        fun onRecentTasksChanged(updatedFlags: Int)
     }
 
     companion object {

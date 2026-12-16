@@ -67,7 +67,7 @@ class TitledFloatingSheetTest {
 
     private var accessibilityState = AccessibilityState(isEnabled = false)
 
-    private val topResumedChangedCallbacks: MutableList<(Boolean) -> Unit> = mutableListOf()
+    private val windowFocusChangedCallbacks: MutableList<(Boolean) -> Unit> = mutableListOf()
 
     @Test
     fun displayTitleAndContent() {
@@ -163,22 +163,22 @@ class TitledFloatingSheetTest {
     }
 
     @Test
-    fun closesIfHostActivityIsNotTopResumed() {
+    fun closesIfHostActivityDoesNotHaveWindowFocus() {
         composeTestRule.setContent { FloatingSheetTestContent() }
         composeTestRule.waitForIdle()
 
         composeTestRule.onNode(hasText(CONTENT_TEXT)).assertExists()
         composeTestRule.onNode(hasText(CLOSED_TEXT)).assertDoesNotExist()
 
-        topResumedChangedCallbacks.forEach { it(true) }
+        windowFocusChangedCallbacks.forEach { it(true) }
 
-        // Remain open if the host activity is still top resumed.
+        // Remain open if the host activity still has window focus.
         composeTestRule.onNode(hasText(CONTENT_TEXT)).assertExists()
         composeTestRule.onNode(hasText(CLOSED_TEXT)).assertDoesNotExist()
 
-        topResumedChangedCallbacks.forEach { it(false) }
+        windowFocusChangedCallbacks.forEach { it(false) }
 
-        // Remain open if the host activity becoming not top resumed closes the sheet.
+        // Sheet closes if the host activity loses window focus.
         composeTestRule.onNode(hasText(CONTENT_TEXT)).assertDoesNotExist()
         composeTestRule.onNode(hasText(CLOSED_TEXT)).assertExists()
     }
@@ -271,12 +271,12 @@ class TitledFloatingSheetTest {
 
         val hostStateProvider =
             object : WidgetPickerHostStateProvider {
-                override fun observeIsTopResumed(listener: (Boolean) -> Unit) {
-                    topResumedChangedCallbacks.add(listener)
+                override fun observeHasWindowFocus(listener: (Boolean) -> Unit) {
+                    windowFocusChangedCallbacks.add(listener)
                 }
 
-                override fun stopObservingIsTopResumed(listener: (Boolean) -> Unit) {
-                    topResumedChangedCallbacks.remove(listener)
+                override fun stopObservingHasWindowFocus(listener: (Boolean) -> Unit) {
+                    windowFocusChangedCallbacks.remove(listener)
                 }
             }
 

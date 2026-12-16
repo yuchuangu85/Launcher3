@@ -29,6 +29,7 @@ import static com.android.launcher3.LauncherState.QUICK_SWITCH_FROM_HOME;
 import static com.android.launcher3.MotionEventsUtils.isTrackpadFourFingerSwipe;
 import static com.android.launcher3.MotionEventsUtils.isTrackpadMotionEvent;
 import static com.android.launcher3.MotionEventsUtils.isTrackpadMultiFingerSwipe;
+import static com.android.launcher3.OverviewFlags.enableRecentsTransitionTuning;
 import static com.android.launcher3.anim.AlphaUpdateListener.ALPHA_CUTOFF_THRESHOLD;
 import static com.android.launcher3.anim.AnimatorListeners.forEndCallback;
 import static com.android.launcher3.logging.StatsLogManager.LAUNCHER_STATE_HOME;
@@ -56,6 +57,7 @@ import static com.android.quickstep.views.RecentsView.FULLSCREEN_PROGRESS;
 import static com.android.quickstep.views.RecentsView.RECENTS_SCALE_PROPERTY;
 import static com.android.quickstep.views.RecentsView.TASK_SECONDARY_TRANSLATION;
 import static com.android.quickstep.views.RecentsView.TASK_THUMBNAIL_SPLASH_ALPHA;
+import static com.android.quickstep.views.RecentsViewUtils.DESKTOP_BACKGROUND_ALPHA;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_OVERVIEW_DISABLED;
 
 import android.animation.Animator;
@@ -265,7 +267,7 @@ public class NoButtonQuickSwitchTouchController implements TouchController,
         final boolean isOverviewActionVisible = (
                 fromState.getVisibleElements(mLauncher.getLauncherUiState())
                         & OVERVIEW_ACTIONS) != 0;
-        mLauncher.getActionsView().getVisibilityAlpha().updateValue(
+        mLauncher.getActionsView().getVisibilityAlpha().setValue(
                 isOverviewActionVisible ? 1f : 0f);
         mRecentsView.setTaskIconVisible(false);
 
@@ -278,9 +280,8 @@ public class NoButtonQuickSwitchTouchController implements TouchController,
         xAnim.setFloat(mRecentsView, ADJACENT_PAGE_HORIZONTAL_OFFSET, scaleAndOffset[1], LINEAR);
         // Use QuickSwitchState instead of OverviewState to determine scrim color,
         // since we need to take potential taskbar into account.
-        xAnim.setScrimColors(mLauncher.getScrimView(),
-                QUICK_SWITCH_FROM_HOME.getWorkspaceScrimColor(mLauncher),
-                LINEAR);
+        xAnim.setViewBackgroundColor(mLauncher.getScrimView(),
+                QUICK_SWITCH_FROM_HOME.getWorkspaceScrimColor(mLauncher), LINEAR);
         if (!mRecentsView.hasTaskViews()) {
             xAnim.addFloat(mRecentsView, CONTENT_ALPHA, 0f, 1f, LINEAR);
         }
@@ -295,6 +296,10 @@ public class NoButtonQuickSwitchTouchController implements TouchController,
                 SCALE_DOWN_INTERPOLATOR);
         yAnim.setFloat(mRecentsView, FULLSCREEN_PROGRESS,
                 toState.getOverviewFullscreenProgress(), SCALE_DOWN_INTERPOLATOR);
+        if (enableRecentsTransitionTuning()) {
+            yAnim.setFloat(mRecentsView, DESKTOP_BACKGROUND_ALPHA,
+                    1 - toState.getOverviewFullscreenProgress(), SCALE_DOWN_INTERPOLATOR);
+        }
         AnimatorPlaybackController yNormalController = yAnim.createPlaybackController();
         AnimatorControllerWithResistance yAnimWithResistance = AnimatorControllerWithResistance
                 .createForRecents(yNormalController, mLauncher,
@@ -444,9 +449,8 @@ public class NoButtonQuickSwitchTouchController implements TouchController,
             boolean canceled = targetState == NORMAL;
             if (canceled) {
                 // Let the state manager know that the animation didn't go to the target state,
-                // but don't clean up yet (we already clean up when the animation completes).
-                mNonOverviewAnim.getTarget().removeListener(mClearStateOnCancelListener);
-                mNonOverviewAnim.dispatchOnCancel();
+                // but keep our cancel listener attached for external cancellations during settle.
+                mNonOverviewAnim.dispatchOnCancelExcluding(mClearStateOnCancelListener);
             }
             float startProgress = mNonOverviewAnim.getProgressFraction();
             float endProgress = canceled ? 0 : 1;

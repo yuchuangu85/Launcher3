@@ -17,6 +17,7 @@
 package com.android.quickstep.recents.domain.model
 
 import android.graphics.drawable.Drawable
+import android.view.WindowInsetsController.Appearance
 import com.android.systemui.shared.recents.model.ThumbnailData
 import java.time.Duration
 
@@ -53,6 +54,7 @@ data class TaskModel(
     val isMinimized: Boolean,
     val remainingAppDuration: Duration?,
     val isAppLocked: Boolean,
+    @Appearance val systemBarsAppearance: Int? = null,
 )
 
 typealias TaskId = Int

@@ -174,7 +174,7 @@ final class FloatingWidgetBackgroundView extends View {
 
     /** Corner radius from source view's outline, or enforced view. */
     private static float getOutlineRadius(LauncherAppWidgetHostView hostView, View v) {
-        if (hostView.hasEnforcedCornerRadius()) {
+        if (hostView.isCornerRadiusEnforced()) {
             return hostView.getEnforcedCornerRadius();
         } else if (v.getOutlineProvider() instanceof RemoteViewOutlineProvider
                 && v.getClipToOutline()) {

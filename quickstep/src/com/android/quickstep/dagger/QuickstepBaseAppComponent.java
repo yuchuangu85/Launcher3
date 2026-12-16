@@ -16,6 +16,8 @@
 
 package com.android.quickstep.dagger;
 
+import android.app.ActivityTaskManager;
+
 import com.android.app.displaylib.DisplayRepository;
 import com.android.app.displaylib.DisplaysWithDecorationsRepositoryCompat;
 import com.android.app.displaylib.PerDisplayRepository;
@@ -26,11 +28,14 @@ import com.android.launcher3.dagger.LauncherBaseAppComponent;
 import com.android.launcher3.dagger.PerDisplayComponent;
 import com.android.launcher3.model.WellbeingModel;
 import com.android.launcher3.statehandlers.DesktopVisibilityController;
-import com.android.launcher3.taskbar.TaskbarModelCallbacksFactory;
+import com.android.launcher3.taskbar.CueBarInsightRendererService;
+import com.android.launcher3.taskbar.TaskbarPopupController.TaskbarPopupShortcutFactoryProvider;
+import com.android.launcher3.taskbar.TaskbarRunningTasksFilterFactory;
 import com.android.launcher3.taskbar.TaskbarUiStateMonitor;
 import com.android.launcher3.taskbar.bubbles.BubbleActivityStarter;
 import com.android.launcher3.taskbar.customization.TaskbarFeatureEvaluator;
 import com.android.launcher3.taskbar.handoff.HandoffSuggestionRepository;
+import com.android.launcher3.taskbar.remoteapps.RemoteAppsPackageProvider;
 import com.android.quickstep.FallbackActivityInterface;
 import com.android.quickstep.LauncherActivityInterface;
 import com.android.quickstep.OverviewComponentObserver;
@@ -41,18 +46,23 @@ import com.android.quickstep.SimpleOrientationTouchTransformer;
 import com.android.quickstep.SystemDecorationChangeObserver;
 import com.android.quickstep.SystemUiProxy;
 import com.android.quickstep.TaskAnimationManager;
+import com.android.quickstep.TaskIconCache;
 import com.android.quickstep.TaskOverlayFactory;
+import com.android.quickstep.TaskUtils;
+import com.android.quickstep.TaskViewUtils;
 import com.android.quickstep.TopTaskTracker;
-import com.android.quickstep.cuebar.data.repository.InsightHandler;
+import com.android.quickstep.cuebar.data.CueBarInsightProvider;
+import com.android.quickstep.cuebar.data.repository.LiveDataIntentCreator;
 import com.android.quickstep.input.QuickstepKeyGestureEventsManager;
 import com.android.quickstep.inputconsumers.NavHandleLongPressHandler;
 import com.android.quickstep.logging.SettingsChangeLogger;
 import com.android.quickstep.sysuiconnection.SysUIConnectionTracker;
+import com.android.quickstep.util.ActivityPreloadUtil;
 import com.android.quickstep.util.AsyncClockEventDelegate;
 import com.android.quickstep.util.ContextualSearchHapticManager;
 import com.android.quickstep.util.ContextualSearchStateManager;
-import com.android.quickstep.window.RecentsWindowManager;
-import com.android.quickstep.window.RecentsWindowTracker;
+import com.android.quickstep.window.RecentsSurfaceManager;
+import com.android.quickstep.window.RecentsSurfaceTracker;
 import com.android.wm.shell.shared.desktopmode.DesktopState;
 
 import java.util.Set;
@@ -94,9 +104,9 @@ public interface QuickstepBaseAppComponent extends LauncherBaseAppComponent {
 
     PerDisplayRepository<RotationTouchHelper> getRotationTouchHelperRepository();
 
-    PerDisplayRepository<RecentsWindowManager> getRecentsWindowManagerRepository();
+    PerDisplayRepository<RecentsSurfaceManager> getRecentsSurfaceManagerRepository();
 
-    PerDisplayRepository<RecentsWindowTracker> getRecentsWindowTrackerRepository();
+    PerDisplayRepository<RecentsSurfaceTracker> getRecentsSurfaceTrackerRepository();
 
     PerDisplayRepository<TaskbarFeatureEvaluator> getTaskbarFeatureEvaluatorRepository();
 
@@ -113,11 +123,12 @@ public interface QuickstepBaseAppComponent extends LauncherBaseAppComponent {
 
     DisplaysWithDecorationsRepositoryCompat getDisplaysWithDecorationsRepositoryCompat();
 
-    TaskbarModelCallbacksFactory getTaskbarModelCallbacksFactory();
+    /** Returns the factory for TaskbarRunningTasksFilter. */
+    TaskbarRunningTasksFilterFactory getTaskbarRunningTasksFilterFactory();
 
     TaskOverlayFactory getTaskOverlayFactory();
 
-    InsightHandler getInsightHandler();
+    TaskbarPopupShortcutFactoryProvider getTaskbarPopupShortcutFactoryProvider();
 
     TaskbarUiStateMonitor getTaskbarUiStateMonitor();
 
@@ -131,12 +142,35 @@ public interface QuickstepBaseAppComponent extends LauncherBaseAppComponent {
 
     LauncherActivityInterface getLauncherActivityInterface();
 
+    /** Returns the singleton utility class for TaskView operations. */
+    TaskViewUtils getTaskViewUtils();
+
     HandoffSuggestionRepository getHandoffSuggestionRepository();
 
     PerDisplayComponent.Factory getPerDisplayComponentFactory();
+
+    /** Returns the provider for remote apps package. */
+    RemoteAppsPackageProvider getRemoteAppsPackageProvider();
 
     /** Builder for creating a new SysUIConnectionComponent */
     SysUIConnectionComponent.Builder getSysUIConnectionComponentBuilder();
     /** Tracker for active SysUI connection */
     SysUIConnectionTracker getSysUIConnectionTracker();
+    /** Utility class for preloading overview */
+    ActivityPreloadUtil getActivityPreloadUtil();
+
+    CueBarInsightProvider getCueBarInsightProvider();
+
+    /** Returns the LiveDataIntentCreator for CueBar. */
+    LiveDataIntentCreator getLiveDataIntentCreator();
+
+    /** Returns the singleton {@link ActivityTaskManager} instance. */
+    ActivityTaskManager getActivityTaskManager();
+
+    /** Returns the singleton {@link TaskUtils} instance. */
+    TaskUtils getTaskUtils();
+
+    void inject(CueBarInsightRendererService service);
+
+    TaskIconCache getTaskIconCache();
 }

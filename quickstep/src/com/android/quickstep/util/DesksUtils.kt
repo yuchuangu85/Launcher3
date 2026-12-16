@@ -26,6 +26,9 @@ class DesksUtils {
             Resources.getSystem().getString(com.android.internal.R.string.config_systemUi)
 
         @JvmStatic
+        val DESKTOP_WALLPAPER_COMPONENT = ComponentName(sysUiPackage, "DesktopWallpaperActivity")
+
+        @JvmStatic
         fun isDesktopWallpaperTask(taskInfo: TaskInfo): Boolean {
             // TODO: b/403118101 - In some launcher tests, there is a task with baseIntent set to
             // null. Remove this check after finding out how that task is created.

@@ -43,10 +43,13 @@ import com.android.launcher3.folder.Folder
 import com.android.launcher3.folder.FolderGridOrganizer.createFolderGridOrganizer
 import com.android.launcher3.homescreenfiles.HomeScreenFile
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils
+import com.android.launcher3.homescreenfiles.isFileSystemItemPlaceholder
+import com.android.launcher3.homescreenfiles.setFileSystemItemReady
 import com.android.launcher3.icons.CacheableShortcutInfo
 import com.android.launcher3.icons.IconCache
 import com.android.launcher3.icons.cache.CacheLookupFlag.Companion.DEFAULT_LOOKUP_FLAG
 import com.android.launcher3.logging.FileLog
+import com.android.launcher3.logging.KnownIssuesLogger
 import com.android.launcher3.model.data.AppInfo
 import com.android.launcher3.model.data.AppPairInfo
 import com.android.launcher3.model.data.FolderInfo
@@ -54,7 +57,6 @@ import com.android.launcher3.model.data.IconRequestInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.ItemInfoWithIcon
 import com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_AUTOMATED
-import com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_DISABLED_FILE_SYSTEM_NOT_READY
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.pm.PackageInstallInfo
@@ -218,6 +220,7 @@ class WorkspaceItemProcessor(
                             " targetPkg=$targetPkg, component=$cn." +
                             " Unable to create launch Intent.",
                         RestoreError.APP_NO_LAUNCH_INTENT,
+                        isArchived = appInfoWrapper.isArchived(),
                     )
                     return
                 }
@@ -267,6 +270,7 @@ class WorkspaceItemProcessor(
                                 c.markDeleted(
                                     "removing app that is not restored and not installing. package: $targetPkg",
                                     RestoreError.APP_NOT_RESTORED_OR_INSTALLING,
+                                    isArchived = appInfoWrapper.isArchived(),
                                 )
                                 return
                             }
@@ -292,6 +296,7 @@ class WorkspaceItemProcessor(
                         c.markDeleted(
                             "Invalid package removed: $targetPkg",
                             RestoreError.APP_NOT_INSTALLED_EXTERNAL_MEDIA,
+                            isArchived = appInfoWrapper.isArchived(),
                         )
                         return
                     }
@@ -334,6 +339,7 @@ class WorkspaceItemProcessor(
                         c.markDeleted(
                             "Pinned shortcut not found from request. package=${key.packageName}, user=${c.user}",
                             RestoreError.SHORTCUT_NOT_FOUND,
+                            isArchived = appInfoWrapper.isArchived(),
                         )
                         return
                     }
@@ -425,9 +431,8 @@ class WorkspaceItemProcessor(
             }
             if (
                 (c.restoreFlag != 0 ||
-                    Flags.enableSupportForArchiving() &&
-                        activityInfo != null &&
-                        activityInfo.applicationInfo.isArchived) && !TextUtils.isEmpty(targetPkg)
+                    activityInfo != null && activityInfo.applicationInfo.isArchived) &&
+                    !TextUtils.isEmpty(targetPkg)
             ) {
                 tempPackageKey.update(targetPkg, c.user)
                 val si = installingPkgs[tempPackageKey]
@@ -435,11 +440,7 @@ class WorkspaceItemProcessor(
                     info.runtimeStatusFlags =
                         info.runtimeStatusFlags and
                             ItemInfoWithIcon.FLAG_INSTALL_SESSION_ACTIVE.inv()
-                } else if (
-                    activityInfo == null ||
-                        (Flags.enableSupportForArchiving() &&
-                            activityInfo.applicationInfo.isArchived)
-                ) {
+                } else if (activityInfo == null || activityInfo.applicationInfo.isArchived) {
                     // For archived apps, include progress info in case there is
                     // a pending install session post restart of device.
                     val installProgress = (si.getProgress() * 100).toInt()
@@ -531,6 +532,7 @@ class WorkspaceItemProcessor(
         appWidgetInfo.user = c.user
         appWidgetInfo.sourceContainer = c.appWidgetSource
         appWidgetInfo.restoreStatus = c.restoreFlag
+        val isArchived = ApplicationInfoWrapper(context, component.packageName, c.user).isArchived()
         if (appWidgetInfo.spanX <= 0 || appWidgetInfo.spanY <= 0) {
             c.markDeleted(
                 "processWidget: Widget has invalid size: ${appWidgetInfo.spanX}x${appWidgetInfo.spanY}" +
@@ -538,6 +540,7 @@ class WorkspaceItemProcessor(
                     ", appWidgetId=${c.appWidgetId}," +
                     ", component=${component}",
                 RestoreError.INVALID_WIDGET_SIZE,
+                isArchived = isArchived,
             )
             return
         }
@@ -549,6 +552,7 @@ class WorkspaceItemProcessor(
                     ", component=${component}," +
                     ", container=${c.container}",
                 RestoreError.INVALID_WIDGET_CONTAINER,
+                isArchived = isArchived,
             )
             return
         }
@@ -569,16 +573,26 @@ class WorkspaceItemProcessor(
                 ", appWidgetId=${c.appWidgetId}" +
                 ", inflationResult=$inflationResult",
         )
+        fun logKnownIssues(restoreErrorType: String) {
+            when (restoreErrorType) {
+                RestoreError.ZOMBIE_WIDGET -> KnownIssuesLogger.logZombieWidget(appWidgetInfo)
+                RestoreError.DISABLED_WIDGET -> KnownIssuesLogger.logDisabledWidget(appWidgetInfo)
+            }
+        }
+
         when (inflationResult.type) {
             WidgetInflater.TYPE_DELETE -> {
-                c.markDeleted(inflationResult.reason, inflationResult.restoreErrorType)
+                logKnownIssues(inflationResult.restoreErrorType)
+                c.markDeleted(
+                    inflationResult.reason,
+                    inflationResult.restoreErrorType,
+                    isArchived = isArchived,
+                )
                 return
             }
             WidgetInflater.TYPE_PENDING -> {
                 tempPackageKey.update(component.packageName, c.user)
                 val si = installingPkgs[tempPackageKey]
-                val isArchived =
-                    ApplicationInfoWrapper(context, component.packageName, c.user).isArchived()
                 if (
                     !c.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_RESTORE_STARTED) &&
                         !isSafeMode &&
@@ -586,6 +600,16 @@ class WorkspaceItemProcessor(
                         (lapi == null) &&
                         !isArchived
                 ) {
+                    val errorType =
+                        if (
+                            inflationResult.restoreErrorType !=
+                                RestoreError.UNSPECIFIED_WIDGET_INFLATION_RESULT
+                        ) {
+                            inflationResult.restoreErrorType
+                        } else {
+                            RestoreError.UNRESTORED_PENDING_WIDGET
+                        }
+                    logKnownIssues(errorType)
                     // Restore never started
                     c.markDeleted(
                         "processWidget: Unrestored Pending widget removed:" +
@@ -593,7 +617,8 @@ class WorkspaceItemProcessor(
                             ", appWidgetId=${c.appWidgetId}" +
                             ", component=${component}" +
                             ", restoreFlag:=${c.restoreFlag}",
-                        RestoreError.UNRESTORED_PENDING_WIDGET,
+                        errorType,
+                        isArchived = isArchived,
                     )
                     return
                 } else if (
@@ -612,7 +637,7 @@ class WorkspaceItemProcessor(
                         appWidgetInfo.user,
                     )
                 val iconLookupFlag =
-                    if (isArchived && Flags.restoreArchivedAppIconsFromDb()) {
+                    if (isArchived) {
                         DEFAULT_LOOKUP_FLAG.withSkipAddToMemCache()
                     } else {
                         DEFAULT_LOOKUP_FLAG
@@ -651,10 +676,10 @@ class WorkspaceItemProcessor(
 
     /** Restores file system items coming from the DB ([LoaderCursor]). */
     private fun processFileSystemItem() {
+        // NOTE: File system items are represented by device-specific URIs that are not unique
+        // across devices. Because we cannot be certain that a backed up URI continues to refer to
+        // the same file across backup-and-restore attempts, we cannot support restore.
         if (c.restoreFlag != 0) {
-            // NOTE: File system items are represented by device-specific URIs that are not unique
-            // across devices. Because we cannot be certain that a backed up URI continues to refer
-            // to the same file across backup-and-restore attempts, we cannot support restore.
             c.markDeleted(
                 "File system items are not restored from backup",
                 RestoreError.FILE_SYSTEM_ITEM_FROM_BACKUP,
@@ -673,21 +698,28 @@ class WorkspaceItemProcessor(
                     }
             }
 
+        // NOTE: File system item placeholders are ephemeral and should never be restored.
+        if (item.isFileSystemItemPlaceholder()) {
+            c.markDeleted(
+                "File system items are not restored from placeholders",
+                RestoreError.FILE_SYSTEM_ITEM_FROM_PLACEHOLDER,
+            )
+            return
+        }
+
         // NOTE: File system items may not yet be available. When that is the case, it signals that
         // the file system is not yet ready and so any file item shortcuts should be disabled. Once
         // the file system is ready a model update task is enqueued to reconcile file system and
         // workspace item states.
         val isDelayedInit = !homeScreenFiles.isDone
-        if (isDelayedInit) {
-            item.runtimeStatusFlags = item.runtimeStatusFlags or FLAG_DISABLED_FILE_SYSTEM_NOT_READY
-        }
+        item.setFileSystemItemReady(!isDelayedInit)
 
         if (isDelayedInit || homeScreenFiles.get().containsKey(item.intent.data)) {
             c.markRestored()
             c.checkAndAddItem(item, loadedItems, memoryLogger)
         } else {
             c.markDeleted(
-                "File system item ${c.title} no longer exists",
+                "File system item no longer exists",
                 RestoreError.FILE_SYSTEM_ITEM_NO_LONGER_EXISTS,
             )
         }
@@ -791,7 +823,10 @@ class WorkspaceItemProcessor(
         private const val ORPHAN_APPS_QUERY =
             "$CONTAINER >= 0 AND $CONTAINER NOT IN (SELECT $_ID FROM $TABLE_NAME )"
         private val BAD_APP_PAIR_QUERY =
-            if (com.android.wm.shell.Flags.enable2x1Split()) {
+            if (
+                com.android.wm.shell.Flags.enable2x1Split() &&
+                    com.android.wm.shell.Flags.enableShellModes()
+            ) {
                 "$ITEM_TYPE = $ITEM_TYPE_APP_GROUP AND $_ID NOT IN (SELECT $CONTAINER FROM $TABLE_NAME GROUP BY $CONTAINER HAVING COUNT BETWEEN ${AppPairInfo.MIN_ITEMS} AND ${AppPairInfo.MAX_ITEMS})"
             } else {
                 "$ITEM_TYPE = $ITEM_TYPE_APP_GROUP AND $_ID NOT IN (SELECT $CONTAINER FROM $TABLE_NAME GROUP BY $CONTAINER HAVING COUNT(*) = 2)"

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 
+/*
+* Copyright (C) 2026 The Android Open Source Project
+*
+* Licensed under the Apache License, Version 2.0 (the "License");
+* you may not use this file except in compliance with the License.
+* You may obtain a copy of the License at
+*
+*      http://www.apache.org/licenses/LICENSE-2.0
+*
+* Unless required by applicable law or agreed to in writing, software
+* distributed under the License is distributed on an "AS IS" BASIS,
+* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+* See the License for the specific language governing permissions and
+* limitations under the License.
+*/
+ -->
+
+<resources xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="ambientcue_first_time_edu_icon_description" msgid="8682130412386617196">"ಐಕಾನ್"</string>
+    <string name="ambientcue_first_time_edu_title" msgid="3758280503612741246">"ಸರಿಯಾದ ಸಮಯದಲ್ಲಿ ಸಲಹೆಗಳು"</string>
+    <string name="ambientcue_first_time_edu_text" msgid="4230342653019391868">"ನಿಮಗೆ ಅಗತ್ಯವಿರುವಾಗ ವೈಯಕ್ತೀಕರಿಸಿದ, ಸಮಯ ಉಳಿಸುವ ಸಲಹೆಗಳನ್ನು ಪಡೆಯಿರಿ"</string>
+    <string name="underlay_close_button_content_description" msgid="209791443717956183">"ಮುಚ್ಚಿರಿ"</string>
+    <string name="ambient_cue_expand_action" msgid="8508490254751708583">"ವಿಸ್ತೃತಗೊಳಿಸಿ"</string>
+    <string name="ambientcue_long_press_edu_text" msgid="4563136281225158169">"ಸಲಹೆಗಳನ್ನು ಹೇಗೆ ಜನರೇಟ್ ಮಾಡಲಾಗಿದೆ ಎಂಬುದನ್ನು ನೋಡಲು ಸ್ಪರ್ಶಿಸಿ ಮತ್ತು ಹೋಲ್ಡ್‌ ಮಾಡಿ"</string>
+    <string name="ambient_cue_autofill_action" msgid="785096378962859438">"ಆಟೋಫಿಲ್ ಮಾಡಿ"</string>
+    <string name="ambient_cue_loading_failure" msgid="4854941039607226009">"ಏನೋ ತಪ್ಪಾಗಿದೆ"</string>
+    <string name="ambientcue_settings_button" msgid="5353647980339667040">"ಸೆಟ್ಟಿಂಗ್‌ಗಳು"</string>
+</resources>

@@ -29,4 +29,8 @@ class AsyncView<T : View>(private val executor: Executor, findMatchingViewCallab
     fun postCallback(callback: Consumer<T>) {
         matchingViewFuture.thenApplyAsync({ view -> view?.let { callback.accept(it) } }, executor)
     }
+
+    fun postCallbackWithNull(callback: Consumer<T?>) {
+        matchingViewFuture.thenApplyAsync({ view -> callback.accept(view) }, executor)
+    }
 }

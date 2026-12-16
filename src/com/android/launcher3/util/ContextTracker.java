@@ -121,7 +121,7 @@ public abstract class ContextTracker<CONTEXT extends ActivityContext> {
         boolean init(T context, boolean isHomeStarted);
     }
 
-    public static final class ActivityTracker<T extends BaseActivity> extends ContextTracker<T> {
+    public static class ActivityTracker<T extends BaseActivity> extends ContextTracker<T> {
 
         @Override
         public boolean isHomeStarted(T context) {

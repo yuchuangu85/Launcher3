@@ -85,7 +85,7 @@ public final class AppSharing {
     }
 
     private Uri getShareableUri(Context context, String path, String displayName) {
-        String authority = BuildConfig.APPLICATION_ID + FILE_PROVIDER_SUFFIX;
+        String authority = context.getPackageName() + FILE_PROVIDER_SUFFIX;
         File pathFile = new File(path);
         return FileProvider.getUriForFile(context, authority, pathFile, displayName);
     }

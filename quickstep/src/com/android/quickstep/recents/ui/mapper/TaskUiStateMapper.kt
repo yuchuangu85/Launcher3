@@ -17,7 +17,6 @@
 package com.android.quickstep.recents.ui.mapper
 
 import android.util.Log
-import android.view.View.OnClickListener
 import com.android.launcher3.R
 import com.android.launcher3.util.SecurityFlagsCompat
 import com.android.launcher3.util.SplitConfigurationOptions.STAGE_POSITION_BOTTOM_OR_RIGHT
@@ -49,16 +48,15 @@ object TaskUiStateMapper {
     fun toTaskHeaderState(
         taskData: TaskData?,
         hasHeader: Boolean,
-        clickCloseListener: OnClickListener?,
+        onClickClose: (() -> Unit)?,
     ): TaskHeaderUiState =
         when {
-            taskData is TaskData.Data && hasHeader && clickCloseListener != null -> {
-                TaskHeaderUiState.ShowHeader(
-                    TaskHeaderUiState.ThumbnailHeader(
-                        taskData.icon,
-                        taskData.titleDescription,
-                        clickCloseListener,
-                    )
+            taskData is TaskData.Data && hasHeader && onClickClose != null -> {
+                TaskHeaderUiState.ThumbnailHeader(
+                    taskData.icon,
+                    taskData.title,
+                    taskData.titleDescription,
+                    onClickClose,
                 )
             }
             else -> TaskHeaderUiState.HideHeader
@@ -80,12 +78,13 @@ object TaskUiStateMapper {
                     "Task id: ${taskData.taskId}, thumbnailData: ${taskData.thumbnailData}, isLocked: true",
                 )
                 if (SecurityFlagsCompat.isAppLockCoreEnabled()) {
-                    AppLocked(taskData.backgroundColor)
+                    AppLocked(taskData.backgroundColor, taskData.systemBarsAppearance)
                 } else {
                     BackgroundOnly(taskData.backgroundColor)
                 }
             }
-            taskData.isAppLocked -> AppLocked(taskData.backgroundColor)
+            taskData.isAppLocked ->
+                AppLocked(taskData.backgroundColor, taskData.systemBarsAppearance)
             taskData.thumbnailData?.thumbnail == null ->
                 BackgroundOnly(taskData.backgroundColor).also {
                     Log.d(
@@ -137,8 +136,8 @@ object TaskUiStateMapper {
                 )
         }
 
-    fun toTaskDismissButtonState(isDesktopTaskView: Boolean, clickCloseListener: OnClickListener) =
-        if (!isDesktopTaskView) {
-            TaskDismissButtonState.Enabled(clickCloseListener)
+    fun toTaskDismissButtonState(canDimissTask: Boolean, onClickClose: () -> Unit) =
+        if (canDimissTask) {
+            TaskDismissButtonState.Enabled(onClickClose)
         } else TaskDismissButtonState.Disabled
 }

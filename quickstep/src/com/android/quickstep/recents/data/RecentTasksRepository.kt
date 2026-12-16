@@ -31,6 +31,12 @@ interface RecentTasksRepository {
     fun getTaskDataById(taskId: Int): Flow<Task?>
 
     /**
+     * Gets the [Task] object associated with [taskId] asynchronously from the underlying tasks
+     * repository.
+     */
+    suspend fun getTaskById(taskId: Int): Task?
+
+    /**
      * Gets the [ThumbnailData] associated with a task that has id [taskId]. Flow will settle on
      * null if the task was not found or is invisible.
      */

@@ -30,7 +30,6 @@ import androidx.dynamicanimation.animation.DynamicAnimation;
 import com.android.launcher3.R;
 import com.android.launcher3.taskbar.TaskbarActivityContext;
 import com.android.launcher3.taskbar.TaskbarDragLayer;
-import com.android.wm.shell.Flags;
 import com.android.wm.shell.shared.bubbles.DismissView;
 import com.android.wm.shell.shared.magnetictarget.MagnetizedObject;
 
@@ -154,14 +153,11 @@ public class BubbleDismissController {
 
     private void setupDismissView() {
         if (mDismissView != null) {
-            if (Flags.bubbleDismissMagnetizeCollisionPrevention()) {
-                BubbleDismissViewUtils.setup(mDismissView, isDismissViewIntersectingBarOnXAxis());
-            }
+            BubbleDismissViewUtils.setup(mDismissView, isDismissViewIntersectingBarOnXAxis());
             return;
         }
         mDismissView = new DismissView(mActivity.getApplicationContext());
-        BubbleDismissViewUtils.setup(mDismissView, isDismissViewIntersectingBarOnXAxis()
-                && Flags.bubbleDismissMagnetizeCollisionPrevention());
+        BubbleDismissViewUtils.setup(mDismissView, isDismissViewIntersectingBarOnXAxis());
         mDragLayer.addView(mDismissView, /* index = */ 0,
                 new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
         mDismissView.setElevation(mDismissView.getResources().getDimensionPixelSize(

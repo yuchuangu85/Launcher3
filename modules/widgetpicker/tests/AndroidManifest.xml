@@ -20,6 +20,10 @@
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
 
+    <application>
+        <meta-data android:name="android.graphics.text_renderer" android:value="2" />
+    </application>
+
     <instrumentation
         android:name="androidx.test.runner.AndroidJUnitRunner"
         android:label="Tests for the appwidget picker library"

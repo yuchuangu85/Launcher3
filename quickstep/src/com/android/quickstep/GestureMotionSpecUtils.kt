@@ -20,8 +20,9 @@ import android.content.res.Resources
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.launcher3.R
-import com.android.mechanics.effects.MagneticDetach
+import com.android.mechanics.effects.MagneticDetachEffect
 import com.android.mechanics.spec.MotionSpec
+import com.android.mechanics.spec.SemanticKey
 import com.android.mechanics.spec.builder.MotionBuilderContext
 import com.android.mechanics.spec.builder.spatialMotionSpec
 import com.android.mechanics.view.standardViewMotionBuilderContext
@@ -35,9 +36,9 @@ object GestureMotionSpecUtils {
      * NOTE: This exists for Java/View interoperability only
      */
     @JvmStatic
-    fun generateMotionSpec(resources: Resources): MotionSpec {
+    fun generateMagneticDetachSpec(resources: Resources): MotionSpec {
         return with(standardViewMotionBuilderContext(resources.displayMetrics.density)) {
-            generateMotionSpec(
+            generateMagneticDetachSpec(
                 Dp(resources.getDimension(R.dimen.gesture_nav_window_attach_threshold)),
                 Dp(resources.getDimension(R.dimen.motion_pause_detector_min_displacement_from_app)),
             )
@@ -45,15 +46,26 @@ object GestureMotionSpecUtils {
     }
 
     /** Create a MotionSpec that is snaps magnetically before the window attach threshold. */
-    private fun MotionBuilderContext.generateMotionSpec(
+    private fun MotionBuilderContext.generateMagneticDetachSpec(
         attachThreshold: Dp,
         detachThreshold: Dp,
     ): MotionSpec {
         return spatialMotionSpec {
             val config =
-                MagneticDetach(attachPosition = attachThreshold, detachPosition = detachThreshold)
+                MagneticDetachEffect(
+                    attachedStateKey = MagneticDetachStateKey,
+                    attachedState = GestureState.GestureEndTarget.LAST_TASK,
+                    detachedState = GestureState.GestureEndTarget.RECENTS,
+                    attachPosition = attachThreshold,
+                    detachPosition = detachThreshold,
+                    enableHaptics = true,
+                )
 
             after(0.dp.toPx(), config)
         }
     }
+
+    @JvmStatic
+    val MagneticDetachStateKey =
+        SemanticKey<GestureState.GestureEndTarget>(debugLabel = "MagneticDetachStateKey")
 }

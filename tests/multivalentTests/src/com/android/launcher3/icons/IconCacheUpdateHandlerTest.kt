@@ -136,7 +136,7 @@ class IconCacheUpdateHandlerTest {
 
         TestCachedObject(1).addToCursor(cursor)
         TestCachedObject(2).addToCursor(cursor)
-        cursor.addRow(arrayOf(33, TestCachedObject(1).getPackageKey(), state.toString()))
+        cursor.addRow(arrayOf<Any>(33, TestCachedObject(1).getPackageKey(), state.toString()))
 
         updateHandlerUnderTest.updateIcons(
             TestCachedObject(1, appInfo = appInfo),
@@ -160,8 +160,8 @@ class IconCacheUpdateHandlerTest {
 
         TestCachedObject(1).addToCursor(cursor)
         TestCachedObject(2).addToCursor(cursor)
-        cursor.addRow(arrayOf(33, TestCachedObject(1).getPackageKey(), "app1-not-fresh"))
-        cursor.addRow(arrayOf(34, TestCachedObject(2).getPackageKey(), state2.toString()))
+        cursor.addRow(arrayOf<Any>(33, TestCachedObject(1).getPackageKey(), "app1-not-fresh"))
+        cursor.addRow(arrayOf<Any>(34, TestCachedObject(2).getPackageKey(), state2.toString()))
 
         updateHandlerUnderTest.updateIcons(
             TestCachedObject(1, appInfo = appInfo1),
@@ -259,7 +259,7 @@ class TestCachedObject(
     override fun getFreshnessIdentifier(iconProvider: IconProvider) = freshnessState
 
     fun addToCursor(cursor: MatrixCursor) =
-        cursor.addRow(arrayOf(rowId, cn.flattenToString(), freshnessState.toString()))
+        cursor.addRow(arrayOf<Any>(rowId, cn.flattenToString(), freshnessState.toString()))
 
     fun getPackageKey() =
         BaseIconCache.getPackageKey(cn.packageName, user).componentName.flattenToString()

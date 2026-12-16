@@ -8,7 +8,7 @@ import android.app.backup.BackupDataOutput;
 import android.os.ParcelFileDescriptor;
 
 import com.android.launcher3.logging.FileLog;
-import com.android.launcher3.provider.RestoreDbTask;
+import com.android.launcher3.provider.RestoreStateManager;
 
 import java.io.File;
 import java.io.IOException;
@@ -20,6 +20,20 @@ public class LauncherBackupAgent extends BackupAgent {
     private static final String DB_FILE_PREFIX = "launcher";
     private static final String DB_FILE_SUFFIX = ".db";
 
+    private volatile Boolean mIsRestoreDeferred = null;
+
+    private synchronized void captureRestoreTiming() {
+        if (mIsRestoreDeferred == null) {
+            mIsRestoreDeferred = android.provider.Settings.Secure.getInt(
+                    getContentResolver(), "user_setup_complete", 0) != 0;
+            FileLog.d(TAG, "captureRestoreTiming: isDeferred=" + mIsRestoreDeferred);
+        }
+    }
+
+    private synchronized void clearRestoreTiming() {
+        mIsRestoreDeferred = null;
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -30,12 +44,14 @@ public class LauncherBackupAgent extends BackupAgent {
     @Override
     public void onRestore(
             BackupDataInput data, int appVersionCode, ParcelFileDescriptor newState) {
+        captureRestoreTiming();
         // Doesn't do incremental backup/restore
     }
 
     @Override
     public void onRestoreFile(ParcelFileDescriptor data, long size, File destination, int type,
             long mode, long mtime) throws IOException {
+        captureRestoreTiming();
         // Remove old files which might contain obsolete attributes like idp_grid_name in shared
         // preference that will obstruct backup's attribute from writing to shared preferences.
         if (destination.delete()) {
@@ -52,9 +68,11 @@ public class LauncherBackupAgent extends BackupAgent {
 
     @Override
     public void onRestoreFinished() {
-        RestoreDbTask.setPending(this);
+        captureRestoreTiming();
+        RestoreStateManager.setPending(this, mIsRestoreDeferred);
         FileLog.d(TAG, "onRestoreFinished: set pending for RestoreDbTask");
         markIfFilesWereNotActuallyRestored();
+        clearRestoreTiming();
     }
 
     /**

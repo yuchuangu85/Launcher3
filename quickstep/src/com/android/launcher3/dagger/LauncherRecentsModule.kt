@@ -20,10 +20,10 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.hardware.input.InputManager
+import android.os.UserManager
 import android.view.IWindowManager
 import android.view.WindowManagerGlobal
 import androidx.core.content.getSystemService
-import com.android.launcher3.DeviceProfile
 import com.android.launcher3.concurrent.annotations.LightweightBackground
 import com.android.launcher3.concurrent.annotations.LightweightBackgroundPriority.UI
 import com.android.launcher3.views.ActivityContext
@@ -31,7 +31,6 @@ import com.android.quickstep.RecentTasksList
 import com.android.quickstep.RecentsModel
 import com.android.quickstep.recents.data.AppTimersRepository
 import com.android.quickstep.recents.data.AppTimersRepositoryImpl
-import com.android.quickstep.recents.data.HighResLoadingStateNotifier
 import com.android.quickstep.recents.data.InputDeviceDataSource
 import com.android.quickstep.recents.data.InputManagerWrapper
 import com.android.quickstep.recents.data.PointerRepository
@@ -39,8 +38,6 @@ import com.android.quickstep.recents.data.PointerRepositoryImpl
 import com.android.quickstep.recents.data.RecentTasksDataSource
 import com.android.quickstep.recents.data.RecentTasksKeysDataSource
 import com.android.quickstep.recents.data.RecentTasksRepository
-import com.android.quickstep.recents.data.RecentsDeviceProfileRepository
-import com.android.quickstep.recents.data.RecentsDeviceProfileRepositoryImpl
 import com.android.quickstep.recents.data.RecentsRotationStateRepository
 import com.android.quickstep.recents.data.RecentsRotationStateRepositoryImpl
 import com.android.quickstep.recents.data.TaskVisualsChangeNotifier
@@ -95,12 +92,6 @@ interface LauncherRecentsModule {
     @Binds
     fun bindPointerRepository(impl: PointerRepositoryImpl): PointerRepository
 
-    @ActivityContextSingleton
-    @Binds
-    fun bindRecentsDeviceProfileRepository(
-        impl: RecentsDeviceProfileRepositoryImpl
-    ): RecentsDeviceProfileRepository
-
     @Binds fun bindRecentTasksKeysDataSource(impl: RecentTasksList): RecentTasksKeysDataSource
 
     companion object {
@@ -131,13 +122,13 @@ interface LauncherRecentsModule {
 
         @ActivityContextSingleton
         @Provides
-        fun provideHighResLoadingStateNotifier(model: RecentsModel): HighResLoadingStateNotifier =
-            model.thumbnailCache.highResLoadingState
+        fun provideKeyguardManager(@ApplicationContext context: Context): KeyguardManager =
+            context.getSystemService<KeyguardManager>()!!
 
         @ActivityContextSingleton
         @Provides
-        fun provideKeyguardManager(@ApplicationContext context: Context): KeyguardManager =
-            context.getSystemService<KeyguardManager>()!!
+        fun provideUserManager(@ApplicationContext context: Context): UserManager =
+            context.getSystemService<UserManager>()!!
 
         @ActivityContextSingleton
         @Provides
@@ -166,11 +157,5 @@ interface LauncherRecentsModule {
         fun provideRecentsRotationStateRepository(
             recentsOrientedState: RecentsOrientedState
         ): RecentsRotationStateRepository = RecentsRotationStateRepositoryImpl(recentsOrientedState)
-
-        @ActivityContextSingleton
-        @Provides
-        fun provideDeviceProfileGetter(
-            recentsViewContainer: RecentsViewContainer
-        ): DeviceProfile.Getter = DeviceProfile.Getter { recentsViewContainer.deviceProfile }
     }
 }

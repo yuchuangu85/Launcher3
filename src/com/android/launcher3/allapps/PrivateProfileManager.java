@@ -61,7 +61,6 @@ import androidx.recyclerview.widget.LinearSmoothScroller;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.android.app.animation.Interpolators;
-import com.android.launcher3.BuildConfig;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Flags;
 import com.android.launcher3.R;
@@ -74,6 +73,7 @@ import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.PrivateSpaceInstallAppButtonInfo;
 import com.android.launcher3.pm.UserCache;
+import com.android.launcher3.testing.shared.TestProtocol;
 import com.android.launcher3.util.ApiWrapper;
 import com.android.launcher3.util.LooperExecutor;
 import com.android.launcher3.util.Preconditions;
@@ -240,15 +240,25 @@ public class PrivateProfileManager extends UserProfileManager {
                 .hasModelFlag(FLAG_PRIVATE_PROFILE_QUIET_MODE_ENABLED);
         int updatedState = isEnabled ? STATE_ENABLED : STATE_DISABLED;
         setCurrentState(updatedState);
-        if (Flags.privateSpaceAddFloatingMaskView()) {
-            mFloatingMaskView = null;
+        if (TestProtocol.sDebugTracing) {
+            Log.d(TestProtocol.TAG_PS_LOCK_FLAKY, "reset: previousState=" + previousState
+                    + ", updatedState=" + updatedState + ", isEnabled=" + isEnabled
+                    + ", isRunningInTestHarness=" + Utilities.isRunningInTestHarness());
         }
+        mFloatingMaskView = null;
         // It's possible that previousState is 0 when reset is first called.
         mIsStateTransitioning = previousState != STATE_UNKNOWN && previousState != updatedState;
         if (previousState == STATE_DISABLED && updatedState == STATE_ENABLED) {
             postUnlock();
         } else if (previousState == STATE_ENABLED && updatedState == STATE_DISABLED){
             executeLock();
+        } else if (previousState == STATE_UNKNOWN && updatedState == STATE_ENABLED) {
+            // When views are recreated (e.g. during theme change) while Private Space is already
+            // unlocked, the adapter initially configures private space with STATE_UNKNOWN and omits
+            // apps. Triggering onAppsUpdated() immediately displays private apps without an unlock
+            // transition animation. Note: STATE_UNKNOWN -> STATE_DISABLED does not require an
+            // update, as the initial STATE_UNKNOWN adapter setup correctly excludes private apps.
+            mAllApps.getPersonalAppList().onAppsUpdated();
         }
         addPrivateSpaceDecorator();
         Trace.endSection();
@@ -279,7 +289,7 @@ public class PrivateProfileManager extends UserProfileManager {
         UserHandle profileUser = getProfileUser();
         if (profileUser != null) {
             mAppInstallerIntent = apiWrapper
-                    .getAppMarketActivityIntent(BuildConfig.APPLICATION_ID, profileUser);
+                    .getAppMarketActivityIntent(appContext.getPackageName(), profileUser);
         }
         setPrivateSpaceSettingsAvailable(apiWrapper.getPrivateSpaceSettingsIntent() != null);
     }
@@ -360,6 +370,11 @@ public class PrivateProfileManager extends UserProfileManager {
     public void bindPrivateSpaceHeaderViewElements(RelativeLayout parent) {
         mPSHeader = parent;
         Log.d(TAG, "bindPrivateSpaceHeaderViewElements: " + "Binding private space.");
+        if (getCurrentState() == STATE_UNKNOWN) {
+            boolean isEnabled = !mAllApps.getAppsStore()
+                    .hasModelFlag(FLAG_PRIVATE_PROFILE_QUIET_MODE_ENABLED);
+            setCurrentState(isEnabled ? STATE_ENABLED : STATE_DISABLED);
+        }
         updateView();
         if (mOnPSHeaderAdded != null) {
             mUiExecutor.execute(mOnPSHeaderAdded);
@@ -475,6 +490,71 @@ public class PrivateProfileManager extends UserProfileManager {
                 smoothScroller.setTargetPosition(isPrivateSpaceHidden() ? i - 1 : i);
                 RecyclerView.LayoutManager layoutManager = allAppsRecyclerView.getLayoutManager();
                 if (layoutManager != null) {
+                    if (TestProtocol.sDebugTracing) {
+                        final int targetPos = isPrivateSpaceHidden() ? i - 1 : i;
+                        Log.d(TestProtocol.TAG_PS_LOCK_FLAKY,
+                                TestProtocol.getSafeString(() ->
+                                "collapse: starting scroll to " + targetPos
+                                + ", current scrollY="
+                                + allAppsRecyclerView.computeVerticalScrollOffset()
+                                + ", adapter size=" + appListAdapterItems.size()));
+
+                        RecyclerView.OnScrollListener listener =
+                                new RecyclerView.OnScrollListener() {
+                                    @Override
+                                    public void onScrolled(
+                                            RecyclerView rv, int dx, int dy) {
+                                        Log.d(TestProtocol.TAG_PS_LOCK_FLAKY,
+                                                TestProtocol.getSafeString(() ->
+                                                "collapse: onScrolled: dy=" + dy
+                                                + ", new scrollY="
+                                                + rv.computeVerticalScrollOffset()));
+                                    }
+
+                                    @Override
+                                    public void onScrollStateChanged(
+                                            RecyclerView rv, int newState) {
+                                        Log.d(TestProtocol.TAG_PS_LOCK_FLAKY,
+                                                TestProtocol.getSafeString(() ->
+                                                "collapse: onScrollStateChanged: state="
+                                                + newState));
+                                        if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                                            Log.d(TestProtocol.TAG_PS_LOCK_FLAKY,
+                                                    TestProtocol.getSafeString(() ->
+                                                    "collapse: scroll idle, final scrollY="
+                                                    + rv.computeVerticalScrollOffset()));
+
+                                            int childCount = rv.getChildCount();
+                                            Log.d(TestProtocol.TAG_PS_LOCK_FLAKY,
+                                                    "collapse: childCount=" + childCount);
+                                            for (int j = 0; j < childCount; j++) {
+                                                final int index = j;
+                                                final View c = rv.getChildAt(j);
+                                                Log.d(TestProtocol.TAG_PS_LOCK_FLAKY,
+                                                        TestProtocol.getSafeString(() -> {
+                                                            int position = rv
+                                                                    .getChildAdapterPosition(c);
+                                                            RecyclerView.ViewHolder holder =
+                                                                    rv.getChildViewHolder(c);
+                                                            int viewType = holder != null
+                                                                    ? holder.getItemViewType()
+                                                                    : -1;
+                                                            return "collapse: child " + index
+                                                                    + ": pos=" + position
+                                                                    + ", viewType=" + viewType
+                                                                    + ", visibility="
+                                                                    + c.getVisibility()
+                                                                    + ", top=" + c.getTop()
+                                                                    + ", bottom=" + c.getBottom()
+                                                                    + ", alpha=" + c.getAlpha();
+                                                        }));
+                                            }
+                                            rv.removeOnScrollListener(this);
+                                        }
+                                    }
+                                };
+                        allAppsRecyclerView.addOnScrollListener(listener);
+                    }
                     startAnimationScroll(allAppsRecyclerView, layoutManager, smoothScroller);
                 }
                 break;
@@ -649,7 +729,11 @@ public class PrivateProfileManager extends UserProfileManager {
      * here.
      */
     private void updatePrivateStateAnimator(boolean expand) {
-        if (!Flags.enablePrivateSpace() || !Flags.privateSpaceAnimation()) {
+        if (TestProtocol.sDebugTracing) {
+            Log.d(TestProtocol.TAG_PS_LOCK_FLAKY,
+                    "updatePrivateStateAnimator: expand=" + expand);
+        }
+        if (!Flags.enablePrivateSpace()) {
             return;
         }
         if (mPSHeader == null) {
@@ -667,6 +751,10 @@ public class PrivateProfileManager extends UserProfileManager {
         mAnimatorSet.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationStart(Animator animation) {
+                if (TestProtocol.sDebugTracing) {
+                    Log.d(TestProtocol.TAG_PS_LOCK_FLAKY,
+                            "updatePrivateStateAnimator: onAnimationStart: expand=" + expand);
+                }
                 Log.d(TAG, "updatePrivateStateAnimator: Private space animation expanding: "
                         + expand);
                 mStatsLogManager.logger().sendToInteractionJankMonitor(
@@ -679,10 +767,19 @@ public class PrivateProfileManager extends UserProfileManager {
 
             @Override
             public void onAnimationEnd(Animator animation) {
+                if (TestProtocol.sDebugTracing) {
+                    Log.d(TestProtocol.TAG_PS_LOCK_FLAKY,
+                            "updatePrivateStateAnimator: onAnimationEnd: expand=" + expand);
+                }
                 detachFloatingMaskView();
             }
         });
         mAnimatorSet.addListener(forEndCallback(() -> {
+            if (TestProtocol.sDebugTracing) {
+                Log.d(TestProtocol.TAG_PS_LOCK_FLAKY,
+                        "updatePrivateStateAnimator: forEndCallback: expand=" + expand
+                        + ", isPrivateSpaceHidden=" + isPrivateSpaceHidden());
+            }
             mIsStateTransitioning = false;
             setAnimationRunning(false);
             getMainRecyclerView().setChildAttachedConsumer(child -> child.setAlpha(1));
@@ -696,15 +793,13 @@ public class PrivateProfileManager extends UserProfileManager {
             Log.d(TAG, "updatePrivateStateAnimator: settingsCog visibility: "
                     + mPrivateSpaceSettingsButton.getVisibility()
                     + " settingsCogAlpha: " + mPrivateSpaceSettingsButton.getAlpha());
-            if (!expand) {
-                // Call onAppsUpdated() because it may be canceled when this animation occurs.
-                if (!Utilities.isRunningInTestHarness()) {
-                    mAllApps.getPersonalAppList().onAppsUpdated();
-                }
-                if (isPrivateSpaceHidden()) {
-                    // TODO (b/325455879): Figure out if we can avoid this.
-                    getMainRecyclerView().getAdapter().notifyDataSetChanged();
-                }
+            // Call onAppsUpdated() because it may be canceled when this animation occurs.
+            if (!Utilities.isRunningInTestHarness()) {
+                mAllApps.getPersonalAppList().onAppsUpdated();
+            }
+            if (!expand && isPrivateSpaceHidden()) {
+                // TODO (b/325455879): Figure out if we can avoid this.
+                getMainRecyclerView().getAdapter().notifyDataSetChanged();
             }
         }));
         if (expand) {
@@ -755,7 +850,7 @@ public class PrivateProfileManager extends UserProfileManager {
 
     /** Fades out the private space container. */
     private ValueAnimator translateFloatingMaskView(boolean animateIn) {
-        if (!Flags.privateSpaceAddFloatingMaskView() || mFloatingMaskView == null) {
+        if (mFloatingMaskView == null) {
             return new ValueAnimator().setDuration(0);
         }
         // Translate base on the height amount. Translates out on expand and in on collapse.
@@ -837,8 +932,7 @@ public class PrivateProfileManager extends UserProfileManager {
         List<BaseAllAppsAdapter.AdapterItem> adapterItems =
                 mainAdapterHolder.mAppsList.getAdapterItems();
         Trace.beginSection("PrivateProfileManager#expandPrivateSpace");
-        if (Flags.enablePrivateSpace() && Flags.privateSpaceAnimation()
-                && mAllApps.isPersonalTab()) {
+        if (Flags.enablePrivateSpace() && mAllApps.isPersonalTab()) {
             // Animate the text and settings icon.
             DeviceProfile deviceProfile =
                     ActivityContext.lookupContext(mAllApps.getContext()).getDeviceProfile();
@@ -862,7 +956,7 @@ public class PrivateProfileManager extends UserProfileManager {
 
     private void attachFloatingMaskView(boolean expand) {
         // Floating mask can't block the transparent background if blur is enabled, so don't add it.
-        if (!Flags.privateSpaceAddFloatingMaskView() || mAllApps.isBackgroundBlurEnabled()) {
+        if (mAllApps.isBackgroundBlurEnabled()) {
             return;
         }
         // Use getLocationOnScreen() as simply checking for mPSHeader.getBottom() is only relative

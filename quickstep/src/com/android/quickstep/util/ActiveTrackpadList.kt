@@ -27,6 +27,7 @@ import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.IntSet
 import com.android.launcher3.util.LooperExecutor
 import com.android.launcher3.util.MutableListenableRef
+import com.android.window.flags.Flags.hide3buttonNavOnExternalDisplay
 import javax.inject.Inject
 
 /** Utility class to maintain a list of actively connected trackpad devices */
@@ -39,10 +40,7 @@ constructor(
     @LightweightBackground(priority = UI) private val executor: LooperExecutor,
 ) : InputManager.InputDeviceListener {
 
-    private val inputManager =
-        ctx.getSystemService(InputManager::class.java)!!.also {
-            it.registerInputDeviceListener(this, executor.handler)
-        }
+    private val inputManager = ctx.getSystemService(InputManager::class.java)!!
 
     private val connectedDevices =
         IntSet.wrap(inputManager.inputDeviceIds.filter(this::isTrackpadDevice))
@@ -51,6 +49,7 @@ constructor(
     val connected = _isConnected.asListenable()
 
     init {
+        inputManager.registerInputDeviceListener(this, executor.handler)
         lifecycle.addCloseable(executor) { inputManager.unregisterInputDeviceListener(this) }
     }
 
@@ -63,7 +62,17 @@ constructor(
         update()
     }
 
-    override fun onInputDeviceChanged(deviceId: Int) {}
+    override fun onInputDeviceChanged(deviceId: Int) {
+        if (!hide3buttonNavOnExternalDisplay()) {
+            return
+        }
+
+        if (isTrackpadDevice(deviceId)) {
+            addInputDeviceUnchecked(deviceId)
+        } else {
+            onInputDeviceRemoved(deviceId)
+        }
+    }
 
     override fun onInputDeviceRemoved(deviceId: Int) {
         connectedDevices.remove(deviceId)
@@ -77,6 +86,8 @@ constructor(
 
     /** This is a blocking binder call that should run on a bg thread. */
     private fun isTrackpadDevice(deviceId: Int) =
-        inputManager.getInputDevice(deviceId)?.sources ==
-            (InputDevice.SOURCE_MOUSE or InputDevice.SOURCE_TOUCHPAD)
+        inputManager.getInputDevice(deviceId)?.let {
+            (!hide3buttonNavOnExternalDisplay() || it.isEnabled) &&
+                (it.sources == (InputDevice.SOURCE_MOUSE or InputDevice.SOURCE_TOUCHPAD))
+        } == true
 }

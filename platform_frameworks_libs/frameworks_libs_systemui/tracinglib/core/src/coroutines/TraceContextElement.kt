@@ -16,14 +16,13 @@
 
 package com.android.app.tracing.coroutines
 
+import android.annotation.IntDef
 import android.annotation.SuppressLint
-import android.os.PerfettoCategories
-import android.os.SystemProperties
+import android.os.PerfettoCategories.CC_CATEGORY
 import android.os.Trace
 import android.util.Log
-import com.android.app.tracing.coroutines.DebugSysProps.coroutineTracingEnabled
-import com.android.internal.dev.perfetto.sdk.PerfettoTrace as PerfettoTraceV3
-import com.android.systemui.util.Compile
+import com.android.internal.dev.perfetto.sdk.PerfettoTrace
+import com.android.internal.dev.perfetto.sdk.PerfettoTrackEventBuilder
 import java.lang.StackWalker.StackFrame
 import java.util.concurrent.ThreadLocalRandom
 import java.util.concurrent.atomic.AtomicInteger
@@ -41,6 +40,21 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 
+internal const val CALLSTACK_DUMP_OFF = 0
+internal const val CALLSTACK_DUMP_INIT = 1
+internal const val CALLSTACK_DUMP_RESUME = 2
+internal const val CALLSTACK_TRACE_NAME = "coroutine_callstack"
+private const val PARENT_NONE = 0L
+private const val CONTINUATION_COUNT_DISABLED = -1L
+private const val DEPTH_COUNT_DISABLED = -1L
+
+/** @hide */
+@IntDef(
+    prefix = ["CALLSTACK_DUMP_"],
+    value = [CALLSTACK_DUMP_OFF, CALLSTACK_DUMP_INIT, CALLSTACK_DUMP_RESUME],
+)
+internal annotation class CoroutineCallStackConfig
+
 /**
  * Thread-local storage for tracking open trace sections in the current coroutine context; it should
  * only be used when paired with a [TraceContextElement].
@@ -55,146 +69,19 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 @PublishedApi internal val traceThreadLocal: TraceDataThreadLocal = TraceDataThreadLocal()
 
 /**
- * Object for holding the values of debug sysprops, which are used for modifying the behavior of
- * coroutine tracing. The sysprops are read when the library was first initialized.
- */
-@PublishedApi
-internal object DebugSysProps {
-    /**
-     * Value of `persist.debug.coroutine_tracing` sysprop
-     *
-     * @see TraceContextElement
-     */
-    @JvmField
-    val coroutineTracingEnabled =
-        Compile.IS_DEBUG && SystemProperties.getBoolean("persist.debug.coroutine_tracing", false)
-
-    /**
-     * Value of `persist.debug.coroutine_tracing.walk_stack` sysprop
-     *
-     * @see TraceContextElement
-     */
-    @JvmField
-    val stackWalkerAlwaysEnabled =
-        Compile.IS_DEBUG &&
-            SystemProperties.getBoolean("persist.debug.coroutine_tracing.walk_stack", true)
-
-    /**
-     * Value of `persist.debug.coroutine_tracing.count_continuations` sysprop
-     *
-     * @see TraceContextElement
-     */
-    @JvmField
-    val continuationCountingAlwaysEnabled =
-        Compile.IS_DEBUG &&
-            SystemProperties.getBoolean(
-                "persist.debug.coroutine_tracing.count_continuations",
-                false,
-            )
-
-    /**
-     * Value of `persist.debug.coroutine_tracing.inherit_slices` sysprop
-     *
-     * @see TraceContextElement
-     */
-    @JvmField
-    val inheritParentSlices =
-        Compile.IS_DEBUG &&
-            SystemProperties.getBoolean("persist.debug.coroutine_tracing.inherit_slices", false)
-
-    /**
-     * Value of `persist.debug.coroutine_tracing.dump_init_stack` sysprop
-     *
-     * @see TraceContextElement
-     */
-    @JvmField
-    val dumpInitStack =
-        Compile.IS_DEBUG &&
-            SystemProperties.getBoolean("persist.debug.coroutine_tracing.dump_init_stack", false)
-
-    /**
-     * Value of `persist.debug.coroutine_tracing.dump_continuation_stack` sysprop
-     *
-     * @see TraceContextElement
-     */
-    @JvmField
-    val dumpContinuationStack =
-        Compile.IS_DEBUG &&
-            SystemProperties.getBoolean(
-                "persist.debug.coroutine_tracing.dump_continuation_stack",
-                false,
-            )
-
-    /**
-     * Value of `persist.debug.coroutine_tracing.flow_values` sysprop
-     *
-     * @see TraceContextElement
-     */
-    @JvmField
-    val traceFlowValues =
-        Compile.IS_DEBUG &&
-            SystemProperties.getBoolean("persist.debug.coroutine_tracing.flow_values", false)
-}
-
-/**
- * Returns a new [TraceContextElement] (or [EmptyCoroutineContext] if `coroutine_tracing` feature is
- * flagged off). This context should only be installed in root [CoroutineScopes][CoroutineScope].
+ * Returns a new [TraceContextElement] (or [EmptyCoroutineContext], depending on the state of the
+ * `persist.debug.coroutine_tracing` system property. This context should only be installed in root
+ * [CoroutineScopes][CoroutineScope].
  *
  * See [TraceContextElement] for explanation of proper usage.
  *
- * **NOTE:** The sysprops `persist.debug.coroutine_tracing.walk_stack` and
- * `persist.debug.coroutine_tracing.count_continuations` can be used to override the parameters
- * `walkStackForDefaultNames` and `countContinuations` respectively, forcing them to always be
- * `true`. If the sysprop is `false` (or does not exist), the value of the parameter is passed here
- * is used. If `true`, all calls to [createCoroutineTracingContext] will be overwritten with that
- * parameter set to `true`. Importantly, this means that the sysprops can be used to globally turn
- * ON `walkStackForDefaultNames` or `countContinuations`, but they cannot be used to globally turn
- * OFF either parameter.
- *
  * @param name the name of the coroutine scope. Since this should only be installed on top-level
  *   coroutines, this should be the name of the root [CoroutineScope].
- * @param walkStackForDefaultNames whether to walk the stack and use the class name of the current
- *   suspending function if child does not have a name that was manually specified. Walking the
- *   stack is very expensive so this should not be used in production.
- * @param countContinuations whether to include extra info in the trace section indicating the total
- *   number of times a coroutine has suspended and resumed (e.g. ";n=#")
- * @param countDepth whether to include extra info in the trace section indicating the how far from
- *   the root trace context this coroutine is (e.g. ";d=#")
- * @param testMode changes behavior is several ways: 1) parent names and sibling counts are
- *   concatenated with the name of the child. This can result in extremely long trace names, which
- *   is why it is only for testing. 2) additional strict-mode checks are added to coroutine tracing
- *   machinery. These checks are expensive and should only be used for testing. 3) omits "coroutine
- *   execution" trace slices, and omits coroutine metadata slices. If [testMode] is enabled,
- *   [countContinuations] and [countDepth] are ignored.
  * @see TraceContextElement
  */
-public fun createCoroutineTracingContext(
-    name: String = "UnnamedScope",
-    countContinuations: Boolean = false,
-    countDepth: Boolean = false,
-    usePerfettoSdk: Boolean = true,
-    testMode: Boolean = false,
-    walkStackForDefaultNames: Boolean = false,
-): CoroutineContext {
-    return if (Compile.IS_DEBUG && coroutineTracingEnabled) {
-        TraceContextElement(
-            // Minor perf optimization: no need to create TraceData() for root scopes since all
-            // launches require creation of child via [copyForChild] or [mergeForChild].
-            // Alos, we will use `contextTraceData = null` to indicate this is a root TCE.
-            contextTraceData = null,
-            name = name,
-            countContinuations =
-                !testMode &&
-                    (countContinuations || DebugSysProps.continuationCountingAlwaysEnabled),
-            walkStackForDefaultNames =
-                walkStackForDefaultNames || DebugSysProps.stackWalkerAlwaysEnabled,
-            parentId = null,
-            // Only the `android.os.Trace` APIs currently have test shadows, so do not allow
-            // Perfetto SDK usage when testMode=true
-            usePerfettoSdk = !testMode && usePerfettoSdk,
-            inheritedTracePrefix = if (testMode) "" else null,
-            coroutineDepth = if (!testMode && countDepth) 0 else -1,
-        )
+public fun createCoroutineTracingContext(name: String = "UnnamedScope"): CoroutineContext {
+    return if (TracingProperties.coroutineTracingEnabled) {
+        TraceContextElement(name)
     } else {
         EmptyCoroutineContext
     }
@@ -298,18 +185,15 @@ internal class StackDump : Throwable()
  * The behavior of `TraceContextElement` will vary depending on which system properties are set:
  * - `persist.debug.coroutine_tracing`: enable the coroutine tracing feature. Note: any application
  *   using this library will need to be restarted for this to take effect.
- * - `persist.debug.coroutine_tracing.walk_stack`: whether to walk the stack to infer a name for the
- *   coroutine.
  * - `persist.debug.coroutine_tracing.inherit_slices`: If set, coroutine-local slices from the
  *   parent are passed to the child. NOTE: If parent later closes a slice, it won't be reflected in
  *   the child coroutine. Also, slices named ~ will be used as a separator between the inherited
  *   slices and the child's.
  * - `persist.debug.coroutine_tracing.count_continuations`: Include a count of the number of times
- *   the coroutine was resumed, e.g. `;n=1234;`, inside the `coroutine execution;` slice.
- * - `persist.debug.coroutine_tracing.dump_init_stack`: If set, dump the call-stack at the time
- *   copy/merge for child is called.
- * - `persist.debug.coroutine_tracing.dump_continuation_stack`: If set, dump the call stack on each
- *   coroutine resumption.
+ *   the coroutine was resumed as an argument inside the coroutine trace slice.
+ * - `persist.debug.coroutine_tracing.callstack`: Must be "init" or "resume". If "init", emits a
+ *   structured callstack of where the coroutine trace context was created. If "resume", emits a
+ *   structured callstack of where the coroutine was resumed.
  *
  * @property contextTraceData [TraceData] to be saved to thread-local storage.
  * @param name The name of the current coroutine. Since this should only be installed on top-level
@@ -329,83 +213,171 @@ internal class StackDump : Throwable()
  */
 @SuppressLint("UnclosedTrace")
 @OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
-internal class TraceContextElement(
+internal class TraceContextElement
+private constructor(
     internal val contextTraceData: TraceData?,
     name: String,
-    countContinuations: Boolean,
-    private val walkStackForDefaultNames: Boolean,
-    parentId: Long?,
-    private val usePerfettoSdk: Boolean = true,
     inheritedTracePrefix: String?,
-    coroutineDepth: Int,
+    private val parentId: Long,
+    private var continuationCount: Long,
+    private val coroutineDepth: Long,
+    private val usePerfettoSdk: Boolean,
+    private val walkStackForDefaultNames: Boolean,
+    private val strictTraceDataChecksEnabled: Boolean,
 ) : CopyableThreadContextElement<TraceData?>, CoroutineTraceName(name), CoroutineContext.Element {
     @OptIn(ExperimentalStdlibApi::class)
     companion object Key :
         AbstractCoroutineContextKey<CoroutineTraceName, TraceContextElement>(
             CoroutineTraceName,
             { it as? TraceContextElement },
-        )
+        ) {
 
-    private val currentId: Long = nextRandomLong()
-    private val nameWithId = "$name;c=$currentId;p=${parentId ?: "none"}"
-
-    private var continuationId: Long = if (usePerfettoSdk) nextRandomLong() else 0
-
-    private var initStack: String? = null
-
-    init {
-        val traceSection = "TCE#init;$nameWithId"
-        debug { traceSection }
-        if (usePerfettoSdk) {
-            if (
-                android.os.Flags.perfettoSdkTracingV3() &&
-                    PerfettoCategories.CC_CATEGORY.isEnabled()
-            ) {
-                PerfettoTraceV3.begin(PerfettoCategories.CC_CATEGORY, traceSection).emit()
-            }
-        } else {
-            Trace.traceBegin(Trace.TRACE_TAG_APP, traceSection) // begin: "TCE#init"
-        }
-        if (DebugSysProps.dumpInitStack) {
-            initStack = StackDump().stackTraceToString()
+        /**
+         * Creates a `TraceContextElement` with parameters already configured to support testing.
+         *
+         * The context is supports additional strict-mode checks in the coroutine tracing machinery.
+         * These checks are expensive and should only be used for testing.
+         *
+         * @param concatParentNames if `true`, parent names and sibling counts are concatenated with
+         *   the name of the child. This can result in extremely long trace names, which is why it
+         *   is only for testing
+         */
+        @JvmStatic
+        internal fun createTestContext(
+            name: String = "UnnamedScope",
+            contextTraceData: TraceData? = null,
+            concatParentNames: Boolean = true,
+        ): TraceContextElement {
+            return TraceContextElement(
+                contextTraceData = contextTraceData,
+                name = name,
+                inheritedTracePrefix = if (concatParentNames) "" else null,
+                parentId = if (contextTraceData == null) PARENT_NONE else nextRandomLong(),
+                continuationCount = CONTINUATION_COUNT_DISABLED,
+                coroutineDepth = DEPTH_COUNT_DISABLED,
+                usePerfettoSdk = false,
+                walkStackForDefaultNames = false,
+                // Only the `android.os.Trace` APIs currently have test shadows, so do not allow
+                // Perfetto SDK usage when creating a TraceContextElement for testing.
+                strictTraceDataChecksEnabled = true,
+            )
         }
     }
 
-    private var coroutineTraceName: String =
-        if (inheritedTracePrefix == null) {
-            COROUTINE_EXECUTION +
-                nameWithId +
-                (if (coroutineDepth == -1) "" else ";d=$coroutineDepth") +
-                (if (countContinuations) ";n=" else "")
-        } else {
-            "$inheritedTracePrefix$name"
-        }
+    private val currentId: Long = nextRandomLong()
 
-    private var continuationCount = if (countContinuations) 0 else Int.MIN_VALUE
-    private val childDepth =
-        if (inheritedTracePrefix != null || coroutineDepth == -1) -1 else coroutineDepth + 1
+    private var continuationId: Long = if (usePerfettoSdk) nextRandomLong() else 0
 
-    private val childCoroutineCount = if (inheritedTracePrefix != null) AtomicInteger(0) else null
-
-    private val copyForChildTraceMessage = "TCE#copy;$nameWithId"
-    private val mergeForChildTraceMessage = "TCE#merge;$nameWithId"
+    private var initStack: Array<StackTraceElement>? = null
 
     init {
-        if (usePerfettoSdk) {
-            if (
-                android.os.Flags.perfettoSdkTracingV3() &&
-                    PerfettoCategories.CC_CATEGORY.isEnabled()
-            ) {
-                PerfettoTraceV3.end(PerfettoCategories.CC_CATEGORY).setFlow(continuationId).emit()
-            }
-        } else {
-            Trace.traceEnd(Trace.TRACE_TAG_APP) // end: "TCE#init"
+        val traceSection = "TCE#init;$name"
+        debug { traceSection }
+        // BEGIN: TCE#init;
+        traceBegin(traceSection)?.let { slice ->
+            slice.addArg("current_coroutine_id", currentId)
+            slice.addArg("parent_coroutine_id", parentId)
+            slice.emit()
+        }
+        if (usePerfettoSdk && TracingProperties.callstackConfig == CALLSTACK_DUMP_INIT) {
+            initStack = StackDump().stackTrace
         }
     }
 
     /**
+     * **NOTE:** The `persist.debug.coroutine_tracing.count_continuations` sysprop can be used to
+     * override the parameter `countContinuations`, forcing it to always be `true`. If the sysprop
+     * is `false` (or does not exist), the value of the parameter passed here is used. If `true`,
+     * all calls to [createCoroutineTracingContext] will be overwritten with that parameter set to
+     * `true`. Importantly, this means that the sysprop can be used to globally turn ON
+     * `countContinuations`, but it cannot be used to globally turn OFF the parameter.
+     *
+     * @param name the name of the coroutine scope. Since this should only be installed on top-level
+     *   coroutines, this should be the name of the root [CoroutineScope].
+     * @param walkStackForDefaultNames whether to walk the stack and use the class name of the
+     *   current suspending function if child does not have a name that was manually specified.
+     *   Walking the stack is very expensive so this should not be used in production.
+     * @param countContinuations whether to include extra info in the trace section indicating the
+     *   total number of times a coroutine has suspended and resumed (emitted as a
+     *   `continuation_count` argument)
+     * @param countDepth whether to include extra info in the trace section indicating how far from
+     *   the root trace context this coroutine is (emitted as a `depth` argument)
+     * @see TraceContextElement
+     */
+    constructor(
+        name: String = "UnnamedScope",
+        countContinuations: Boolean = false,
+        countDepth: Boolean = false,
+        usePerfettoSdk: Boolean = true,
+        walkStackForDefaultNames: Boolean = true,
+    ) : this(
+        // Minor perf optimization: no need to create TraceData() for root scopes since all
+        // launches require creation of child via [copyForChild] or [mergeForChild].
+        // Also, we will use `contextTraceData = null` to indicate this is a root TCE.
+        contextTraceData = null,
+        name = name,
+        continuationCount =
+            when {
+                countContinuations || TracingProperties.continuationCountingAlwaysEnabled -> 0L
+                else -> CONTINUATION_COUNT_DISABLED
+            },
+        walkStackForDefaultNames = walkStackForDefaultNames,
+        parentId = PARENT_NONE,
+        // Only the `android.os.Trace` APIs currently have test shadows, so do not allow
+        // Perfetto SDK usage when testMode=true
+        usePerfettoSdk = usePerfettoSdk,
+        inheritedTracePrefix = null,
+        coroutineDepth = if (countDepth) 0L else DEPTH_COUNT_DISABLED,
+        strictTraceDataChecksEnabled = false,
+    )
+
+    private val coroutineTraceName: String =
+        when {
+            inheritedTracePrefix != null -> "$inheritedTracePrefix$name"
+            usePerfettoSdk -> name
+            else -> "$COROUTINE_EXECUTION$name"
+        }
+
+    private val childCoroutineCount = if (inheritedTracePrefix != null) AtomicInteger(0) else null
+
+    private val copyForChildTraceMessage = "TCE#copy;$name"
+    private val mergeForChildTraceMessage = "TCE#merge;$name"
+
+    init {
+        // END: TCE#init;
+        traceEnd()?.let { slice ->
+            slice.setFlow(continuationId)
+            slice.emit()
+        }
+    }
+
+    fun traceBegin(eventName: String): PerfettoTrackEventBuilder? {
+        if (usePerfettoSdk) {
+            if (CC_CATEGORY.isEnabled) {
+                return PerfettoTrace.begin(CC_CATEGORY, eventName)
+            }
+        } else {
+            if (Trace.isTagEnabled(Trace.TRACE_TAG_APP)) {
+                Trace.traceBegin(Trace.TRACE_TAG_APP, eventName)
+            }
+        }
+        return null
+    }
+
+    fun traceEnd(): PerfettoTrackEventBuilder? {
+        if (usePerfettoSdk) {
+            if (CC_CATEGORY.isEnabled) {
+                return PerfettoTrace.end(CC_CATEGORY)
+            }
+        } else {
+            Trace.traceEnd(Trace.TRACE_TAG_APP)
+        }
+        return null
+    }
+
+    /**
      * This function is invoked before the coroutine is resumed on the current thread. When a
-     * multi-threaded dispatcher is used, calls to `updateThreadContext` may happen in parallel to
+     * multithreaded dispatcher is used, calls to `updateThreadContext` may happen in parallel to
      * the prior `restoreThreadContext` in the same context. However, calls to `updateThreadContext`
      * will not run in parallel on the same context.
      *
@@ -419,7 +391,7 @@ internal class TraceContextElement(
      * `^` is a suspension point)
      */
     override fun updateThreadContext(context: CoroutineContext): TraceData? {
-        debug { "TCE#update;$nameWithId" }
+        debug { "TCE#update;$name" }
         // Calls to `updateThreadContext` will not happen in parallel on the same context,
         // and they cannot happen before the prior suspension point. Additionally,
         // `restoreThreadContext` does not modify `traceData`, so it is safe to iterate over
@@ -427,23 +399,32 @@ internal class TraceContextElement(
         val storage = traceThreadLocal.get() ?: return null
         val oldState = storage.data
         if (oldState === contextTraceData) return oldState
-        if (usePerfettoSdk) {
-            if (
-                android.os.Flags.perfettoSdkTracingV3() &&
-                    PerfettoCategories.CC_CATEGORY.isEnabled()
-            ) {
-                val name = coroutineTraceName + if (continuationCount < 0) "" else continuationCount
-                val slice = PerfettoTraceV3.begin(PerfettoCategories.CC_CATEGORY, name)
-                initStack?.let { slice.addArg("init_stack", it) }
-                if (DebugSysProps.dumpContinuationStack) {
-                    slice.addArg("continuation_stack", StackDump().stackTraceToString())
-                }
-                slice.setTerminatingFlow(continuationId).emit()
+        traceBegin(coroutineTraceName)?.let { slice ->
+            if (coroutineDepth != DEPTH_COUNT_DISABLED) {
+                slice.addArg("coroutine_depth", coroutineDepth)
             }
-            continuationId = nextRandomLong()
-        } else {
-            Trace.traceBegin(Trace.TRACE_TAG_APP, coroutineTraceName)
+            if (continuationCount != CONTINUATION_COUNT_DISABLED) {
+                slice.addArg("coroutine_continuation_count", continuationCount)
+            }
+            slice.setTerminatingFlow(continuationId)
+            slice.emit()
         }
+        when (TracingProperties.callstackConfig) {
+            CALLSTACK_DUMP_INIT ->
+                initStack?.let {
+                    PerfettoTrace.expensiveDebugCallStack(CC_CATEGORY, CALLSTACK_TRACE_NAME, it)
+                        .emit()
+                }
+            CALLSTACK_DUMP_RESUME ->
+                PerfettoTrace.expensiveDebugCallStack(
+                        CC_CATEGORY,
+                        CALLSTACK_TRACE_NAME,
+                        StackDump().stackTrace,
+                    )
+                    .emit()
+            else -> {}
+        }
+        continuationId = nextRandomLong()
         if (continuationCount >= 0) continuationCount++
         storage.updateDataForContinuation(contextTraceData, continuationId)
         return oldState
@@ -451,7 +432,7 @@ internal class TraceContextElement(
 
     /**
      * This function is invoked after the coroutine has suspended on the current thread. When a
-     * multi-threaded dispatcher is used, calls to `restoreThreadContext` may happen in parallel to
+     * multithreaded dispatcher is used, calls to `restoreThreadContext` may happen in parallel to
      * the subsequent `updateThreadContext` and `restoreThreadContext` operations. The coroutine
      * body itself will not run in parallel, but `TraceData` could be modified by a coroutine body
      * after the suspension point in parallel to `restoreThreadContext` associated with the
@@ -479,7 +460,7 @@ internal class TraceContextElement(
      * ```
      */
     override fun restoreThreadContext(context: CoroutineContext, oldState: TraceData?) {
-        debug { "TCE#restore;$nameWithId restoring=${System.identityHashCode(oldState)}" }
+        debug { "TCE#restore;$name restoring=${System.identityHashCode(oldState)}" }
         /**
          * We not use the [TraceData] object here because it may have been modified on another
          * thread after the last suspension point. This is why we use a [TraceStorage] object
@@ -489,29 +470,32 @@ internal class TraceContextElement(
         val storage = traceThreadLocal.get() ?: return
         if (storage.data === oldState) return
         val contId = storage.restoreDataForSuspension(oldState)
-        if (usePerfettoSdk && android.os.Flags.perfettoSdkTracingV3()) {
-            PerfettoTraceV3.end(PerfettoCategories.CC_CATEGORY).setFlow(contId).emit()
-        } else {
-            Trace.traceEnd(Trace.TRACE_TAG_APP) // end: coroutineTraceName
+        // END: coroutineTraceName
+        traceEnd()?.let { slice ->
+            slice.setFlow(contId)
+            slice.emit()
         }
     }
 
     override fun copyForChild(): CopyableThreadContextElement<TraceData?> {
         debug { copyForChildTraceMessage }
         try {
-            Trace.traceBegin(Trace.TRACE_TAG_APP, copyForChildTraceMessage) // begin: TCE#copy
+            // BEGIN: TCE#copy
+            traceBegin(copyForChildTraceMessage)?.emit()
             // Root is a special case in which the name is copied to the child by default.
             // Otherwise, everything launched on a coroutine would have an empty name by default
             return createChildContext(null)
         } finally {
-            Trace.traceEnd(Trace.TRACE_TAG_APP) // end: TCE#copy
+            // END: TCE#copy
+            traceEnd()?.emit()
         }
     }
 
     override fun mergeForChild(overwritingElement: CoroutineContext.Element): CoroutineContext {
         debug { mergeForChildTraceMessage }
         try {
-            Trace.traceBegin(Trace.TRACE_TAG_APP, mergeForChildTraceMessage) // begin: TCE#merge
+            // BEGIN: TCE#merge
+            traceBegin(mergeForChildTraceMessage)?.emit()
             // Only names from `CoroutineTraceName` should be used for the child coroutine.
             // The name of a merged `TraceContextElement` should be ignored, as should its
             // parameters.
@@ -524,17 +508,17 @@ internal class TraceContextElement(
                 }
             )
         } finally {
-            Trace.traceEnd(Trace.TRACE_TAG_APP) // end: TCE#merge
+            // END: TCE#merge
+            traceEnd()?.emit()
         }
     }
 
     private fun createChildContext(name: String?): TraceContextElement {
-        val testMode = childCoroutineCount != null
         return TraceContextElement(
             contextTraceData =
                 TraceData(
                     initialSlices =
-                        if (DebugSysProps.inheritParentSlices)
+                        if (TracingProperties.inheritParentSlices)
                             traceThreadLocal.get()?.data?.slices?.clone().also {
                                 // Add a slice to separate the current coroutine elements from the
                                 // parent elements that existed at the time this coroutine was
@@ -542,40 +526,45 @@ internal class TraceContextElement(
                                 it?.push("~")
                             }
                         else null,
-                    strictMode = testMode,
+                    strictMode = strictTraceDataChecksEnabled,
                 ),
-            name =
-                if (name == null && walkStackForDefaultNames) walkStackForClassName()
-                else name ?: "",
-            countContinuations = continuationCount >= 0,
-            walkStackForDefaultNames = walkStackForDefaultNames,
-            parentId = currentId,
-            usePerfettoSdk = !testMode && usePerfettoSdk,
+            name = name ?: if (walkStackForDefaultNames) walkStackForClassName() else "",
             inheritedTracePrefix =
-                if (testMode) {
+                childCoroutineCount?.let {
                     val currentTceIsRoot = contextTraceData == null
-                    val childCount = childCoroutineCount.incrementAndGet()
+                    val childCount = it.incrementAndGet()
                     "${if (currentTceIsRoot) "" else "$coroutineTraceName:"}$childCount^"
-                } else null,
-            coroutineDepth = childDepth,
+                },
+            parentId = currentId,
+            continuationCount =
+                if (continuationCount == CONTINUATION_COUNT_DISABLED) CONTINUATION_COUNT_DISABLED
+                else 0L,
+            coroutineDepth =
+                when (coroutineDepth) {
+                    DEPTH_COUNT_DISABLED -> DEPTH_COUNT_DISABLED
+                    else -> coroutineDepth + 1
+                },
+            usePerfettoSdk = usePerfettoSdk,
+            walkStackForDefaultNames = walkStackForDefaultNames,
+            strictTraceDataChecksEnabled = strictTraceDataChecksEnabled,
         )
     }
-}
 
-/**
- * Walks the stack to create a name for a coroutine based on the suspend functions in the call
- * stack. This is used to automatically generate a descriptive name when one isn't provided
- * explicitly.
- */
-private fun walkStackForClassName(): String {
-    Trace.traceBegin(Trace.TRACE_TAG_APP, "walkStackForClassName")
-    try {
-        return StackWalker.getInstance().walk { stackStream -> parseStackForName(stackStream) }
-    } catch (e: Exception) {
-        if (DEBUG) Log.e(TAG, "Error walking stack to infer a trace name", e)
-        return ""
-    } finally {
-        Trace.traceEnd(Trace.TRACE_TAG_APP)
+    /**
+     * Walks the stack to create a name for a coroutine based on the suspend functions in the call
+     * stack. This is used to automatically generate a descriptive name when one isn't provided
+     * explicitly.
+     */
+    private fun walkStackForClassName(): String {
+        traceBegin("walkStackForClassName")?.emit()
+        try {
+            return StackWalker.getInstance().walk { stackStream -> parseStackForName(stackStream) }
+        } catch (e: Exception) {
+            if (DEBUG) Log.e(TAG, "Error walking stack to infer a trace name", e)
+            return ""
+        } finally {
+            traceEnd()?.emit()
+        }
     }
 }
 

@@ -18,16 +18,17 @@ package com.android.launcher3.taskbar
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.util.Size
 import android.view.View
 import com.android.launcher3.R
 import com.android.launcher3.Reorderable
 import com.android.launcher3.util.MultiTranslateDelegate
 
 /** Placeholder view to indicates the location of the drop target during a drag-and-drop. */
-class TaskbarDropTargetGhostView(context: Context, size: Int) : View(context), Reorderable {
+class TaskbarDropTargetGhostView(context: Context, size: Size) : View(context), Reorderable {
 
-    private val mTranslateDelegate = MultiTranslateDelegate(this)
-    private var mScaleForReorderBounce = 1f
+    override val translateDelegate = MultiTranslateDelegate(this)
+    override var reorderBounceScale = 1f
 
     init {
         val drawable = GradientDrawable()
@@ -38,20 +39,8 @@ class TaskbarDropTargetGhostView(context: Context, size: Int) : View(context), R
         drawable.setColor(Color.TRANSPARENT)
         val strokeWidthPx = (2f * context.resources.displayMetrics.density).toInt()
         drawable.setStroke(strokeWidthPx, placeholderColor)
-        drawable.cornerRadius = size / 2f
+        drawable.cornerRadius = size.width / 2f
 
         background = drawable
-    }
-
-    override fun getTranslateDelegate(): MultiTranslateDelegate {
-        return mTranslateDelegate
-    }
-
-    override fun setReorderBounceScale(scale: Float) {
-        mScaleForReorderBounce = scale
-    }
-
-    override fun getReorderBounceScale(): Float {
-        return mScaleForReorderBounce
     }
 }

@@ -40,7 +40,7 @@ import com.android.launcher3.views.ActivityContext;
 
 import java.lang.ref.WeakReference;
 
-public class RemoteActionShortcut<T extends Context & ActivityContext> extends SystemShortcut<T> {
+public class RemoteActionShortcut<T extends ActivityContext> extends SystemShortcut<T> {
     private static final String TAG = "RemoteActionShortcut";
     private static final boolean DEBUG = Utilities.IS_DEBUG_DEVICE;
 
@@ -84,10 +84,11 @@ public class RemoteActionShortcut<T extends Context & ActivityContext> extends S
                 + mItemInfo.getTargetComponent().getPackageName();
 
         ActivityOptions options = allowBGLaunch(ActivityOptions.makeBasic());
+        Context context = mTarget.asContext();
         try {
             if (DEBUG) Log.d(TAG, "Sending action: " + actionIdentity);
             mAction.getActionIntent().send(
-                    mTarget,
+                    context,
                     0,
                     new Intent().putExtra(
                             Intent.EXTRA_PACKAGE_NAME,
@@ -99,7 +100,7 @@ public class RemoteActionShortcut<T extends Context & ActivityContext> extends S
                             Log.e(TAG, "Remote action returned result: " + actionIdentity
                                     + " : " + resultData);
                             if (target != null) {
-                                Toast.makeText(target, resultData, Toast.LENGTH_SHORT).show();
+                                Toast.makeText(context, resultData, Toast.LENGTH_SHORT).show();
                             }
                         }
                     },
@@ -108,7 +109,7 @@ public class RemoteActionShortcut<T extends Context & ActivityContext> extends S
                     options.toBundle());
         } catch (PendingIntent.CanceledException e) {
             Log.e(TAG, "Remote action canceled: " + actionIdentity, e);
-            Toast.makeText(mTarget, mTarget.getString(
+            Toast.makeText(context, context.getString(
                     R.string.remote_action_failed,
                     mAction.getTitle()),
                     Toast.LENGTH_SHORT)

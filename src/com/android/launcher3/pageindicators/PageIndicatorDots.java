@@ -17,6 +17,18 @@
 package com.android.launcher3.pageindicators;
 
 import static com.android.launcher3.config.FeatureFlags.FOLDABLE_SINGLE_PAGE;
+import static com.android.launcher3.composelib.components.PageIndicatorDotsMath.DOT_ALPHA_FRACTION;
+import static com.android.launcher3.composelib.components.PageIndicatorDotsMath.ENTER_ANIMATION_DURATION;
+import static com.android.launcher3.composelib.components.PageIndicatorDotsMath.ENTER_ANIMATION_OVERSHOOT_TENSION;
+import static com.android.launcher3.composelib.components.PageIndicatorDotsMath.ENTER_ANIMATION_STAGGERED_DELAY;
+import static com.android.launcher3.composelib.components.PageIndicatorDotsMath.ENTER_ANIMATION_START_DELAY;
+import static com.android.launcher3.composelib.components.PageIndicatorDotsMath.calculateBounceAdjustment;
+import static com.android.launcher3.composelib.components.PageIndicatorDotsMath.calculateBounceLeftAdjustment;
+import static com.android.launcher3.composelib.components.PageIndicatorDotsMath.calculateBounceRightAdjustment;
+import static com.android.launcher3.composelib.components.PageIndicatorDotsMath.calculateDotAlpha;
+import static com.android.launcher3.composelib.components.PageIndicatorDotsMath.calculateDotWidth;
+import static com.android.launcher3.composelib.components.PageIndicatorDotsMath.calculateProgress;
+import static com.android.launcher3.composelib.components.PageIndicatorDotsMath.calculateScaleAdjustment;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
@@ -62,22 +74,12 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
     private static final int PAGINATION_FADE_DELAY = ViewConfiguration.getScrollDefaultDelay();
     private static final int PAGINATION_FADE_IN_DURATION = 83;
     private static final int PAGINATION_FADE_OUT_DURATION = 167;
-
-    private static final int ENTER_ANIMATION_START_DELAY = 300;
-    private static final int ENTER_ANIMATION_STAGGERED_DELAY = 150;
-    private static final int ENTER_ANIMATION_DURATION = 400;
-
     private static final int HEIGHT_MULTIPLIER = 4;
-
     private static final int PAGE_INDICATOR_ALPHA = 255;
     private static final int DOT_ALPHA = 128;
-    private static final float DOT_ALPHA_FRACTION = 0.5f;
     private static final int VISIBLE_ALPHA = 255;
     private static final int INVISIBLE_ALPHA = 0;
-    private Paint mPaginationPaint;
-
-    // This value approximately overshoots to 1.5 times the original size.
-    private static final float ENTER_ANIMATION_OVERSHOOT_TENSION = 4.9f;
+    private final Paint mPaginationPaint;
 
     // This is used to optimize the onDraw method by not constructing a new RectF each draw.
     private static final RectF sTempRect = new RectF();
@@ -292,8 +294,7 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
     private void animateToPosition(float position) {
         mFinalPosition = position;
         if (mAnimator == null && Float.compare(mCurrentPosition, position) != 0) {
-            float positionForThisAnim = position;
-            mAnimator = ObjectAnimator.ofFloat(this, CURRENT_POSITION, positionForThisAnim);
+            mAnimator = ObjectAnimator.ofFloat(this, CURRENT_POSITION, position);
             mAnimator.addListener(new AnimationCycleListener());
             mAnimator.setDuration(ANIMATION_DURATION);
             // If user performs fling with only 11% of the distance to go, we don't want the
@@ -307,6 +308,7 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
         }
     }
 
+    @Override
     public void stopAllAnimations() {
         if (mAnimator != null) {
             mAnimator.cancel();
@@ -317,15 +319,17 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
     }
 
     /**
-     * Sets up up the page indicator to play the entry animation.
+     * Sets up the page indicator to play the entry animation.
      * {@link #playEntryAnimation()} must be called after this.
      */
+    @Override
     public void prepareEntryAnimation() {
         mEntryAnimationRadiusFactors = new float[mNumPages];
         invalidate();
     }
 
     // TODO(b/394355070): Verify Folder Entry Animation works correctly with visual updates
+    @Override
     public void playEntryAnimation() {
         int count = mEntryAnimationRadiusFactors.length;
         if (count == 0) {
@@ -416,16 +420,31 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
         mIsScrollPaused = pause;
     }
 
+    /**
+     * Returns the expected width of the page indicator.
+     */
+    public static float getExpectedWidth(int numPages, float dotRadius, float gapWidth) {
+        if (numPages < 2) return 4 * dotRadius;
+        return ((numPages - 1) * gapWidth) + ((1 + numPages) * dotRadius * 2);
+    }
+
+    /**
+     * Returns the expected height of the page indicator.
+     */
+    public static float getExpectedHeight(float dotRadius) {
+        return HEIGHT_MULTIPLIER * dotRadius;
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         // Add extra spacing of mDotRadius on all sides so than entry animation could be run
         int width = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY ?
                 MeasureSpec.getSize(widthMeasureSpec) :
-                        // #ofGaps*gap_size + (#ofDots + 1 for double size dot)*dot_size
-                (int) (((mNumPages - 1) * mGapWidth) + ((1 + mNumPages) * mDotRadius * 2));
+                (int) getExpectedWidth(mNumPages, mDotRadius, mGapWidth) + getPaddingLeft()
+                        + getPaddingRight();
         int height = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
                 ? MeasureSpec.getSize(heightMeasureSpec)
-                : (int) (HEIGHT_MULTIPLIER * mDotRadius);
+                : (int) getExpectedHeight(mDotRadius) + getPaddingTop() + getPaddingBottom();
         setMeasuredDimension(width, height);
     }
 
@@ -503,10 +522,8 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
             // be greater than 1 if performing a snap animation. In the case that the last and
             // final positions are equivalent, we divide by 1 rather than 0 to avoid NaN, which
             // screws up the math and has the effect of turning page indicator dots invisible.
-            float progress = Math.abs(currentPosition - lastPosition)
-                    / Math.max(1, Math.abs(finalPosition - lastPosition));
-            float bounceAdjustment = Math.max(progress - 1, 0) * diameter;
-            int alphaAdjustment = (int) (Math.min(progress, 1) * (alpha - nonActiveAlpha));
+            float progress = calculateProgress(currentPosition, lastPosition, finalPosition);
+            float bounceAdjustment = calculateBounceAdjustment(progress, diameter);
 
             // Here we draw the dots, one at a time from the left-most dot to the right-most dot
             // 1.0 => 000000 000000111111 000000
@@ -516,39 +533,35 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
             for (int i = 0; i < mNumPages; i++) {
                 // Adjust alpha and width based on the progress of the animation. Smaller dots
                 // will also be more transparent, and larger dots more opaque.
-                mPaginationPaint.setAlpha(i == lastPosition ? alpha - alphaAdjustment
-                        : i == finalPosition ? nonActiveAlpha + alphaAdjustment
-                                : nonActiveAlpha);
-                sTempRect.right = sTempRect.left + diameter + (diameter
-                        * (i == lastPosition ? 1 - progress
-                        : i == finalPosition ? progress : 0));
+                mPaginationPaint.setAlpha((int) calculateDotAlpha(
+                        /* index= */ i,
+                        /* previousPosition= */ lastPosition,
+                        /* finalPosition= */ finalPosition,
+                        /* progress= */ progress,
+                        /* maxAlpha= */ (float) alpha,
+                        /* nonActiveAlpha= */ (float) nonActiveAlpha));
+                sTempRect.right = sTempRect.left + calculateDotWidth(
+                        /* index= */ i,
+                        /* previousPosition= */ lastPosition,
+                        /* finalPosition= */ finalPosition,
+                        /* progress= */ progress,
+                        /* diameter= */ diameter);
 
                 // Save x position before adjusting right edge for bounce animation. This keeps
                 // the dots in the same centered locations, avoiding an accordion appearance.
                 x = sTempRect.right + mGapWidth;
 
-                if (bounceAdjustment > 0) {
-                    // While the animation is shifting the active pagination dots size from
-                    // the previously active one, to the newly active dot, there is no bounce
-                    // adjustment. The bounce happens in the "Overshoot" phase of the animation.
-                    // lastPosition is used to determine when the currentPosition is just
-                    // leaving the page, or if it is in the overshoot phase.
-                    if (finalPosition == i) {
-                        if (lastPosition < finalPosition) {
-                            sTempRect.left -= bounceAdjustment;
-                        } else {
-                            sTempRect.right += bounceAdjustment;
-                        }
-                    }
-                    if ((lastPosition <= i && i < finalPosition)
-                            || (finalPosition < i && i <= lastPosition)) {
-                        if (lastPosition > finalPosition) {
-                            sTempRect.left += bounceAdjustment;
-                        } else {
-                            sTempRect.right -= bounceAdjustment;
-                        }
-                    }
-                }
+                sTempRect.left += calculateBounceLeftAdjustment(
+                        /* index= */ i,
+                        /* previousPosition= */ lastPosition,
+                        /* finalPosition= */ finalPosition,
+                        /* bounceAdjustment= */ bounceAdjustment);
+                sTempRect.right += calculateBounceRightAdjustment(
+                        /* index= */ i,
+                        /* previousPosition= */ lastPosition,
+                        /* finalPosition= */ finalPosition,
+                        /* bounceAdjustment= */ bounceAdjustment);
+
                 if (Math.round(mCurrentPosition) == i) {
                     sLastActiveRect.set(sTempRect);
                     if (mCurrentPosition == 0) {
@@ -569,8 +582,8 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
     }
 
     private static void scale(RectF rect, float factor) {
-        float horizontalAdjustment = rect.width() * (factor - 1) / 2;
-        float verticalAdjustment = rect.height() * (factor - 1) / 2;
+        float horizontalAdjustment = calculateScaleAdjustment(rect.width(), factor);
+        float verticalAdjustment = calculateScaleAdjustment(rect.height(), factor);
 
         rect.top -= verticalAdjustment;
         rect.bottom += verticalAdjustment;

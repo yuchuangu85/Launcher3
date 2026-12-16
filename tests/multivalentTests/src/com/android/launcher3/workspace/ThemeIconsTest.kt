@@ -68,6 +68,7 @@ class ThemeIconsTest : BaseLauncherActivityTest<Launcher>() {
     @Test
     @SkipOnDeviceless
     @Throws(Exception::class)
+    @DisableFlags(Flags.FLAG_ALL_APPS_SURFACE)
     fun testIconWithoutTheme() {
         setThemeEnabled(false)
         targetContext().setEmptyModelLayout()
@@ -76,7 +77,7 @@ class ThemeIconsTest : BaseLauncherActivityTest<Launcher>() {
         scrollToAppIcon(APP_NAME)
         val btv =
             launcherActivity.getFromLauncher { l: Launcher ->
-                verifyIconTheme(APP_NAME, l.appsView, false)
+                verifyIconTheme(APP_NAME, l.appsView!!, false)
             }
         launcherTestInteractions.addToWorkspace(btv!!)
         launcherActivity.executeOnLauncher { l: Launcher ->
@@ -88,6 +89,7 @@ class ThemeIconsTest : BaseLauncherActivityTest<Launcher>() {
     @SkipOnDeviceless
     @Throws(Exception::class)
     @EnableFlags(Flags.FLAG_EXPANDABLE_LONG_PRESS_MENU)
+    @DisableFlags(Flags.FLAG_ALL_APPS_SURFACE)
     fun testShortcutIconWithoutTheme() {
         setThemeEnabled(false)
         targetContext().setEmptyModelLayout()
@@ -95,7 +97,7 @@ class ThemeIconsTest : BaseLauncherActivityTest<Launcher>() {
 
         scrollToAppIcon(TEST_APP_NAME)
         val btv =
-            launcherActivity.getFromLauncher { l: Launcher -> findBtv(TEST_APP_NAME, l.appsView) }
+            launcherActivity.getFromLauncher { l: Launcher -> findBtv(TEST_APP_NAME, l.appsView!!) }
         TestUtil.runOnExecutorSync(Executors.MAIN_EXECUTOR) { btv!!.performLongClick() }
         addAppShortcut()
 
@@ -107,7 +109,7 @@ class ThemeIconsTest : BaseLauncherActivityTest<Launcher>() {
     @Test
     @SkipOnDeviceless
     @Throws(Exception::class)
-    @DisableFlags(Flags.FLAG_EXPANDABLE_LONG_PRESS_MENU)
+    @DisableFlags(Flags.FLAG_EXPANDABLE_LONG_PRESS_MENU, Flags.FLAG_ALL_APPS_SURFACE)
     fun testShortcutIconWithoutTheme_oldPopup() {
         setThemeEnabled(false)
         targetContext().setEmptyModelLayout()
@@ -115,7 +117,7 @@ class ThemeIconsTest : BaseLauncherActivityTest<Launcher>() {
 
         scrollToAppIcon(TEST_APP_NAME)
         val btv =
-            launcherActivity.getFromLauncher { l: Launcher -> findBtv(TEST_APP_NAME, l.appsView) }
+            launcherActivity.getFromLauncher { l: Launcher -> findBtv(TEST_APP_NAME, l.appsView!!) }
         TestUtil.runOnExecutorSync(Executors.MAIN_EXECUTOR) { btv!!.performLongClick() }
 
         val menuItem =
@@ -139,6 +141,7 @@ class ThemeIconsTest : BaseLauncherActivityTest<Launcher>() {
     @Test
     @SkipOnDeviceless
     @Throws(Exception::class)
+    @DisableFlags(Flags.FLAG_ALL_APPS_SURFACE)
     fun testIconWithTheme() {
         setThemeEnabled(true)
         targetContext().setEmptyModelLayout()
@@ -147,7 +150,7 @@ class ThemeIconsTest : BaseLauncherActivityTest<Launcher>() {
         scrollToAppIcon(APP_NAME)
         val btv =
             launcherActivity.getFromLauncher { l: Launcher ->
-                verifyIconTheme(APP_NAME, l.appsView, false)
+                verifyIconTheme(APP_NAME, l.appsView!!, false)
             }
 
         launcherTestInteractions.addToWorkspace(btv!!)
@@ -160,7 +163,7 @@ class ThemeIconsTest : BaseLauncherActivityTest<Launcher>() {
     @SkipOnDeviceless
     @Throws(Exception::class)
     @EnableFlags(Flags.FLAG_EXPANDABLE_LONG_PRESS_MENU)
-    @DesktopStability(flavors = LOCAL, bug = 486280969)
+    @DisableFlags(Flags.FLAG_ALL_APPS_SURFACE)
     fun testShortcutIconWithTheme() {
         setThemeEnabled(true)
         targetContext().setEmptyModelLayout()
@@ -168,7 +171,7 @@ class ThemeIconsTest : BaseLauncherActivityTest<Launcher>() {
 
         scrollToAppIcon(TEST_APP_NAME)
         val btv =
-            launcherActivity.getFromLauncher { l: Launcher -> findBtv(TEST_APP_NAME, l.appsView) }
+            launcherActivity.getFromLauncher { l: Launcher -> findBtv(TEST_APP_NAME, l.appsView!!) }
         TestUtil.runOnExecutorSync(Executors.MAIN_EXECUTOR) { btv!!.performLongClick() }
         addAppShortcut()
 
@@ -180,7 +183,7 @@ class ThemeIconsTest : BaseLauncherActivityTest<Launcher>() {
     @Test
     @SkipOnDeviceless
     @Throws(Exception::class)
-    @DisableFlags(Flags.FLAG_EXPANDABLE_LONG_PRESS_MENU)
+    @DisableFlags(Flags.FLAG_EXPANDABLE_LONG_PRESS_MENU, Flags.FLAG_ALL_APPS_SURFACE)
     fun testShortcutIconWithTheme_oldPopup() {
         setThemeEnabled(true)
         targetContext().setEmptyModelLayout()
@@ -188,7 +191,7 @@ class ThemeIconsTest : BaseLauncherActivityTest<Launcher>() {
 
         scrollToAppIcon(TEST_APP_NAME)
         val btv =
-            launcherActivity.getFromLauncher { l: Launcher -> findBtv(TEST_APP_NAME, l.appsView) }
+            launcherActivity.getFromLauncher { l: Launcher -> findBtv(TEST_APP_NAME, l.appsView!!) }
         TestUtil.runOnExecutorSync(Executors.MAIN_EXECUTOR) { btv!!.performLongClick() }
 
         val menuItem =

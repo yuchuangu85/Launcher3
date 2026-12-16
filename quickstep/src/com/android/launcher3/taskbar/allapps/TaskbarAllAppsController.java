@@ -16,12 +16,11 @@
 package com.android.launcher3.taskbar.allapps;
 
 import static com.android.launcher3.model.data.AppInfo.EMPTY_ARRAY;
-import static com.android.launcher3.taskbar.TaskbarDesktopExperienceFlags.enableCustomHeightForAllAppsOnCd;
+import static com.android.window.flags.Flags.disableTaskbarIconMenuInSplitSelect;
 
 import android.content.res.Resources;
 import android.graphics.Rect;
 import android.view.Gravity;
-import android.view.View;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -29,10 +28,12 @@ import androidx.annotation.VisibleForTesting;
 
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Flags;
+import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherModel;
 import com.android.launcher3.R;
+import com.android.launcher3.Utilities;
 import com.android.launcher3.appprediction.PredictionRowView;
-import com.android.launcher3.dragndrop.DragOptions.PreDragCondition;
+import com.android.launcher3.dagger.LauncherComponentProvider;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.taskbar.TaskbarControllers;
@@ -58,6 +59,11 @@ import java.util.Map;
  */
 public final class TaskbarAllAppsController {
 
+    @VisibleForTesting
+    static final float MAX_DESKTOP_ALL_APPS_HEIGHT_DP = 1280f;
+    @VisibleForTesting
+    static final float DESKTOP_ALL_APPS_HEIGHT_RATIO = 2.0f / 3.0f;
+
     private TaskbarControllers mControllers;
     private TaskbarUiState mTaskbarUiState;
     private @Nullable TaskbarOverlayContext mOverlayContext;
@@ -69,7 +75,6 @@ public final class TaskbarAllAppsController {
     private @NonNull AppInfo[] mApps = EMPTY_ARRAY;
     private int mAppsModelFlags;
     private @NonNull List<ItemInfo> mPredictedApps = Collections.emptyList();
-    private @Nullable List<ItemInfo> mZeroStateSearchSuggestions;
     private boolean mDisallowGlobalDrag;
     private boolean mDisallowLongClick;
     private float mTaskbarAllAppsConnectedDisplayCustomHeightMultiple;
@@ -117,8 +122,24 @@ public final class TaskbarAllAppsController {
         mDisallowGlobalDrag = disableDragForOverviewState;
     }
 
+    @VisibleForTesting
+    public boolean isDisallowGlobalDrag() {
+        if (!disableTaskbarIconMenuInSplitSelect()) {
+            return mDisallowGlobalDrag;
+        }
+        return mControllers.taskbarInteractionPolicyController.getDisallowGlobalDrag();
+    }
+
     public void setDisallowLongClick(boolean disallowLongClick) {
         mDisallowLongClick = disallowLongClick;
+    }
+
+    @VisibleForTesting
+    public boolean isDisallowLongClick() {
+        if (!disableTaskbarIconMenuInSplitSelect()) {
+            return mDisallowLongClick;
+        }
+        return mControllers.taskbarInteractionPolicyController.getDisallowLongClick();
     }
 
     /** Updates the current predictions. */
@@ -132,11 +153,6 @@ public final class TaskbarAllAppsController {
         if (mSearchSessionController != null) {
             mSearchSessionController.setZeroStatePredictedItems(predictedApps);
         }
-    }
-
-    /** Updates the current search suggestions. */
-    public void setZeroStateSearchSuggestions(List<ItemInfo> zeroStateSearchSuggestions) {
-        mZeroStateSearchSuggestions = zeroStateSearchSuggestions;
     }
 
     /** Toggles visibility of {@link TaskbarAllAppsContainerView} in the overlay window. */
@@ -155,7 +171,17 @@ public final class TaskbarAllAppsController {
         } else {
             mControllers.taskbarEduTooltipController.hide();
             mControllers.taskbarPopupController.maybeCloseMultiInstanceMenu();
+            if (Flags.fixNotificationShadeIntegration()) {
+                mControllers.taskbarActivityContext.collapseSysUiPanels();
+            }
             show(true, showKeyboard);
+        }
+    }
+
+    /** Closes the All Apps slide-in view. */
+    public void close(boolean animate) {
+        if (mSlideInView != null) {
+            mSlideInView.close(animate);
         }
     }
 
@@ -198,34 +224,31 @@ public final class TaskbarAllAppsController {
         mSearchSessionController = TaskbarSearchSessionController.newInstance(mOverlayContext);
         mOverlayContext.setSearchSessionController(mSearchSessionController);
         mSearchSessionController.setZeroStatePredictedItems(mPredictedApps);
-        if (mZeroStateSearchSuggestions != null) {
-            mSearchSessionController.setZeroStateSearchSuggestions(mZeroStateSearchSuggestions);
-        }
         mSearchSessionController.startLifecycle();
 
         mSlideInView = (TaskbarAllAppsSlideInView) mOverlayContext.getLayoutInflater().inflate(
                 R.layout.taskbar_all_apps_sheet, mOverlayContext.getDragLayer(), false);
 
-        if (!mOverlayContext.isPrimaryDisplay()
-                && enableCustomHeightForAllAppsOnCd.isTrue()) {
-            // Not doing these calculations in init because the device properties may change, for
-            // example if there's a display size setting change.
-            DeviceProfile dp = mOverlayContext.getDeviceProfile();
-            int maxAllAppsHeight = (int) Math.ceil(mTaskbarAllAppsConnectedDisplayCustomHeightLimit
-                    * dp.getDeviceProperties().getAvailableHeightPx());
-            int allAppsHeight = (int) Math.ceil(dp.getAllAppsProfile().getCellHeightPx()
-                    * mTaskbarAllAppsConnectedDisplayCustomHeightMultiple
-                    * dp.getAllAppsProfile().getNumShownAllAppsColumns());
+        // Height proportional to screen height (2/3) starting from the taskbar in desktops
+        DeviceProfile dp = mOverlayContext.getDeviceProfile();
+        boolean isDesktopDevice = dp.inv.deviceType == InvariantDeviceProfile.TYPE_DESKTOP;
 
-            // If the desired height of all apps is greater than the limit then continue with
-            // fullscreen all apps.
-            if (allAppsHeight <= maxAllAppsHeight) {
-                BaseDragLayer.LayoutParams lp =
-                        (BaseDragLayer.LayoutParams) mSlideInView.getLayoutParams();
-                Rect padding = dp.getAllAppsProfile().getPadding();
-                lp.height = allAppsHeight + padding.top + padding.bottom;
-                lp.gravity = Gravity.BOTTOM;
-            }
+        if (isDesktopDevice || !mOverlayContext.isPrimaryDisplay()) {
+            int screenHeight = dp.getDeviceProperties().getHeightPx();
+            int maxAllAppsHeight =
+                    Utilities.dpToPx(MAX_DESKTOP_ALL_APPS_HEIGHT_DP, mOverlayContext);
+            int allAppsHeight =
+                    Math.min(maxAllAppsHeight,
+                                    (int) (screenHeight * DESKTOP_ALL_APPS_HEIGHT_RATIO));
+            BaseDragLayer.LayoutParams lp =
+                    (BaseDragLayer.LayoutParams) mSlideInView.getLayoutParams();
+            // Retrieve layout paddings. padding.top represents the top spacing offset of the All
+            // Apps container, which is subtracted from the container bounds during layout to
+            // position the visible sheet. We add padding.top to the container height so the visible
+            // card is exactly 2/3rds.
+            Rect padding = dp.getAllAppsProfile().getPadding();
+            lp.height = Math.min(screenHeight, allAppsHeight + padding.top + padding.bottom);
+            lp.gravity = Gravity.BOTTOM;
         }
 
         // Ensures All Apps gets touch events in case it is not the top floating view. Floating
@@ -252,8 +275,17 @@ public final class TaskbarAllAppsController {
         // Create a shared drag layer between taskbar and taskbarAllApps so that when dragging
         // starts and taskbarAllApps can close, but the drag layer that the view is being dragged in
         // doesn't also close
-        mOverlayContext.getDragController().setDisallowGlobalDrag(mDisallowGlobalDrag);
-        mOverlayContext.getDragController().setDisallowLongClick(mDisallowLongClick);
+        if (!disableTaskbarIconMenuInSplitSelect()) {
+            mOverlayContext.getDragController().setDisallowGlobalDrag(mDisallowGlobalDrag);
+            mOverlayContext.getDragController().setDisallowLongClick(mDisallowLongClick);
+        }
+
+        if (Flags.enableCloseSystemWindowsOnShowTaskbarAllApps()) {
+            LauncherComponentProvider
+                    .get(mOverlayContext.asContext())
+                    .getTaskUtils()
+                    .closeSystemWindowsAsync("allApps");
+        }
     }
 
     private void cleanUpOverlay() {
@@ -264,8 +296,8 @@ public final class TaskbarAllAppsController {
         // removed here as this is a special case that we remove the all apps panel.
         if (mAppsView != null && mOverlayContext != null
                 && mAppsView.getSearchUiDelegate().isSearchBarFloating()) {
-            mOverlayContext.getDragLayer().removeView(mAppsView.getSearchView());
             mAppsView.getSearchUiDelegate().onDestroySearchBar();
+            mOverlayContext.getDragLayer().removeView(mAppsView.getSearchView());
         }
         if (mSearchSessionController != null) {
             mSearchSessionController.onDestroy();
@@ -298,11 +330,4 @@ public final class TaskbarAllAppsController {
         return mAppsView.getActiveRecyclerView().computeVerticalScrollOffset();
     }
 
-    /** @see TaskbarSearchSessionController#createPreDragConditionForSearch(View) */
-    @Nullable
-    public PreDragCondition createPreDragConditionForSearch(View view) {
-        return mSearchSessionController != null
-                ? mSearchSessionController.createPreDragConditionForSearch(view)
-                : null;
-    }
 }

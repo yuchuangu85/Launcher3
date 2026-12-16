@@ -28,13 +28,17 @@ import androidx.annotation.Nullable;
 
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.InsettableFrameLayout.LayoutParams;
+import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.R;
+import com.android.launcher3.dragndrop.DragOnLongClickListener;
+import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.popup.PopupDataProvider;
 import com.android.launcher3.taskbar.BaseTaskbarContext;
 import com.android.launcher3.taskbar.TaskbarActivityContext;
 import com.android.launcher3.taskbar.TaskbarControllers;
 import com.android.launcher3.taskbar.TaskbarCustomActionsListener;
 import com.android.launcher3.taskbar.TaskbarDragController;
+import com.android.launcher3.taskbar.TaskbarInteractionPolicyController;
 import com.android.launcher3.taskbar.TaskbarPopupController;
 import com.android.launcher3.taskbar.TaskbarUIController;
 import com.android.launcher3.taskbar.allapps.TaskbarAllAppsContainerView;
@@ -42,11 +46,13 @@ import com.android.launcher3.taskbar.allapps.TaskbarSearchSessionController;
 import com.android.launcher3.taskbar.bubbles.DragToBubbleController;
 import com.android.launcher3.touch.CustomActionsListener;
 import com.android.launcher3.util.NavigationMode;
+import com.android.launcher3.util.SplitConfigurationOptions.SplitPositionOption;
 import com.android.launcher3.util.SplitConfigurationOptions.SplitSelectSource;
 import com.android.launcher3.util.WindowBlurState;
 import com.android.systemui.shared.system.BlurUtils;
 
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * Window context for the taskbar overlays such as All Apps and EDU.
@@ -63,9 +69,9 @@ public class TaskbarOverlayContext extends BaseTaskbarContext {
     private FrameLayout mBubbleBarDropViewContainer;
     private final Optional<DragToBubbleController> mDragToBubbleController;
     private final TaskbarPopupController mPopupController;
+    private final TaskbarInteractionPolicyController mInteractionPolicyController;
 
     private final int mStashedTaskbarHeight;
-    private final TaskbarUIController mUiController;
 
     private @Nullable TaskbarSearchSessionController mSearchSessionController;
 
@@ -78,6 +84,7 @@ public class TaskbarOverlayContext extends BaseTaskbarContext {
         mOverlayController = controllers.taskbarOverlayController;
         mDragToBubbleController = controllers.bubbleControllers.map(c -> c.dragToBubbleController);
         mPopupController = controllers.taskbarPopupController;
+        mInteractionPolicyController = controllers.taskbarInteractionPolicyController;
         mDragController = new TaskbarDragController(this);
         // We don't query isDragging from DragController attached to TaskbarOverlayContext. Instead
         // we only query it from DragController attached to TaskbarControllers. Thus we don't pass
@@ -89,8 +96,11 @@ public class TaskbarOverlayContext extends BaseTaskbarContext {
         // Apply the blur or blur fallback style to the current theme.
         getTheme().applyStyle(R.style.AllAppsBlurStyle, true);
 
-        mUiController = controllers.uiController;
         onViewCreated();
+    }
+
+    private TaskbarUIController getUiController() {
+        return mTaskbarContext.getControllers().uiController;
     }
 
     /** Called when the controller is destroyed. */
@@ -107,6 +117,11 @@ public class TaskbarOverlayContext extends BaseTaskbarContext {
     public void setSearchSessionController(
             @Nullable TaskbarSearchSessionController searchSessionController) {
         mSearchSessionController = searchSessionController;
+    }
+
+    /** Returns {@code true} if All Apps should use a floating sheet layout. */
+    public boolean shouldAllAppsUseFloatingSheet() {
+        return getDeviceProfile().inv.deviceType == InvariantDeviceProfile.TYPE_DESKTOP;
     }
 
     int getStashedTaskbarHeight() {
@@ -143,6 +158,11 @@ public class TaskbarOverlayContext extends BaseTaskbarContext {
     }
 
     @Override
+    public TaskbarInteractionPolicyController getInteractionPolicyController() {
+        return mInteractionPolicyController;
+    }
+
+    @Override
     public TaskbarAllAppsContainerView getAppsView() {
         return mDragLayer.findViewById(R.id.apps_view);
     }
@@ -159,8 +179,8 @@ public class TaskbarOverlayContext extends BaseTaskbarContext {
     }
 
     @Override
-    public View.OnLongClickListener getAllAppsItemLongClickListener() {
-        return mDragController::startDragOnLongClick;
+    public DragOnLongClickListener getAllAppsItemLongClickListener() {
+        return mDragController.getDragOnLongClickListener();
     }
 
     @Override
@@ -169,8 +189,13 @@ public class TaskbarOverlayContext extends BaseTaskbarContext {
     }
 
     @Override
+    public SplitPositionOption getSupportedSplitPosition() {
+        return getUiController().getSupportedSplitPosition();
+    }
+
+    @Override
     public void startSplitSelection(SplitSelectSource splitSelectSource) {
-        mUiController.startSplitSelection(splitSelectSource);
+        getUiController().startSplitSelection(splitSelectSource);
     }
 
     @Override
@@ -214,6 +239,11 @@ public class TaskbarOverlayContext extends BaseTaskbarContext {
     }
 
     @Override
+    public boolean canAddWorkspaceShortcut() {
+        return getUiController().canAddWorkspaceShortcut();
+    }
+
+    @Override
     public void onDragStart() {
         mDragToBubbleController.ifPresent(c -> {
             setupBubbleBarDropViewContainer();
@@ -235,6 +265,18 @@ public class TaskbarOverlayContext extends BaseTaskbarContext {
         mPopupController.show(icon);
     }
 
+    /**
+     * Closes the multi-instance menu if it is currently open.
+     * @return true if the menu was open and closed, false otherwise.
+     */
+    public boolean maybeCloseMultiInstanceMenu() {
+        if (mPopupController.isManageWindowsViewOpen()) {
+            mPopupController.maybeCloseMultiInstanceMenu();
+            return true;
+        }
+        return false;
+    }
+
     @Override
     public void onSplitScreenMenuButtonClicked() {
     }
@@ -248,5 +290,11 @@ public class TaskbarOverlayContext extends BaseTaskbarContext {
         LayoutParams lp = new LayoutParams(MATCH_PARENT, MATCH_PARENT);
         lp.ignoreInsets = true;
         mBubbleBarDropViewContainer.setLayoutParams(lp);
+    }
+
+    @Override
+    public void addToWorkspace(
+            ItemInfo item, boolean accessibility, @Nullable Consumer<Boolean> callback) {
+        getUiController().addToWorkspace(item, accessibility, callback);
     }
 }

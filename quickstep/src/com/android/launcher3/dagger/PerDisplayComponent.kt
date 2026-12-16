@@ -18,13 +18,16 @@ package com.android.launcher3.dagger
 
 import android.content.Context
 import android.view.Display
+import com.android.launcher3.secondarydisplay.SecondaryDisplayLauncher
 import com.android.launcher3.taskbar.customization.TaskbarFeatureEvaluator
-import com.android.quickstep.FallbackWindowInterface
+import com.android.launcher3.util.ContextTracker.ActivityTracker
 import com.android.quickstep.RecentsAnimationDeviceState
+import com.android.quickstep.RecentsSurfaceInterface
 import com.android.quickstep.RotationTouchHelper
 import com.android.quickstep.TaskAnimationManager
-import com.android.quickstep.window.RecentsWindowManager
-import com.android.quickstep.window.RecentsWindowTracker
+import com.android.quickstep.util.WidgetPickerTracker
+import com.android.quickstep.window.RecentsSurfaceManager
+import com.android.quickstep.window.RecentsSurfaceTracker
 import dagger.BindsInstance
 import dagger.Subcomponent
 
@@ -37,16 +40,18 @@ import dagger.Subcomponent
 @Subcomponent(modules = [PerDisplayObjectsModule::class])
 interface PerDisplayComponent {
     // Factories for container objects that create components bound to a specific display.
-    // e.g. RecentsWindowManager for creating RecentsComponent.
-    val recentsWindowManager: RecentsWindowManager
+    // e.g. RecentsSurfaceManager for creating RecentsComponent.
+    val recentsSurfaceManager: RecentsSurfaceManager
 
     // Shared components between multiple components like Recents and Gesture Nav.
     // Ideally only interfaces should be provided.
     val recentsAnimationDeviceState: RecentsAnimationDeviceState
     val taskAnimationManager: TaskAnimationManager
     val rotationTouchHelper: RotationTouchHelper
-    val recentsWindowTracker: RecentsWindowTracker
-    val fallbackWindowInterface: FallbackWindowInterface
+    val recentsSurfaceTracker: RecentsSurfaceTracker
+    val widgetPickerTracker: WidgetPickerTracker
+    val secondaryDisplayLauncherTracker: ActivityTracker<SecondaryDisplayLauncher>
+    val recentsSurfaceInterface: RecentsSurfaceInterface
 
     @WindowContext fun getWindowContext(): Context
 

@@ -29,8 +29,8 @@ import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
 import android.view.accessibility.AccessibilityEvent;
 
-import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.icons.BitmapInfo;
@@ -53,6 +53,7 @@ public class IconButtonView extends BubbleTextView {
     private final MultiTranslateDelegate mTranslateDelegate =
             new MultiTranslateDelegate(this, MY_COUNT, MultiTranslateDelegate.COUNT);
 
+
     public IconButtonView(Context context) {
         this(context, null);
     }
@@ -68,16 +69,23 @@ public class IconButtonView extends BubbleTextView {
         Drawable fg = a.getDrawable(0);
         a.recycle();
 
-        ColorStateList tintList = getBackgroundTintList();
-        int tint = tintList == null ? Color.WHITE : tintList.getDefaultColor();
+        ColorStateList bgTintList = getBackgroundTintList();
+        int bgTint = bgTintList == null ? Color.WHITE : bgTintList.getDefaultColor();
 
         if (fg == null) {
             fg = new ColorDrawable(Color.TRANSPARENT);
         }
+
         setIcon(new FastBitmapDrawable(
                 BitmapInfo.LOW_RES_INFO,
                 IconShape.EMPTY,
-                new IconDelegateFactory(tint, fg)));
+                new IconDelegateFactory(bgTint, fg)));
+
+        ColorStateList fgTintList = getForegroundTintList();
+        if (fgTintList != null) {
+            fg.setTintList(fgTintList);
+            fg.setState(getDrawableState());
+        }
     }
 
     @Override
@@ -88,19 +96,39 @@ public class IconButtonView extends BubbleTextView {
 
     /** Sets given Drawable as icon */
     public void setIconDrawable(@NonNull Drawable drawable) {
-        ColorStateList tintList = getBackgroundTintList();
-        int tint = tintList == null ? Color.WHITE : tintList.getDefaultColor();
+        ColorStateList bgTintList = getBackgroundTintList();
+        int bgTint = bgTintList == null ? Color.WHITE : bgTintList.getDefaultColor();
         setIcon(new FastBitmapDrawable(
                 BitmapInfo.LOW_RES_INFO,
                 IconShape.EMPTY,
-                new IconDelegateFactory(tint, drawable)));
+                new IconDelegateFactory(bgTint, drawable)));
+        // Apply the existing foreground tint list to the new drawable.
+        ColorStateList fgTintList = getForegroundTintList();
+        if (fgTintList != null) {
+            drawable.setTintList(fgTintList);
+            drawable.setState(getDrawableState());
+        }
     }
 
-    /** Updates the color of the icon's foreground layer. */
-    public void setForegroundTint(@ColorInt int tintColor) {
+    @Override
+    public void setForegroundTintList(@Nullable ColorStateList tint) {
+        super.setForegroundTintList(tint);
         FastBitmapDrawable icon = getIcon();
         if (icon != null && (icon.getDelegate() instanceof IconDelegate delegate)) {
-            delegate.mFg.setTint(tintColor);
+            delegate.mFg.setTintList(tint);
+            delegate.mFg.setState(getDrawableState());
+            invalidate();
+        }
+    }
+
+    @Override
+    protected void drawableStateChanged() {
+        super.drawableStateChanged();
+        FastBitmapDrawable icon = getIcon();
+        if (icon != null && (icon.getDelegate() instanceof IconDelegate delegate)) {
+            if (delegate.mFg.setState(getDrawableState())) {
+                invalidate();
+            }
         }
     }
 

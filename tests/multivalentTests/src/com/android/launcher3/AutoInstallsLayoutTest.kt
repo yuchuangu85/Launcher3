@@ -155,6 +155,20 @@ class AutoInstallsLayoutTest {
     }
 
     @Test
+    fun parseLayout_withRestoreMetadata_setsBothLauncherPrefs() {
+        val testDevice = "my_custom_test_device"
+        LauncherLayoutBuilder(sourceDevice = testDevice, allAppsVerticalGestureEduRequired = true)
+            .atWorkspace(1, 1, 0)
+            .putApp("p1", "c1")
+            .toAutoInstallsLayout()
+            .loadLayout(db)
+
+        val prefs = LauncherPrefs.get(targetContext)
+        assertThat(prefs.get(LauncherPrefs.RESTORED_SOURCE_DEVICE)).isEqualTo(testDevice)
+        assertThat(prefs.get(LauncherPrefs.ALL_APPS_VERTICAL_GESTURE_EDU_REQUIRED)).isTrue()
+    }
+
+    @Test
     fun items_added_to_folder() {
         LauncherLayoutBuilder()
             .atHotseat(1)

@@ -5,6 +5,7 @@ import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_A
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_BACK_DISABLED;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_BOUNCER_SHOWING;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_DEVICE_DOZING;
+import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_STATUS_BAR_KEYGUARD_GOING_AWAY;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING_OCCLUDED;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_WAKEFULNESS_MASK;
@@ -13,6 +14,8 @@ import static com.android.systemui.shared.system.QuickStepContract.WAKEFULNESS_A
 import android.app.KeyguardManager;
 
 import com.android.launcher3.AbstractFloatingView;
+import com.android.launcher3.InvariantDeviceProfile;
+import com.android.launcher3.display.DisplayController;
 import com.android.quickstep.util.SystemUiFlagUtils;
 import com.android.systemui.shared.system.QuickStepContract;
 import com.android.systemui.shared.system.QuickStepContract.SystemUiStateFlags;
@@ -48,8 +51,10 @@ public class TaskbarKeyguardController implements TaskbarControllers.LoggableTas
         mKeyguardSysuiFlags = interestingKeyguardFlags;
 
         boolean bouncerShowing = (systemUiStateFlags & SYSUI_STATE_BOUNCER_SHOWING) != 0;
-        boolean keyguardShowing = (systemUiStateFlags & SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING)
-                != 0;
+        boolean keyguardShowing =
+                (systemUiStateFlags & SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING) != 0;
+        boolean keyguardGoingAway =
+                (systemUiStateFlags & SYSUI_STATE_STATUS_BAR_KEYGUARD_GOING_AWAY) != 0;
         boolean keyguardOccluded =
                 (systemUiStateFlags & SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING_OCCLUDED) != 0;
         boolean dozing = (systemUiStateFlags & SYSUI_STATE_DEVICE_DOZING) != 0;
@@ -57,7 +62,11 @@ public class TaskbarKeyguardController implements TaskbarControllers.LoggableTas
 
         mBouncerShowing = bouncerShowing;
 
-        mNavbarButtonsViewController.setKeyguardVisible(keyguardShowing || dozing,
+        boolean isDesktopMode = DisplayController.getInfo(mContext).getDeviceType()
+                == InvariantDeviceProfile.TYPE_DESKTOP;
+        boolean isKeyguardVisible = isDesktopMode ?
+                (keyguardShowing && !keyguardGoingAway) : keyguardShowing;
+        mNavbarButtonsViewController.setKeyguardVisible(isKeyguardVisible || dozing,
                 keyguardOccluded);
         updateIconsForBouncer();
 

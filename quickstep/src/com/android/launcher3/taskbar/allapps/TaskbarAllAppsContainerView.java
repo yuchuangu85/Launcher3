@@ -20,6 +20,7 @@ import android.util.AttributeSet;
 
 import androidx.annotation.Nullable;
 
+import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.allapps.ActivityAllAppsContainerView;
 import com.android.launcher3.taskbar.overlay.TaskbarOverlayContext;
 
@@ -54,6 +55,32 @@ public class TaskbarAllAppsContainerView extends
     public boolean isInAllApps() {
         // All apps is always open
         return true;
+    }
+
+    @Override
+    protected float[] getAllAppsSheetCornerRadii(float cornerRadius) {
+        if (mActivityContext.shouldAllAppsUseFloatingSheet()) {
+            return new float[]{
+                    cornerRadius, cornerRadius,
+                    cornerRadius, cornerRadius,
+                    cornerRadius, cornerRadius,
+                    cornerRadius, cornerRadius
+            };
+        }
+        return super.getAllAppsSheetCornerRadii(cornerRadius);
+    }
+
+    @Override
+    protected void applyAdapterSideAndBottomPaddings(DeviceProfile grid) {
+        if (mActivityContext.shouldAllAppsUseFloatingSheet()) {
+            mAH.forEach(adapterHolder -> applyAdapterPadding(
+                    adapterHolder,
+                    grid.getAllAppsProfile().getPadding().left,
+                    grid.getAllAppsProfile().getPadding().right,
+                    0));
+        } else {
+            super.applyAdapterSideAndBottomPaddings(grid);
+        }
     }
 
     interface OnInvalidateHeaderListener {

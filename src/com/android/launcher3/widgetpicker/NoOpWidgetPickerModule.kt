@@ -16,6 +16,8 @@
 
 package com.android.launcher3.widgetpicker
 
+import com.android.launcher3.widgetpicker.datasource.WidgetCreatorAppPackageProvider
+import com.android.launcher3.widgetpicker.datasource.WidgetCreatorAppPackageProviderImpl
 import dagger.Binds
 import dagger.Module
 
@@ -27,4 +29,9 @@ import dagger.Module
 interface NoOpWidgetPickerModule {
     @Binds
     fun bindWidgetPickerWrapper(noOp: NoOpWidgetPickerComposeWrapper): WidgetPickerComposeWrapper
+
+    @Binds
+    fun bindWidgetCreatorAppPackageProvider(
+        impl: WidgetCreatorAppPackageProviderImpl
+    ): WidgetCreatorAppPackageProvider
 }

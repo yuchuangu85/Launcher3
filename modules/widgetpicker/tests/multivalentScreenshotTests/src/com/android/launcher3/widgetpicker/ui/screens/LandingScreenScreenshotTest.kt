@@ -24,6 +24,7 @@ import com.android.launcher3.widgetpicker.dagger.DaggerScreenshotTestComponent
 import com.android.launcher3.widgetpicker.goldenpathmanager.WidgetPickerGoldenPathManager
 import com.android.launcher3.widgetpicker.shared.model.SheetStyle
 import com.android.launcher3.widgetpicker.shared.model.WidgetHostInfo
+import com.android.launcher3.widgetpicker.ui.CreateButtonProvider
 import com.android.launcher3.widgetpicker.ui.NoOpWidgetPickerCuiReporter
 import com.android.launcher3.widgetpicker.ui.WidgetInteractionInfo
 import com.android.launcher3.widgetpicker.ui.WidgetPickerEventListeners
@@ -33,6 +34,7 @@ import com.android.launcher3.widgetpicker.ui.testdata.ScreenshotTestWidgetAppIco
 import com.android.launcher3.widgetpicker.ui.testdata.ScreenshotTestWidgetUsersRepository
 import com.android.launcher3.widgetpicker.ui.testdata.ScreenshotTestWidgetsRepository
 import com.android.launcher3.widgetpicker.ui.theme.WidgetPickerTheme
+import com.android.systemui.dynamiccolors.DynamicColorsVersion
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -48,7 +50,7 @@ import platform.test.screenshot.DesktopMinimal
 import platform.test.screenshot.DeviceEmulationSpec
 import platform.test.screenshot.Displays
 import platform.test.screenshot.getEmulatedDevicePathConfig
-import platform.test.screenshot.utils.compose.ComposeScreenshotTestRule
+import platform.test.screenshot.utils.compose.createComposeScreenshotTestRule
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(ParameterizedAndroidJunit4::class)
@@ -57,19 +59,21 @@ class LandingScreenScreenshotTest(emulationSpec: DeviceEmulationSpec) {
 
     @get:Rule(order = 1)
     val screenshotRule =
-        ComposeScreenshotTestRule(
+        createComposeScreenshotTestRule(
             emulationSpec,
             WidgetPickerGoldenPathManager(getEmulatedDevicePathConfig(emulationSpec)),
+            dynamicColorsVersion = DynamicColorsVersion.V1,
         )
 
     private val testData =
         ScreenshotTestData(
-            screenWidth = emulationSpec.display.width,
-            screenHeight = emulationSpec.display.height,
+            screenWidth = emulationSpec.display.naturalWidth,
+            screenHeight = emulationSpec.display.naturalHeight,
         )
     private val usersRepository = ScreenshotTestWidgetUsersRepository()
     private val widgetsRepository = ScreenshotTestWidgetsRepository(testData)
     private val widgetAppIconsRepository = ScreenshotTestWidgetAppIconsRepository(testData)
+    private val createButtonProvider = CreateButtonProvider()
 
     private val testDispatcher = UnconfinedTestDispatcher()
     private val testScope = TestScope(testDispatcher)
@@ -85,6 +89,7 @@ class LandingScreenScreenshotTest(emulationSpec: DeviceEmulationSpec) {
                 widgetUsersRepository = usersRepository,
                 widgetAppIconsRepository = widgetAppIconsRepository,
                 widgetsRepository = widgetsRepository,
+                createButtonProvider = createButtonProvider,
                 widgetHostInfo =
                     if (isDesktop) {
                         TestWidgetHostInfo.copy(sheetStyle = SheetStyle.FLOATING_SHEET)
@@ -96,70 +101,65 @@ class LandingScreenScreenshotTest(emulationSpec: DeviceEmulationSpec) {
     }
 
     @Test
-    fun fullCatalog_landingScreen_featuredSection() =
-        testScope.runTest {
-            val widgetPickerComponent = createWidgetPickerComponent()
-            screenshotRule.screenshotTest(
-                goldenIdentifier = "fullCatalog_landingScreen_featuredSection",
-                beforeScreenshot = {
-                    advanceUntilIdle()
-                    runCurrent()
-                },
-            ) {
-                WidgetPickerTheme {
-                    widgetPickerComponent
-                        .getFullWidgetsCatalog()
-                        .Content(
-                            eventListeners = NoOpEventListener,
-                            cuiReporter = NoOpWidgetPickerCuiReporter(),
-                            hostStateProvider = NoOpWidgetPickerHostStateProvider(),
-                        )
-                }
+    fun fullCatalog_landingScreen_featuredSection() = testScope.runTest {
+        val widgetPickerComponent = createWidgetPickerComponent()
+        screenshotRule.screenshotTest(
+            goldenIdentifier = "fullCatalog_landingScreen_featuredSection",
+            beforeScreenshot = {
+                advanceUntilIdle()
+                runCurrent()
+            },
+        ) {
+            WidgetPickerTheme {
+                widgetPickerComponent
+                    .getFullWidgetsCatalog()
+                    .Content(
+                        eventListeners = NoOpEventListener,
+                        cuiReporter = NoOpWidgetPickerCuiReporter(),
+                        hostStateProvider = NoOpWidgetPickerHostStateProvider(),
+                    )
             }
         }
+    }
 
     @Test
-    fun fullCatalog_landingScreen_browseSection() =
-        testScope.runTest {
-            val widgetPickerComponent = createWidgetPickerComponent()
-            screenshotRule.screenshotTest(
-                goldenIdentifier = "fullCatalog_landingScreen_browseSection",
-                beforeScreenshot = {
-                    advanceUntilIdle()
-                    runCurrent()
+    fun fullCatalog_landingScreen_browseSection() = testScope.runTest {
+        val widgetPickerComponent = createWidgetPickerComponent()
+        screenshotRule.screenshotTest(
+            goldenIdentifier = "fullCatalog_landingScreen_browseSection",
+            beforeScreenshot = {
+                advanceUntilIdle()
+                runCurrent()
 
-                    val isSinglePane =
-                        screenshotRule.composeRule
-                            .onAllNodes(hasText(BROWSE_TAB_LABEL))
-                            .fetchSemanticsNodes(atLeastOneRootRequired = false)
-                            .isNotEmpty()
-
-                    if (isSinglePane) {
-                        screenshotRule.composeRule
-                            .onNode(hasText(BROWSE_TAB_LABEL))
-                            .assertExists()
-                            .performClick()
-                        advanceUntilIdle()
-                        runCurrent()
-                    }
-
+                val isSinglePane =
                     screenshotRule.composeRule
-                        .onNode(hasText("App 2"))
+                        .onAllNodes(hasText(BROWSE_TAB_LABEL))
+                        .fetchSemanticsNodes(atLeastOneRootRequired = false)
+                        .isNotEmpty()
+
+                if (isSinglePane) {
+                    screenshotRule.composeRule
+                        .onNode(hasText(BROWSE_TAB_LABEL))
                         .assertExists()
                         .performClick()
-                },
-            ) {
-                WidgetPickerTheme {
-                    widgetPickerComponent
-                        .getFullWidgetsCatalog()
-                        .Content(
-                            eventListeners = NoOpEventListener,
-                            cuiReporter = NoOpWidgetPickerCuiReporter(),
-                            hostStateProvider = NoOpWidgetPickerHostStateProvider(),
-                        )
+                    advanceUntilIdle()
+                    runCurrent()
                 }
+
+                screenshotRule.composeRule.onNode(hasText("App 2")).assertExists().performClick()
+            },
+        ) {
+            WidgetPickerTheme {
+                widgetPickerComponent
+                    .getFullWidgetsCatalog()
+                    .Content(
+                        eventListeners = NoOpEventListener,
+                        cuiReporter = NoOpWidgetPickerCuiReporter(),
+                        hostStateProvider = NoOpWidgetPickerHostStateProvider(),
+                    )
             }
         }
+    }
 
     companion object {
         private const val BROWSE_TAB_LABEL = "Browse"

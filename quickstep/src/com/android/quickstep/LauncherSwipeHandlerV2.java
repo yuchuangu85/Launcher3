@@ -79,7 +79,9 @@ public class LauncherSwipeHandlerV2 extends AbsSwipeUpHandler<
             boolean continuingLastGesture,
             InputConsumerController inputConsumer,
             MSDLPlayerWrapper msdlPlayerWrapper,
-            int displayId) {
+            int displayId,
+            DesktopVisibilityController desktopVisibilityController,
+            TaskViewUtils taskViewUtils) {
         super(context,
                 taskAnimationManager,
                 deviceState,
@@ -88,7 +90,9 @@ public class LauncherSwipeHandlerV2 extends AbsSwipeUpHandler<
                 continuingLastGesture,
                 inputConsumer,
                 msdlPlayerWrapper,
-                displayId);
+                displayId,
+                desktopVisibilityController,
+                taskViewUtils);
     }
 
 
@@ -418,7 +422,8 @@ public class LauncherSwipeHandlerV2 extends AbsSwipeUpHandler<
         protected void playScalingRevealAnimation() {
             if (mContainer != null) {
                 new ScalingWorkspaceRevealAnim(mContainer, mSiblingAnimation,
-                        getWindowTargetRect(), true /* playAlphaReveal */,
+                        getWindowTargetRect(), true /* startImminent */,
+                        true /* forceScalingAnimation */, true /* playAlphaReveal */,
                         true /* playBlur */).start();
             }
         }
@@ -463,7 +468,9 @@ public class LauncherSwipeHandlerV2 extends AbsSwipeUpHandler<
             if (mContainer != null) {
                 new ScalingWorkspaceRevealAnim(
                         mContainer, null /* siblingAnimation */, null /* windowTargetRect */,
-                        true /* playAlphaReveal */, true /* playBlur */).start();
+                        true /* startImminent */, true /* forceScalingAnimation */,
+                        true /* playAlphaReveal */, true /* playBlur */)
+                        .start();
             }
         }
     }

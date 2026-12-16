@@ -27,7 +27,6 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import com.android.launcher3.Flags;
 import com.android.launcher3.LauncherSettings;
 import com.android.launcher3.LauncherSettings.Favorites;
 import com.android.launcher3.Utilities;
@@ -37,7 +36,6 @@ import com.android.launcher3.pm.UserCache;
 import com.android.launcher3.shortcuts.ShortcutKey;
 import com.android.launcher3.util.ApiWrapper;
 import com.android.launcher3.util.ContentWriter;
-import com.android.wm.shell.shared.bubbles.BubbleFlagHelper;
 
 import java.util.Arrays;
 
@@ -190,9 +188,7 @@ public class WorkspaceItemInfo extends ItemInfoWithIcon {
 
     public void updateFromDeepShortcutInfo(@NonNull final ShortcutInfo shortcutInfo,
             @NonNull final Context context) {
-        if (BubbleFlagHelper.enableCreateAnyBubble()) {
-            mShortcutInfo = shortcutInfo;
-        }
+        mShortcutInfo = shortcutInfo;
         // {@link ShortcutInfo#getActivity} can change during an update. Recreate the intent
         intent = ShortcutKey.makeIntent(shortcutInfo);
         title = shortcutInfo.getShortLabel();
@@ -226,6 +222,8 @@ public class WorkspaceItemInfo extends ItemInfoWithIcon {
         Person[] persons = ApiWrapper.INSTANCE.get(context).getPersons(shortcutInfo);
         personKeys = persons.length == 0 ? Utilities.EMPTY_STRING_ARRAY
             : Arrays.stream(persons).map(Person::getKey).sorted().toArray(String[]::new);
+        runtimeStatusFlags &= ~FLAG_DISABLED_NOT_AVAILABLE;
+        runtimeStatusFlags &= ~FLAG_SHOW_DOWNLOAD_PROGRESS_MASK;
     }
 
     @Nullable

@@ -23,7 +23,7 @@ import static android.view.RoundedCorner.POSITION_BOTTOM_RIGHT;
 import static com.android.launcher3.MotionEventsUtils.isTrackpadMotionEvent;
 import static com.android.launcher3.taskbar.TaskbarAutohideSuspendController.FLAG_AUTOHIDE_SUSPEND_TOUCHING;
 import static com.android.launcher3.util.Executors.getTaskbarUiThread;
-import static com.android.systemui.shared.Flags.cursorHotCorner;
+import static com.android.window.flags.Flags.enableDesktopTaskbarInFullscreenMode;
 
 import android.graphics.PointF;
 import android.graphics.Rect;
@@ -38,7 +38,7 @@ import android.view.VelocityTracker;
 import androidx.annotation.Nullable;
 import androidx.annotation.Px;
 
-import com.android.launcher3.DeviceProfile;
+import com.android.launcher3.deviceprofile.DeviceProperties;
 import com.android.launcher3.taskbar.TaskbarApiProxy;
 import com.android.launcher3.taskbar.TaskbarUiState;
 import com.android.launcher3.touch.OverScroll;
@@ -71,6 +71,7 @@ public class TaskbarUnstashInputConsumer extends DelegateInputConsumer {
     private final int mTaskbarNavThresholdY;
     private final boolean mIsTaskbarAllAppsOpen;
     private boolean mHasPassedTaskbarNavThreshold;
+    private boolean mUnstashedTaskbarForHover = false;
     private final int mTouchSlop;
 
     private final PointF mDownPos = new PointF();
@@ -82,6 +83,7 @@ public class TaskbarUnstashInputConsumer extends DelegateInputConsumer {
     private boolean mIsStashedTaskbarHovered = false;
     private final Rect mStashedTaskbarHandleBounds = new Rect();
     private final Rect mBottomEdgeBounds = new Rect();
+    private final Rect mExpectedUnstashedTaskbarBounds = new Rect();
     private final int mBottomScreenEdge;
     private final int mStashedTaskbarBottomEdge;
     private final GestureState mGestureState;
@@ -113,11 +115,10 @@ public class TaskbarUnstashInputConsumer extends DelegateInputConsumer {
         boolean pinnedTaskbarWithAutoStashing =
                 mTaskbarApiProxy.shouldAllowTaskbarToAutoStash() && !mIsTransientTaskbar;
 
-        DeviceProfile deviceProfile = mTaskbarUiState.getDeviceProfile();
         mTaskbarNavThreshold = pinnedTaskbarWithAutoStashing ? 0 : getTaskbarNavThreshold();
 
         mTaskbarNavThresholdY =
-                deviceProfile.getDeviceProperties().getHeightPx() - mTaskbarNavThreshold;
+                mTaskbarUiState.getDeviceProperties().getHeightPx() - mTaskbarNavThreshold;
         mIsTaskbarAllAppsOpen = isTaskbarAllAppsOpen();
 
         mTaskbarSlowVelocityYThreshold = getTaskbarSlowVelocityYThreshold();
@@ -192,7 +193,7 @@ public class TaskbarUnstashInputConsumer extends DelegateInputConsumer {
                             if (!mHasPassedTaskbarNavThreshold && passedTaskbarNavThreshold
                                     && !mGestureState.isInExtendedSlopRegion()) {
                                 mHasPassedTaskbarNavThreshold = true;
-                                mTaskbarApiProxy.onSwipeToUnstashTaskbar(true);
+                                mTaskbarApiProxy.onUnstashTaskbar(false);
                             }
                             if (dY < 0) {
                                 dY = -OverScroll.dampedScroll(-dY, mTaskbarNavThresholdY);
@@ -273,6 +274,12 @@ public class TaskbarUnstashInputConsumer extends DelegateInputConsumer {
      */
     @Override
     public void onHoverEvent(MotionEvent ev) {
+        if (mTaskbarApiProxy != null && enableDesktopTaskbarInFullscreenMode()
+                && mUnstashedTaskbarForHover && isHoverEventOutsideUnstashedTaskbarBounds(ev)) {
+            mUnstashedTaskbarForHover = false;
+            mTaskbarApiProxy.clearDesktopTaskbarPreHoverUnstashState();
+        }
+
         if (!isTaskbarStashed()) {
             return;
         }
@@ -289,20 +296,35 @@ public class TaskbarUnstashInputConsumer extends DelegateInputConsumer {
         mTaskbarApiProxy = null;
     }
 
+    private boolean isHoverEventOutsideUnstashedTaskbarBounds(MotionEvent event) {
+        if (event.getAction() == MotionEvent.ACTION_HOVER_EXIT) {
+            return true;
+        }
+        DeviceProperties dp = mTaskbarUiState.getDeviceProperties();
+        mExpectedUnstashedTaskbarBounds.set(
+                0,
+                dp.getHeightPx() - mTaskbarUiState.getTaskbarHeight(),
+                dp.getWidthPx(),
+                dp.getHeightPx());
+
+        return !mExpectedUnstashedTaskbarBounds.contains((int) event.getX(), (int) event.getY());
+    }
+
     private void updateHoveredTaskbarState(int x, int y) {
-        DeviceProfile dp = mTaskbarUiState.getDeviceProfile();
+        DeviceProperties dp = mTaskbarUiState.getDeviceProperties();
         mBottomEdgeBounds.set(
-                (dp.getDeviceProperties().getWidthPx() - (int) mUnstashArea) / 2,
-                dp.getDeviceProperties().getHeightPx() - mStashedTaskbarBottomEdge,
-                (int) (((dp.getDeviceProperties().getWidthPx() - mUnstashArea) / 2) + mUnstashArea),
-                dp.getDeviceProperties().getHeightPx());
+                (dp.getWidthPx() - (int) mUnstashArea) / 2,
+                dp.getHeightPx() - mStashedTaskbarBottomEdge,
+                (int) (((dp.getWidthPx() - mUnstashArea) / 2) + mUnstashArea),
+                dp.getHeightPx());
 
         if (mBottomEdgeBounds.contains(x, y)) {
             // start a single unstash timeout if hovering bottom edge under the hinted taskbar.
             if (!sUnstashHandler.hasMessagesOrCallbacks()) {
                 sUnstashHandler.postDelayed(() -> {
                     if (mTaskbarApiProxy != null) {
-                        mTaskbarApiProxy.onSwipeToUnstashTaskbar(false);
+                        mUnstashedTaskbarForHover = true;
+                        mTaskbarApiProxy.onUnstashTaskbar(true);
                     }
                     mIsStashedTaskbarHovered = false;
                 }, HOVER_TASKBAR_UNSTASH_TIMEOUT);
@@ -319,14 +341,14 @@ public class TaskbarUnstashInputConsumer extends DelegateInputConsumer {
     private void updateUnhoveredTaskbarState(int x, int y, int displayId) {
         sUnstashHandler.removeCallbacksAndMessages(null);
 
-        DeviceProfile dp = mTaskbarUiState.getDeviceProfile();
+        DeviceProperties dp = mTaskbarUiState.getDeviceProperties();
         mBottomEdgeBounds.set(
                 0,
-                dp.getDeviceProperties().getHeightPx() - mBottomScreenEdge,
-                dp.getDeviceProperties().getWidthPx(),
-                dp.getDeviceProperties().getHeightPx());
+                dp.getHeightPx() - mBottomScreenEdge,
+                dp.getWidthPx(),
+                dp.getHeightPx());
 
-        if (cursorHotCorner() && mDisplayManager != null) {
+        if (mDisplayManager != null) {
             Display display = mDisplayManager.getDisplay(displayId);
             if (display != null) {
                 RoundedCorner leftBottomCorner = display.getRoundedCorner(POSITION_BOTTOM_LEFT);
@@ -346,7 +368,8 @@ public class TaskbarUnstashInputConsumer extends DelegateInputConsumer {
             startStashedTaskbarHover(/* isHovered = */ true);
         } else if (mBottomEdgeBounds.contains(x, y) && mTaskbarApiProxy != null) {
             // If hover screen's bottom edge not below the stashed taskbar, unstash it.
-            mTaskbarApiProxy.onSwipeToUnstashTaskbar(false);
+            mUnstashedTaskbarForHover = true;
+            mTaskbarApiProxy.onUnstashTaskbar(true);
         }
     }
 
@@ -358,16 +381,15 @@ public class TaskbarUnstashInputConsumer extends DelegateInputConsumer {
     }
 
     private boolean isStashedTaskbarHovered(int x, int y) {
-        if (!isTaskbarStashed() || isTaskbarAllAppsOpen()) {
+        if (!mIsTransientTaskbar || !isTaskbarStashed() || isTaskbarAllAppsOpen()) {
             return false;
         }
-        DeviceProfile dp = mTaskbarUiState.getDeviceProfile();
+        DeviceProperties dp = mTaskbarUiState.getDeviceProperties();
         mStashedTaskbarHandleBounds.set(
-                (dp.getDeviceProperties().getWidthPx() - (int) mUnstashArea) / 2,
-                dp.getDeviceProperties().getHeightPx()
-                        - dp.getTaskbarProfile().getStashedTaskbarHeight(),
-                (int) (((dp.getDeviceProperties().getWidthPx() - mUnstashArea) / 2) + mUnstashArea),
-                dp.getDeviceProperties().getHeightPx());
+                (dp.getWidthPx() - (int) mUnstashArea) / 2,
+                dp.getHeightPx() - mTaskbarUiState.getStashedTaskbarHeight(),
+                (int) (((dp.getWidthPx() - mUnstashArea) / 2) + mUnstashArea),
+                dp.getHeightPx());
         return mStashedTaskbarHandleBounds.contains(x, y);
     }
 

@@ -33,12 +33,17 @@ import static com.android.launcher3.util.FlagDebugUtils.formatFlagChange;
 import static com.android.quickstep.util.SystemActionConstants.SYSTEM_ACTION_ID_TASKBAR;
 import static com.android.quickstep.util.SystemUiFlagUtils.isTaskbarHidden;
 import static com.android.systemui.shared.Flags.cueBarAceMigration;
+import static com.android.systemui.shared.Flags.selectiveDialogTaskbarStash;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_BUBBLES_EXPANDED;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_DIALOG_SHOWING;
+import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_DIALOG_STASH_TASKBAR;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_DUAL_SHADE_ENABLED;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_IME_VISIBLE;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_NOTIFICATION_PANEL_VISIBLE;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_SCREEN_PINNING;
+import static com.android.window.flags.Flags.enableDesktopTaskbarAutohideOnHomescreen;
+import static com.android.window.flags.Flags.enableDesktopTaskbarInFullscreenMode;
+import static com.android.window.flags.Flags.hide3buttonNavOnExternalDisplay;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
@@ -53,6 +58,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.accessibility.AccessibilityManager;
 import android.view.animation.Interpolator;
+import android.view.animation.PathInterpolator;
 
 import androidx.annotation.AnyThread;
 import androidx.annotation.IntDef;
@@ -63,11 +69,13 @@ import androidx.annotation.VisibleForTesting;
 import com.android.internal.jank.InteractionJankMonitor;
 import com.android.launcher3.Alarm;
 import com.android.launcher3.DeviceProfile;
-import com.android.launcher3.LauncherPrefs;
+import com.android.launcher3.Flags;
+import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.R;
 import com.android.launcher3.anim.AnimatedFloat;
 import com.android.launcher3.anim.AnimationSuccessListener;
 import com.android.launcher3.anim.AnimatorListeners;
+import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.statehandlers.DesktopVisibilityController;
 import com.android.launcher3.util.MultiPropertyFactory.MultiProperty;
 import com.android.quickstep.SystemUiProxy;
@@ -99,10 +107,11 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
     public static final int FLAG_STASHED_IN_APP_SETUP = 1 << 2; // setup wizard and AllSetActivity
     public static final int FLAG_STASHED_IME = 1 << 3; // IME is visible
     public static final int FLAG_IN_STASHED_LAUNCHER_STATE = 1 << 4;
-    public static final int FLAG_STASHED_IN_TASKBAR_ALL_APPS = 1 << 5; // All apps is visible.
+    // All apps is visible in transient taskbar.
+    public static final int FLAG_STASHED_IN_TRANSIENT_TASKBAR_ALL_APPS = 1 << 5;
     public static final int FLAG_IN_SETUP = 1 << 6; // In the Setup Wizard
     public static final int FLAG_STASHED_SMALL_SCREEN = 1 << 7; // phone screen gesture nav, stashed
-    public static final int FLAG_STASHED_IN_APP_AUTO = 1 << 8; // Autohide (transient taskbar).
+    public static final int FLAG_STASHED_IN_APP_AUTO = 1 << 8; // Autohide.
     public static final int FLAG_STASHED_SYSUI = 1 << 9; //  app pinning,...
     public static final int FLAG_STASHED_DEVICE_LOCKED = 1 << 10; // device is locked: keyguard, ...
     public static final int FLAG_IN_OVERVIEW = 1 << 11; // launcher is in overview
@@ -114,17 +123,25 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
     public static final int FLAG_STASHED_BUBBLE_BAR_ON_PHONE = 1 << 15;
     public static final int FLAG_IGNORE_IN_APP = 1 << 16; // used to sync with app launch animation
     // Used on CD to not stash when in desktop mode.
+    // TODO(b/532187276): Remove this flag as we are making the CD taskbar behave like the one on
+    // the primary display.
     public static final int FLAG_IN_DESKTOP_MODE_ON_CD = 1 << 17;
     // Used on CD to not stash when in launcher. FLAG_IN_APP is always set on CD.
     public static final int FLAG_IN_SECONDARY_LAUNCHER_ON_CD = 1 << 18;
     public static final int FLAG_STASHED_IN_OVERVIEW_FOR_TRANSLUCENT_APP = 1 << 19;
+    // The device is considered in-app, but home is visible behind desktop windows. Expected to only
+    // be set when in desktop mode.
+    public static final int FLAG_IN_APP_WITH_HOME_BEHIND_DESKTOP = 1 << 20;
+    // All apps is visible in desktop taskbar.
+    public static final int FLAG_IN_DESKTOP_TASKBAR_ALL_APPS = 1 << 21;
 
     // If any of these flags are enabled, isInApp should return true.
-    private static final int FLAGS_IN_APP = FLAG_IN_APP | FLAG_IN_SETUP;
+    private static final int FLAGS_IN_APP = FLAG_IN_APP | FLAG_IN_SETUP
+            | FLAG_IN_APP_WITH_HOME_BEHIND_DESKTOP;
 
     // If we're in an app and any of these flags are enabled, taskbar should be stashed.
     private static final int FLAGS_STASHED_IN_APP = FLAG_STASHED_IN_APP_SYSUI
-            | FLAG_STASHED_IN_APP_SETUP | FLAG_STASHED_IN_TASKBAR_ALL_APPS
+            | FLAG_STASHED_IN_APP_SETUP | FLAG_STASHED_IN_TRANSIENT_TASKBAR_ALL_APPS
             | FLAG_STASHED_SMALL_SCREEN | FLAG_STASHED_IN_APP_AUTO | FLAG_STASHED_IME;
 
     // If we're in overview and any of these flags are enabled, taskbar should be stashed.
@@ -135,12 +152,15 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
     // height. This way the reported insets are consistent even during transitions out of the app.
     // Currently any flag that causes us to stash in an app is included, except for IME or All Apps
     // since those cover the underlying app anyway and thus the app shouldn't change insets.
-    private static final int FLAGS_REPORT_STASHED_INSETS_TO_APP = FLAGS_STASHED_IN_APP
-            & ~FLAG_STASHED_IME & ~FLAG_STASHED_IN_TASKBAR_ALL_APPS & ~FLAG_STASHED_IN_APP_SYSUI;
+    private static final int FLAGS_REPORT_STASHED_INSETS_TO_APP =
+            FLAGS_STASHED_IN_APP
+                    & ~FLAG_STASHED_IME
+                    & ~FLAG_STASHED_IN_TRANSIENT_TASKBAR_ALL_APPS
+                    & ~FLAG_STASHED_IN_APP_SYSUI;
 
     // If any of these flags are enabled, the taskbar must be stashed.
     private static final int FLAGS_FORCE_STASHED = FLAG_STASHED_SYSUI | FLAG_STASHED_DEVICE_LOCKED
-            | FLAG_STASHED_IN_TASKBAR_ALL_APPS | FLAG_STASHED_SMALL_SCREEN
+            | FLAG_STASHED_IN_TRANSIENT_TASKBAR_ALL_APPS | FLAG_STASHED_SMALL_SCREEN
             | FLAG_STASHED_FOR_BUBBLES | FLAG_STASHED_BUBBLE_BAR_ON_PHONE;
 
     /**
@@ -164,6 +184,25 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
      */
     @VisibleForTesting
     static final long TASKBAR_STASH_DURATION_FOR_IME = 80;
+
+    /**
+     * How long to stash/unstash taskbar after device is unlocked.
+     */
+    @VisibleForTesting
+    static final long PINNED_TASKBAR_UNSTASH_DURATION_ON_UNLOCK = 375;
+
+    /**
+     * How long to delay the stash/unstash animation for the persistent taskbar after device is
+     * unlocked.
+     */
+    @VisibleForTesting
+    static final long PINNED_TASKBAR_UNSTASH_START_DELAY_ON_UNLOCK = 150;
+
+    /**
+     * Interpolator for the stash/unstash animation after device is unlocked.
+     */
+    private static final PathInterpolator EMPHASIZED_DECELERATE =
+            new PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f);
 
     /**
      * The scale TaskbarView animates to when being stashed.
@@ -242,6 +281,11 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
     private static final int TRANSITION_UNSTASH_SUW_MANUAL = 3;
 
     /**
+     * Slide in animation for taskbar after the device is unlocked.
+     */
+    private static final int TRANSITION_UNSTASH_ON_UNLOCK = 4;
+
+    /**
      * total duration of entering dream state animation, which we use as start delay to
      * applyState() when SYSUI_STATE_DEVICE_DREAMING flag is present. Keep this in sync with
      * DreamAnimationController.TOTAL_ANIM_DURATION.
@@ -254,6 +298,7 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
             TRANSITION_HOME_TO_APP,
             TRANSITION_HANDLE_FADE,
             TRANSITION_UNSTASH_SUW_MANUAL,
+            TRANSITION_UNSTASH_ON_UNLOCK,
     })
     private @interface StashAnimation {
     }
@@ -266,6 +311,8 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
 
     // Initialized in init.
     private TaskbarControllers mControllers;
+
+    /** Returns the Animator that is currently playing the stash transition. */
     // Taskbar background properties.
     private AnimatedFloat mTaskbarBackgroundOffset;
     private AnimatedFloat mTaskbarImeBgAlpha;
@@ -299,6 +346,7 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
 
     private boolean mIsTaskbarSystemActionRegistered = false;
     private TaskbarSharedState mTaskbarSharedState;
+    private boolean mIsStashIntentDeferred;
 
     // Used to mark whether we are in test mode to mark whether the nav bar shows in SUW
     @VisibleForTesting
@@ -310,20 +358,30 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
         mSystemUiProxy = SystemUiProxy.INSTANCE.get(activity);
         mAccessibilityManager = mActivity.getSystemService(AccessibilityManager.class);
         mStatePropertyHolder = new StatePropertyHolder(flags -> {
-            if (!mActivity.isPrimaryDisplay()
-                    && (hasAnyFlag(FLAG_IN_DESKTOP_MODE_ON_CD) || hasAnyFlag(
-                    FLAG_IN_SECONDARY_LAUNCHER_ON_CD))) {
+            if (!hide3buttonNavOnExternalDisplay()
+                    && !mActivity.isPrimaryDisplay()
+                    && !hasAnyFlag(FLAG_STASHED_DEVICE_LOCKED)
+                    && (hasAnyFlag(FLAG_IN_DESKTOP_MODE_ON_CD)
+                    || hasAnyFlag(FLAG_IN_SECONDARY_LAUNCHER_ON_CD))) {
                 return false;
             }
 
-            boolean inApp = hasAnyFlag(flags, FLAGS_IN_APP);
+            // Taskbar should remain unstashed whenever All Apps is presented as a floating sheet.
+            if (hasAnyFlag(flags, FLAG_IN_DESKTOP_TASKBAR_ALL_APPS)) {
+                return false;
+            }
+
+            boolean inApp = isInApp(flags);
             boolean stashedInApp = hasAnyFlag(flags, FLAGS_STASHED_IN_APP);
+            boolean autoStashInApp = hasAnyFlag(flags, FLAG_STASHED_IN_APP_AUTO);
             boolean stashedLauncherState = hasAnyFlag(flags, FLAG_IN_STASHED_LAUNCHER_STATE);
-            boolean inOverview = hasAnyFlag(flags, FLAG_IN_OVERVIEW);
+            boolean inOverview = isInOverview(flags);
             boolean stashedInOverview = hasAnyFlag(flags, FLAGS_STASHED_IN_OVERVIEW);
             boolean forceStashed = hasAnyFlag(flags, FLAGS_FORCE_STASHED);
-            return (inApp && stashedInApp)
+
+            return (!inOverview && inApp && stashedInApp)
                     || (!inApp && stashedLauncherState)
+                    || (isOnHome(flags) && allowAutoStashOnHome() && autoStashInApp)
                     || (inOverview && stashedInOverview)
                     || forceStashed;
         });
@@ -380,8 +438,6 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
                 && mTaskbarSharedState.taskbarWasStashedAuto;
 
         if (!mActivity.isPrimaryDisplay()) {
-            updateFlagForDesktopModeOnCD(/* fromInit= */ true);
-
             // Check if secondary launcher is currently visible (vs fullscreen app); required when
             // launcher crashes or is force stopped.
             TopTaskTracker tracker = TopTaskTracker.INSTANCE.get(mActivity);
@@ -390,6 +446,8 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
                     tracker.getCachedTopTask(/* filterOnlyVisibleRecents= */ true, displayId);
             updateStateForFlag(FLAG_IN_SECONDARY_LAUNCHER_ON_CD,
                     cachedTopTask.isHomeTask() || cachedTopTask.isRecentsTask());
+
+            updateFlagForDesktopModeOnCD(/* fromInit= */ true);
         }
 
         updateStateForFlag(FLAG_STASHED_IN_APP_AUTO, isStashedInAppAuto);
@@ -414,10 +472,24 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
         notifyStashChange(/* visible */ false, /* stashed */ isStashedInApp());
 
         mControllers.runAfterInit(() -> {
+            mControllers.taskbarAutohideSuspendController.setStashSuspensionListener(
+                    isSuspended -> {
+                        if (!isSuspended && mIsStashIntentDeferred) {
+                            updateAndAnimateTransientTaskbar(true);
+                        }
+                    });
             if  (shouldAllowTaskbarToAutoStash()) {
-                tryStartTaskbarTimeout();
+                tryStartTaskbarTimeout(false);
             }
         });
+    }
+
+    /** Returns the Animator that is currently playing the stash transition. */
+    public @Nullable Animator getRunningAnimator() {
+        if (mAnimator != null && mAnimator.isStarted()) {
+            return mAnimator;
+        }
+        return null;
     }
 
     void updateFlagForDesktopModeOnCD(boolean fromInit) {
@@ -426,7 +498,8 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
         }
 
         DesktopVisibilityController dvc = DesktopVisibilityController.INSTANCE.get(mActivity);
-        boolean isInDesktop = dvc.getActiveDeskId(mActivity.getDisplayId()) != INACTIVE_DESK_ID;
+        boolean isInDesktop = dvc.getActiveDeskId(mActivity.getDisplayId()) != INACTIVE_DESK_ID
+                || hasAnyFlag(FLAG_IN_SECONDARY_LAUNCHER_ON_CD);
         updateStateForFlag(FLAG_IN_DESKTOP_MODE_ON_CD, isInDesktop);
         if (!isInDesktop) {
             // When moving away from launcher, don't stash the taskbar right away, let it auto stash
@@ -440,7 +513,7 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
 
         // Un-stash taskbar if required.
         if (mIsStashed && isInDesktop) {
-            updateAndAnimatePinnedTaskbar(/* stash= */ false);
+            updateAndAnimatePinnedTaskbar(/* animateToStash= */ false);
         } else {
             applyState();
             updateTaskbarTimeout(/* isAutohideSuspended= */ false);
@@ -455,7 +528,7 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
         if (!mControllers.uiController.supportsVisualStashing()) {
             return false;
         }
-        if (!mActivity.isPrimaryDisplay()) {
+        if (!mActivity.isPrimaryDisplay() && !hide3buttonNavOnExternalDisplay()) {
             return true;
         }
         return !mActivity.isThreeButtonNav();
@@ -468,6 +541,7 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
     @AnyThread
     @VisibleForTesting
     public void enableBlockingTimeoutDuringTests(boolean enableBlockingTimeout) {
+
         mEnableBlockingTimeoutDuringTests = enableBlockingTimeout;
     }
 
@@ -506,6 +580,11 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
 
     public boolean isDeviceLocked() {
         return hasAnyFlag(FLAG_STASHED_DEVICE_LOCKED);
+    }
+
+    private boolean isDesktopDevice() {
+        return DisplayController.getInfo(mActivity).getDeviceType()
+                == InvariantDeviceProfile.TYPE_DESKTOP;
     }
 
     /**
@@ -557,17 +636,37 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
     }
 
     public boolean isInApp() {
-        return hasAnyFlag(FLAGS_IN_APP);
+        return isInApp(mState);
+    }
+
+    private boolean isInApp(long flags) {
+        if (!mActivity.isPrimaryDisplay() && hide3buttonNavOnExternalDisplay()) {
+            return hasAnyFlag(flags, FLAGS_IN_APP)
+                    && !hasAnyFlag(flags, FLAG_IN_SECONDARY_LAUNCHER_ON_CD);
+        }
+        return hasAnyFlag(flags, FLAGS_IN_APP);
+    }
+
+    public boolean isInAppWithHomeBehindDesktop() {
+        return hasAnyFlag(FLAG_IN_APP_WITH_HOME_BEHIND_DESKTOP);
     }
 
     /** Returns whether the taskbar is currently in overview screen. */
     public boolean isInOverview() {
-        return hasAnyFlag(FLAG_IN_OVERVIEW);
+        return isInOverview(mState);
+    }
+
+    private boolean isInOverview(long flags) {
+        return hasAnyFlag(flags, FLAG_IN_OVERVIEW);
     }
 
     /** Returns whether the taskbar is currently on launcher home screen. */
     public boolean isOnHome() {
-        return !isInOverview() && !isInApp();
+        return isOnHome(mState);
+    }
+
+    private boolean isOnHome(long flags) {
+        return !isInOverview(flags) && !isInApp(flags);
     }
 
     /** Returns whether taskbar is hidden for bubbles. */
@@ -596,18 +695,40 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
      */
     public int getContentHeightToReportToApps() {
         boolean isTransient = mActivity.isTransientTaskbar();
-        if (mActivity.isUserSetupComplete() && (mActivity.isPhoneGestureNavMode() || isTransient)) {
-            return getStashedHeight();
+        if (mActivity.isUserSetupComplete()) {
+            if (mActivity.isPhoneGestureNavMode() || isTransient) {
+                return getStashedHeight();
+            }
+
+            if (Flags.enableAutohiddenDesktopTaskbarInsetsFix()
+                    && (mTaskbarUiState.isPrimaryDisplay() || hide3buttonNavOnExternalDisplay())
+                    && shouldAllowTaskbarToAutoStash()) {
+                // Use non-zero size so WM can correctly infer that the taskbar/nav bar is present.
+                // This works around an issue where taskbar visibility was not correctly updated
+                // after exiting fullscreen with the app in immersive mode - b/512901206.
+                return 1;
+            }
+        }
+
+        if (!mTaskbarUiState.isPrimaryDisplay()) {
+            if (hide3buttonNavOnExternalDisplay()) {
+                return mIsStashed ? mStashedHeight : mUnstashedHeight;
+            } else {
+                return hasAnyFlag(FLAG_IN_DESKTOP_MODE_ON_CD | FLAG_IN_SECONDARY_LAUNCHER_ON_CD)
+                        ? mUnstashedHeight : mStashedHeight;
+            }
         }
 
         if (supportsVisualStashing() && hasAnyFlag(FLAGS_REPORT_STASHED_INSETS_TO_APP)) {
             DeviceProfile dp = mActivity.getDeviceProfile();
             // If the navigation bar is hidden in SUW, we can draw the SUW content lower so we avoid
             // reporting a higher inset
+            if (isNavbarHiddenInSUW()) {
+                return mStashedHeight;
+            }
             if (hasAnyFlag(FLAG_STASHED_IN_APP_SETUP)
                     && (dp.getDeviceProperties().getTaskbarConfiguration().isTaskbarPresent()
-                    || mActivity.isPhoneGestureNavMode())
-                    && !isNavbarHiddeninSUW()) {
+                    || mActivity.isPhoneGestureNavMode())) {
                 // When we show the back button in SUW, the SUW layout may not be wide enough to
                 // support overlapping the nav bar with its content in portrait. So we send
                 // different res values in portrait vs landscape
@@ -633,7 +754,7 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
      *
      * {@link #mNavbarHiddenOverrideForTest} is only used by tests
      */
-    private boolean isNavbarHiddeninSUW() {
+    private boolean isNavbarHiddenInSUW() {
         // Check if a test override is active
         return Objects.requireNonNullElseGet(mNavbarHiddenOverrideForTest,
                 () -> mControllers.navbarButtonsViewController.isNavbarHiddenInSUW());
@@ -678,7 +799,9 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
      */
     public void updateAndAnimateTransientTaskbar(boolean stash, boolean shouldBubblesFollow,
             boolean delayTaskbarBackground) {
-        if (!mActivity.isTransientTaskbar() || mActivity.isBubbleBarOnPhone()) {
+
+        if (!mActivity.isTransientTaskbar() || mActivity.isBubbleBarOnPhone()
+                || mControllers.taskbarPinningController.isTaskbarPinningAnimationRunning()) {
             return;
         }
 
@@ -687,20 +810,23 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
                 .isSuspendedForTransientTaskbarInLauncher()
                 && mControllers.taskbarAutohideSuspendController
                 .isTransientTaskbarStashingSuspended()) {
-            // Avoid stashing if autohide is currently suspended.
+
+            // Avoid stashing if autohide is currently suspended, but intent has been recorded.
+            mIsStashIntentDeferred = true;
             return;
         }
 
-        boolean shouldApplyState = false;
+        boolean stateChanged = false;
+        if (hasAnyFlag(FLAG_STASHED_IN_APP_AUTO) != stash) {
+            mTaskbarSharedState.taskbarWasStashedAuto = stash;
+            stateChanged = updateStateForFlag(FLAG_STASHED_IN_APP_AUTO, stash);
+        }
+
+        boolean shouldApplyState = stateChanged || mIsStashIntentDeferred;
+        mIsStashIntentDeferred = false;
 
         if (delayTaskbarBackground) {
             mControllers.taskbarStashController.updateStateForFlag(FLAG_DELAY_TASKBAR_BG_TAG, true);
-            shouldApplyState = true;
-        }
-
-        if (hasAnyFlag(FLAG_STASHED_IN_APP_AUTO) != stash) {
-            mTaskbarSharedState.taskbarWasStashedAuto = stash;
-            updateStateForFlag(FLAG_STASHED_IN_APP_AUTO, stash);
             shouldApplyState = true;
         }
 
@@ -716,7 +842,9 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
         }
 
         mControllers.bubbleControllers.ifPresent(controllers -> {
-            if (!shouldBubblesFollow || stash == controllers.bubbleStashController.isStashed()) {
+            if (!shouldBubblesFollow
+                    || stash == controllers.bubbleStashController.isStashed()
+                    || controllers.bubbleBarViewController.isNewBubbleAnimationRunningOrPending()) {
                 return;
             }
             if (stash) {
@@ -743,52 +871,86 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
     @AnyThread
     public boolean shouldAllowTaskbarToAutoStash() {
         final boolean isPrimaryDisplay = mTaskbarUiState.isPrimaryDisplay();
-        if (mTaskbarUiState.isThreeButtonNav() && isPrimaryDisplay) {
+        if (mTaskbarUiState.isThreeButtonNav()
+                && (isPrimaryDisplay || hide3buttonNavOnExternalDisplay())) {
             return false;
         }
 
         if (mTaskbarUiState.isTransientTaskbar()) {
             return true;
         }
-        if (!isPrimaryDisplay) {
+
+        if (!mActivity.isTaskbarShowingDesktopTasks()) {
+            return false;
+        }
+
+        if (!isPrimaryDisplay && !hide3buttonNavOnExternalDisplay()) {
             return true;
         }
 
-        final boolean isTaskbarPinningOnInDesktopMode =
-                LauncherPrefs.TASKBAR_PINNING_IN_DESKTOP_MODE.get(mActivity);
+        boolean isPinningEnabled = mActivity.getPinningPrefsForDesktopTaskbar().get(mActivity);
+        if (enableDesktopTaskbarInFullscreenMode())  {
+            return !isPinningEnabled;
+        }
+
         final boolean isTaskbarShowingDesktopTasks = DesktopVisibilityController.INSTANCE
                 .get(mActivity).isInDesktopMode(mActivity.getDisplayId())
                 || mTaskbarUiState.getShowDesktopTaskbarForFreeformDisplay();
-        return !isTaskbarPinningOnInDesktopMode && isTaskbarShowingDesktopTasks;
+        return !isPinningEnabled && isTaskbarShowingDesktopTasks;
     }
 
     /**
      * Stashes pinned taskbar after it has timed out.
      */
     public void updateAndAnimatePinnedTaskbarForTimeout() {
-        updateAndAnimatePinnedTaskbar(true);
+        updateAndAnimatePinnedTaskbar(/* animateToStash= */true);
     }
 
     /**
      * Handles stashing/un-stashing taskbar in desktop mode.
+     *
+     * Note that this function does not check if the taskbar should be stashed/unstashed or not.
+     * This should be done in {@link #shouldAllowTaskbarToAutoStash()}
      */
-    public void updateAndAnimatePinnedTaskbar(boolean isStashed) {
+    public void updateAndAnimatePinnedTaskbar(boolean animateToStash) {
+        updateAndAnimatePinnedTaskbar(animateToStash, /* applyStateIfNeeded= */true);
+    }
+
+    /**
+     * Same as `updateAndAnimatePinnedTaskbar(boolean animateToStash)`, but allows the caller to
+     * skip calls to `applyState()` when stash state changes, letting the caller control when the
+     * state is applied.
+     */
+    public void updateAndAnimatePinnedTaskbar(boolean animateToStash,
+            boolean applyStateIfNeeded) {
         boolean shouldApplyState = false;
         int stashFlag = FLAG_STASHED_IN_APP_AUTO;
-
-        if (hasAnyFlag(stashFlag) != isStashed) {
+        if (hasAnyFlag(stashFlag) != animateToStash) {
             mControllers.bubbleControllers
                     .map(c -> c.bubbleStashController)
-                    .ifPresent(bSC -> bSC.setStashedInPersistentTaskBar(isStashed));
-            updateStateForFlag(stashFlag, isStashed);
-            shouldApplyState = true;
+                    .ifPresent(bSC -> bSC.setStashedInPersistentTaskBar(animateToStash));
+            updateStateForFlag(stashFlag, animateToStash);
+            shouldApplyState = applyStateIfNeeded;
         }
         if (shouldApplyState) {
             applyState();
         }
-        if (!mControllers.taskbarActivityContext.isPrimaryDisplay()) {
-            mControllers.navbarButtonsViewController.setTaskbarStashedIfConnectedDisplay(
-                    mIsStashed);
+    }
+
+    /**
+     * Updates the stashed state of the desktop taskbar.
+     *
+     * @param applyState Whether to apply the state immediately. If false, the state will be updated
+     *                   but the animation/transition will not start - it's up to the caller to call
+     *                   `applyState()`.
+     */
+    public void updateStashStateForDesktopTaskbar(boolean applyState) {
+        if (!mActivity.isTaskbarShowingDesktopTasks()) {
+            return;
+        }
+        updateAndAnimatePinnedTaskbar(shouldAllowTaskbarToAutoStash(), applyState);
+        if (applyState) {
+            mControllers.taskbarInsetsController.onTaskbarOrBubblebarWindowHeightOrInsetsChanged();
         }
     }
 
@@ -840,6 +1002,7 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
      */
     private void createAnimToIsStashed(boolean isStashed, long duration,
             @StashAnimation int animationType, boolean shouldDelayBackground, String jankTag) {
+
         if (animationType == TRANSITION_UNSTASH_SUW_MANUAL && isStashed) {
             // The STASH_ANIMATION_SUW_MANUAL must only be used during an unstash animation.
             Log.e(TAG, "Illegal arguments:Using TRANSITION_UNSTASH_SUW_MANUAL to stash taskbar");
@@ -882,21 +1045,19 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
         } else if (mActivity.isTransientTaskbar()) {
             createTransientAnimToIsStashed(mAnimator, isStashed, duration,
                     shouldDelayBackground, animationType);
+        } else if (animationType == TRANSITION_UNSTASH_ON_UNLOCK && !isStashed) {
+            createUnlockAnimToUnstashedForPinnedTaskbar(mAnimator, duration);
         } else if (shouldAllowTaskbarToAutoStash()) {
-            if (!mActivity.isPrimaryDisplay()) {
-                // Use stash to handle animation on connected displays.
-                createAnimToIsStashed(mAnimator, isStashed, duration, stashTranslation,
-                        animationType);
-            } else {
-                createAnimToIsStashedPinnedTaskbar(mAnimator, isStashed, duration);
-            }
+            createAnimToIsStashedPinnedTaskbar(mAnimator, isStashed, duration);
         } else {
-            createAnimToIsStashed(mAnimator, isStashed, duration, stashTranslation, animationType);
+            createAnimToIsStashedForCD(mAnimator, isStashed, duration, stashTranslation,
+                    animationType);
         }
 
         mAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationStart(Animator animation) {
+
                 mIsStashed = isStashed;
                 onIsStashedChanged(mIsStashed);
 
@@ -908,7 +1069,7 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
                 mAnimator = null;
 
                 if (!mIsStashed) {
-                    tryStartTaskbarTimeout();
+                    tryStartTaskbarTimeout(false);
                 }
             }
         });
@@ -1022,9 +1183,23 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
         as.play(mIconAlphaForStash.animateToValue(isStashed ? 0 : 1));
         as.play(mIconScaleForStash.animateToValue(1));
         as.setDuration(duration);
+
+        // Also animate the navbar buttons on CD.
+        if (!mControllers.taskbarActivityContext.isPrimaryDisplay()) {
+            as.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationStart(Animator animation) {
+                    super.onAnimationStart(animation);
+                    mControllers.navbarButtonsViewController.setTaskbarStashedIfConnectedDisplay(
+                            isStashed);
+                }
+            });
+        }
     }
 
-    private void createAnimToIsStashed(AnimatorSet as, boolean isStashed, long duration,
+    // TODO(b/523161561): This needs to be cleaned up and is not needed. Stash animation for CD
+    //  should be same as the one for primary display.
+    private void createAnimToIsStashedForCD(AnimatorSet as, boolean isStashed, long duration,
             float stashTranslation, @StashAnimation int animationType) {
         AnimatorSet fullLengthAnimatorSet = new AnimatorSet();
         // Not exactly half and may overlap. See [first|second]HalfDurationScale below.
@@ -1050,8 +1225,10 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
             );
 
             float newStashedTaskbarStashedHandleAlpha = 1;
-            if (!mActivity.isPrimaryDisplay() && hasAnyFlag(FLAG_STASHED_DEVICE_LOCKED)) {
-                // On connected display, the Taskbar stashed handle remains hidden on lock screen.
+            if ((isDesktopDevice() || !mActivity.isPrimaryDisplay())
+                    && hasAnyFlag(FLAG_STASHED_DEVICE_LOCKED)) {
+                // On connected display or the device enabled smooth unlock animation, the
+                // Taskbar stashed handle remains hidden on lock screen.
                 newStashedTaskbarStashedHandleAlpha = 0;
             }
             secondHalfAnimatorSet.playTogether(
@@ -1104,6 +1281,28 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
         as.playTogether(fullLengthAnimatorSet, firstHalfAnimatorSet,
                 secondHalfAnimatorSet);
 
+    }
+
+    private void createUnlockAnimToUnstashedForPinnedTaskbar(AnimatorSet as, long duration) {
+        AnimatorSet stashHandleFadeOut = new AnimatorSet();
+        stashHandleFadeOut.playTogether(
+                mTaskbarStashedHandleAlpha.animateToValue(0),
+                mControllers.stashedHandleViewController.createRevealAnimToIsStashed(false),
+                mTaskbarStashedHandleHintScale.animateToValue(1f));
+        stashHandleFadeOut.setInterpolator(INSTANT);
+
+        AnimatorSet iconFadeIn = new AnimatorSet();
+        iconFadeIn.playTogether(mIconScaleForStash.animateToValue(1),
+                mIconAlphaForStash.animateToValue(1));
+        iconFadeIn.setInterpolator(INSTANT);
+
+        AnimatorSet taskbarSlideIn = new AnimatorSet();
+        taskbarSlideIn.playTogether(mIconTranslationYForStash.animateToValue(0),
+                mTaskbarBackgroundOffset.animateToValue(0));
+        taskbarSlideIn.setDuration(duration);
+        taskbarSlideIn.setInterpolator(EMPHASIZED_DECELERATE);
+
+        as.playTogether(stashHandleFadeOut, iconFadeIn, taskbarSlideIn);
     }
 
     private void createTransientAnimToIsStashed(AnimatorSet as, boolean isStashed, long duration,
@@ -1212,7 +1411,7 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
                 }
 
                 if (valueAnimator.getAnimatedFraction() >= ANIMATED_FRACTION_THRESHOLD) {
-                    if (mUserIsNotGoingHome) {
+                    if (mUserIsNotGoingHome && !mActivity.isCueBarVisible()) {
                         playTaskbarBackgroundAlphaAnimation();
                         mTaskbarBgAlphaAnimationStarted = true;
                     }
@@ -1233,6 +1432,9 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
      * Plays the taskbar background alpha animation if one is not currently playing.
      */
     public void playTaskbarBackgroundAlphaAnimation() {
+        if (mActivity.isCueBarVisible()) {
+            return;
+        }
         if (mTaskbarBackgroundAlphaAnimator != null
                 && mTaskbarBackgroundAlphaAnimator.isRunning()) {
             return;
@@ -1314,6 +1516,7 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
     }
 
     private void onIsStashedChanged(boolean isStashed) {
+
         mControllers.runAfterInit(() -> {
             mControllers.stashedHandleViewController.onIsStashedChanged(
                     isStashed && supportsVisualStashing());
@@ -1327,16 +1530,23 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
     }
 
     public void applyState() {
+
         applyState(/* postApplyAction = */ null);
     }
 
     /** Applies state and performs action after state is applied. */
     public void applyState(@Nullable Runnable postApplyAction) {
+
         applyState(hasAnyFlag(FLAG_IN_SETUP) ? 0 : getStashDuration(), postApplyAction);
     }
 
     public void applyState(long duration) {
+
         applyState(duration, /* postApplyAction = */ null);
+    }
+
+    private void updateTaskbarAutostashEligibility() {
+        mTaskbarUiState.setShouldAllowTaskbarToAutoStash(shouldAllowTaskbarToAutoStash());
     }
 
     private void applyState(long duration, @Nullable Runnable postApplyAction) {
@@ -1367,9 +1577,18 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
      */
     @Nullable
     public Animator createApplyStateAnimator(long duration) {
+        updateTaskbarAutostashEligibility();
         if (mActivity.isPhoneMode()) {
             return null;
         }
+
+        if (hasAnyFlag(FLAG_STASHED_IN_APP_AUTO)
+                && (mTaskbarUiState.isPrimaryDisplay() || hide3buttonNavOnExternalDisplay())
+                && !shouldAllowTaskbarToAutoStash() && mActivity.isTaskbarShowingDesktopTasks()) {
+            Log.e(TAG, "Attempt to auto-stash desktop taskbar that does not support auto-stashing");
+            updateStateForFlag(FLAG_STASHED_IN_APP_AUTO, false);
+        }
+
         return mStatePropertyHolder.createSetStateAnimator(mState, duration);
     }
 
@@ -1378,7 +1597,7 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
         if (hasAnyFlag(FLAG_STASHED_IME) != shouldStashForIme) {
             updateStateForFlag(FLAG_STASHED_IME, shouldStashForIme);
             applyState(TASKBAR_STASH_DURATION_FOR_IME, getTaskbarStashStartDelayForIme());
-        } else {
+        } else if (!hasAnyFlag(FLAG_IGNORE_IN_APP)) {
             applyState(mControllers.taskbarOverlayController.getCloseDuration());
         }
     }
@@ -1415,7 +1634,8 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
                 ((systemUiStateFlags & SYSUI_STATE_DUAL_SHADE_ENABLED) != 0)
                         && mActivity.isDesktopFormFactor();
 
-        long stashMask = SYSUI_STATE_DIALOG_SHOWING;
+        long stashMask = selectiveDialogTaskbarStash()
+                ? SYSUI_STATE_DIALOG_STASH_TASKBAR : SYSUI_STATE_DIALOG_SHOWING;
         if (!ENABLE_TASKBAR_BEHIND_SHADE.isTrue() && !isDualShadeDesktop) {
             // Stash when the notification panel is visible, UNLESS:
             // 1. The "Taskbar behind shade" flag is enabled.
@@ -1431,8 +1651,12 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
         updateStateForFlag(FLAG_STASHED_SYSUI,
                 hasAnyFlag(systemUiStateFlags, SYSUI_STATE_SCREEN_PINNING) || stashForBubbles);
 
-        updateStateForFlag(FLAG_STASHED_DEVICE_LOCKED,
-                SystemUiFlagUtils.isLocked(systemUiStateFlags));
+        boolean isLocked = SystemUiFlagUtils.isLocked(systemUiStateFlags);
+        boolean lockedStateChanged = updateStateForFlag(FLAG_STASHED_DEVICE_LOCKED, isLocked);
+        if (lockedStateChanged && !isLocked && isDesktopDevice()) {
+            animDuration = PINNED_TASKBAR_UNSTASH_DURATION_ON_UNLOCK;
+            startDelay = PINNED_TASKBAR_UNSTASH_START_DELAY_ON_UNLOCK;
+        }
 
         mIsImeVisible = hasAnyFlag(systemUiStateFlags, SYSUI_STATE_IME_VISIBLE);
         if (updateStateForFlag(FLAG_STASHED_IME, shouldStashForIme())) {
@@ -1488,6 +1712,7 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
         } else {
             mState &= ~flag;
         }
+
         mTaskbarUiState.setTaskbarStashState(mState);
         return mState != oldState;
     }
@@ -1504,13 +1729,18 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
         if (hasAnyFlag(changedFlags, FLAGS_STASHED_IN_APP | FLAGS_IN_APP)) {
             notifyStashChange(/* visible */ hasAnyFlag(FLAGS_IN_APP),
                     /* stashed */ isStashedInApp());
+        }
+
+        if (hasAnyFlag(changedFlags, FLAGS_IN_APP | FLAG_IN_OVERVIEW)) {
             mControllers.taskbarAutohideSuspendController.updateFlag(
-                    TaskbarAutohideSuspendController.FLAG_AUTOHIDE_SUSPEND_IN_LAUNCHER, !isInApp());
+                    TaskbarAutohideSuspendController.FLAG_AUTOHIDE_SUSPEND_IN_LAUNCHER,
+                    isInOverview() || (!isInApp() && !allowAutoStashOnHome()));
         }
 
         // The primary display's transient Taskbar flag isn't applicable for connected displays.
         if (hasAnyFlag(changedFlags, FLAG_STASHED_IN_APP_AUTO)
-                && mActivity.isPrimaryDisplay()) {
+                && mActivity.isPrimaryDisplay()
+                && mActivity.isTransientTaskbar()) {
             mActivity.getStatsLogManager().logger().log(hasAnyFlag(FLAG_STASHED_IN_APP_AUTO)
                     ? LAUNCHER_TRANSIENT_TASKBAR_HIDE
                     : LAUNCHER_TRANSIENT_TASKBAR_SHOW);
@@ -1518,11 +1748,26 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
                     TaskbarAutohideSuspendController.FLAG_AUTOHIDE_SUSPEND_TRANSIENT_TASKBAR,
                     !hasAnyFlag(FLAG_STASHED_IN_APP_AUTO));
         }
-        if (hasAnyFlag(changedFlags, FLAG_IN_OVERVIEW | FLAG_IN_APP)) {
+
+        if (hasAnyFlag(changedFlags, FLAG_IN_OVERVIEW) && !hasAnyFlag(FLAG_IN_OVERVIEW)) {
+            if (enableDesktopTaskbarInFullscreenMode() && mActivity.isTaskbarShowingDesktopTasks()
+                    && (isInApp() || allowAutoStashOnHome())) {
+                updateTaskbarTimeout(/* isAutohideSuspended= */ false, /* immediate= */ true);
+            }
+        }
+
+        if (hasAnyFlag(changedFlags,
+                FLAG_IN_OVERVIEW | FLAG_IN_APP | FLAG_IN_APP_WITH_HOME_BEHIND_DESKTOP
+                | FLAG_IN_DESKTOP_MODE_ON_CD | FLAG_IN_SECONDARY_LAUNCHER_ON_CD)) {
             mControllers.runAfterInit(() -> mControllers.taskbarInsetsController
                     .onTaskbarOrBubblebarWindowHeightOrInsetsChanged());
         }
         updateTaskbarWindowForciblyShownFlag();
+    }
+
+    private boolean allowAutoStashOnHome() {
+        return enableDesktopTaskbarInFullscreenMode() && enableDesktopTaskbarAutohideOnHomescreen()
+                && mActivity.isTaskbarShowingDesktopTasks();
     }
 
     private void notifyStashChange(boolean visible, boolean stashed) {
@@ -1592,9 +1837,20 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
      * Cancels a timeout if any exists.
      */
     public void cancelTimeoutIfExists() {
+
         if (mTimeoutAlarm.alarmPending()) {
             mTimeoutAlarm.cancelAlarm();
         }
+    }
+
+    /**
+     * Updates the status of the taskbar auto-hide timeout.
+     *
+     * @param isAutohideSuspended If true, cancels the existing timeout.
+     *                            If false, the timeout is allowed to start.
+     */
+    public void updateTaskbarTimeout(boolean isAutohideSuspended) {
+        updateTaskbarTimeout(isAutohideSuspended, false);
     }
 
     /**
@@ -1602,8 +1858,11 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
      *
      * @param isAutohideSuspended If true, cancels any existing timeout
      *                            If false, attempts to re/start the timeout
+     * @param immediate If true, uses an immediate timeout (0ms) instead of the standard
+     *                  recommended timeout
      */
-    public void updateTaskbarTimeout(boolean isAutohideSuspended) {
+    public void updateTaskbarTimeout(boolean isAutohideSuspended, boolean immediate) {
+
         if (!shouldAllowTaskbarToAutoStash()) {
             return;
         }
@@ -1615,26 +1874,30 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
             // auto hide is no longer suspended and we're already stashed; hide taskbar if needed
             updateTaskbarWindowForciblyShownFlag();
         } else {
-            tryStartTaskbarTimeout();
+            tryStartTaskbarTimeout(immediate);
         }
     }
 
     /**
      * Attempts to start timer to auto hide the taskbar based on time.
      */
-    private void tryStartTaskbarTimeout() {
+    private void tryStartTaskbarTimeout(boolean immediate) {
         if (!shouldAllowTaskbarToAutoStash() || mIsStashed || mEnableBlockingTimeoutDuringTests) {
             return;
         }
 
         cancelTimeoutIfExists();
 
+        if (mControllers.taskbarAutohideSuspendController.isHoveredOnPinnedTaskbar()) {
+            return;
+        }
+
         mTimeoutAlarm.setOnAlarmListener(this::onTaskbarTimeout);
-        mTimeoutAlarm.setAlarm(getTaskbarAutoHideTimeout());
+        mTimeoutAlarm.setAlarm(immediate ? 0 : getTaskbarAutoHideTimeout());
     }
 
     /**
-     * returns appropriate timeout for taskbar to stash depending on accessibility being on/off.
+     * Returns appropriate timeout for taskbar to stash depending on accessibility being on/off.
      */
     private long getTaskbarAutoHideTimeout() {
         return mAccessibilityManager.getRecommendedTimeoutMillis((int) NO_TOUCH_TIMEOUT_TO_STASH_MS,
@@ -1642,14 +1905,14 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
     }
 
     private void onTaskbarTimeout(Alarm alarm) {
-        if (mActivity.isTransientTaskbar()
-                && mControllers.taskbarAutohideSuspendController
-                    .isTransientTaskbarStashingSuspended()) {
+        if (!shouldAllowTaskbarToAutoStash()
+                || mControllers.taskbarAutohideSuspendController
+                        .isTransientTaskbarStashingSuspended()) {
             return;
         }
         if (mActivity.isTransientTaskbar()) {
             updateAndAnimateTransientTaskbarForTimeout();
-        } else if (shouldAllowTaskbarToAutoStash()) {
+        } else if (!mControllers.taskbarAutohideSuspendController.isHoveredOnPinnedTaskbar()) {
             updateAndAnimatePinnedTaskbarForTimeout();
         }
     }
@@ -1666,6 +1929,7 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
         pw.println(prefix + "\tmStashedHeight=" + mStashedHeight);
         pw.println(prefix + "\tmUnstashedHeight=" + mUnstashedHeight);
         pw.println(prefix + "\tmIsStashed=" + mIsStashed);
+        pw.println(prefix + "\tmIsStashIntentDeferred=" + mIsStashIntentDeferred);
         pw.println(prefix + "\tappliedState=" + getStateString(mStatePropertyHolder.mPrevFlags));
         pw.println(prefix + "\tmState=" + getStateString(mState));
         pw.println(prefix + "\tmIsImeVisible=" + mIsImeVisible);
@@ -1674,12 +1938,16 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
     private static String getStateString(long flags) {
         StringJoiner sj = new StringJoiner("|");
         appendFlag(sj, flags, FLAG_IN_APP, "FLAG_IN_APP");
+        appendFlag(sj, flags, FLAG_IN_APP_WITH_HOME_BEHIND_DESKTOP,
+                "FLAG_IN_APP_WITH_HOME_BEHIND_DESKTOP");
         appendFlag(sj, flags, FLAG_STASHED_IN_APP_SYSUI, "FLAG_STASHED_IN_APP_SYSUI");
         appendFlag(sj, flags, FLAG_STASHED_IN_APP_SETUP, "FLAG_STASHED_IN_APP_SETUP");
         appendFlag(sj, flags, FLAG_STASHED_IME, "FLAG_STASHED_IN_APP_IME");
         appendFlag(sj, flags, FLAG_IN_STASHED_LAUNCHER_STATE, "FLAG_IN_STASHED_LAUNCHER_STATE");
-        appendFlag(sj, flags, FLAG_STASHED_IN_TASKBAR_ALL_APPS,
-                "FLAG_STASHED_IN_TASKBAR_ALL_APPS");
+        appendFlag(sj, flags, FLAG_STASHED_IN_TRANSIENT_TASKBAR_ALL_APPS,
+                "FLAG_STASHED_IN_TRANSIENT_TASKBAR_ALL_APPS");
+        appendFlag(sj, flags, FLAG_IN_DESKTOP_TASKBAR_ALL_APPS,
+                "FLAG_IN_DESKTOP_TASKBAR_ALL_APPS");
         appendFlag(sj, flags, FLAG_IN_SETUP, "FLAG_IN_SETUP");
         appendFlag(sj, flags, FLAG_STASHED_IN_APP_AUTO, "FLAG_STASHED_IN_APP_AUTO");
         appendFlag(sj, flags, FLAG_STASHED_IN_OVERVIEW_FOR_TRANSLUCENT_APP,
@@ -1723,6 +1991,7 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
             // We do this when we want to synchronize the app launch and taskbar stash animations.
             if (hasAnyFlag(FLAG_IGNORE_IN_APP) && hasAnyFlag(flags, FLAG_IN_APP)) {
                 flags = flags & ~FLAG_IN_APP;
+                flags = flags & ~FLAG_IN_APP_WITH_HOME_BEHIND_DESKTOP;
             }
 
             boolean isStashed = mStashCondition.test(flags);
@@ -1823,6 +2092,9 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
             boolean isUnlockTransition =
                     SystemClock.elapsedRealtime() < mLastUnlockTransitionTimeout;
             if (isUnlockTransition) {
+                if (isDesktopDevice() && !mActivity.isTransientTaskbar()) {
+                    return TRANSITION_UNSTASH_ON_UNLOCK;
+                }
                 // When transitioning to unlocked device, the  hotseat will already be visible on
                 // the homescreen, thus do not play an un-stash animation.
                 // Keep isUnlockTransition in sync with its counterpart in

@@ -18,8 +18,6 @@ package com.android.launcher3.uioverrides.states;
 import static com.android.launcher3.Utilities.shouldReduceWorkspaceBlurUsage;
 import static com.android.launcher3.logging.StatsLogManager.LAUNCHER_STATE_ALLAPPS;
 
-import android.graphics.Color;
-
 import com.android.internal.jank.Cuj;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Flags;
@@ -29,7 +27,6 @@ import com.android.launcher3.LauncherUiState;
 import com.android.launcher3.R;
 import com.android.launcher3.util.Themes;
 import com.android.launcher3.views.ActivityContext;
-import com.android.launcher3.views.ScrimColors;
 import com.android.systemui.shared.system.InteractionJankMonitorWrapper;
 
 import java.util.concurrent.TimeUnit;
@@ -124,7 +121,7 @@ public class AllAppsState extends LauncherState {
 
     @Override
     protected float getDepthUnchecked(ActivityContext context) {
-        return shouldReduceWorkspaceBlurUsage(context.asContext())
+        return Flags.allAppsSurface() || shouldReduceWorkspaceBlurUsage(context.asContext())
                 ? 0f
                 : context.getDeviceProfile().getBottomSheetProfile().getBottomSheetDepth();
     }
@@ -165,12 +162,11 @@ public class AllAppsState extends LauncherState {
     }
 
     @Override
-    public ScrimColors getWorkspaceScrimColor(Launcher launcher) {
+    public int getWorkspaceScrimColor(Launcher launcher) {
         if (Flags.allAppsSurface()) {
             // No scrim.
             return super.getWorkspaceScrimColor(launcher);
         }
-        int backgroundColor = Themes.getAttrColor(launcher, R.attr.allAppsScrimColor);
-        return new ScrimColors(backgroundColor, /* foregroundColor */ Color.TRANSPARENT);
+        return Themes.getAttrColor(launcher, R.attr.allAppsScrimColor);
     }
 }

@@ -29,8 +29,8 @@ data class WorkspaceItemCoordinates
 @JvmOverloads
 constructor(
     val screenId: Int,
-    val cellX: Int,
-    val cellY: Int,
+    val cellX: Int = 0,
+    val cellY: Int = 0,
     val container: Int = CONTAINER_DESKTOP,
 ) {
 

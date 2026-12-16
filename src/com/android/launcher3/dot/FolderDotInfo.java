@@ -21,10 +21,10 @@ import android.view.ViewDebug;
 import com.android.launcher3.Utilities;
 
 /**
- * Subclass of DotInfo that only contains the dot count, which is
- * the sum of all the Folder's items' notifications (each counts as 1).
+ * Contains the dot count for a Folder, which is the sum of all the
+ * Folder's items' notifications (each counts as 1).
  */
-public class FolderDotInfo extends DotInfo {
+public class FolderDotInfo {
 
     private static final int MIN_COUNT = 0;
 
@@ -43,7 +43,6 @@ public class FolderDotInfo extends DotInfo {
                 mNumNotifications, MIN_COUNT, DotInfo.MAX_COUNT);
     }
 
-    @Override
     public int getNotificationCount() {
         return mNumNotifications;
     }

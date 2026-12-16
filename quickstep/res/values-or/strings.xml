@@ -26,6 +26,7 @@
     <string name="recent_task_option_external_display" msgid="4533840664313389484">"ଏକ୍ସଟର୍ନଲ ଡିସପ୍ଲେକୁ ମୁଭ କରନ୍ତୁ"</string>
     <string name="recent_task_option_remove_task" msgid="803559928027541555">"ଖାଲି କରନ୍ତୁ"</string>
     <string name="recent_task_desktop" msgid="8081113562549637334">"ଡେସ୍କଟପ"</string>
+    <string name="desktop_move_task_failed" msgid="3604872113388427313">"ଟାସ୍କକୁ ମୁଭ କରିବାରେ ବିଫଳ ହୋଇଛି"</string>
     <string name="recents_empty_message" msgid="7040467240571714191">"ବର୍ତ୍ତମାନର କୌଣସି ଆଇଟମ ନାହିଁ"</string>
     <string name="accessibility_app_usage_settings" msgid="6312864233673544149">"ଆପ ବ୍ୟବହାର ସେଟିଂସ"</string>
     <string name="recents_clear_all" msgid="5328176793634888831">"ସବୁ ଖାଲି କରନ୍ତୁ"</string>
@@ -98,6 +99,7 @@
     <string name="allset_hint_expressive" msgid="756856423510976261">"ଉପରକୁ ସ୍ୱାଇପ କରନ୍ତୁ"</string>
     <string name="allset_button_hint_expressive" msgid="667643693410494225">"ହୋମ ବଟନରେ ଟାପ କରନ୍ତୁ"</string>
     <string name="allset_device_type_tablet" msgid="2173392009787325894">"ଟାବଲେଟ"</string>
+    <string name="allset_device_type_other" msgid="4056566500902646563">"ଡିଭାଇସ"</string>
     <string name="allset_device_type_phone" msgid="6842334562074507337">"ଫୋନ"</string>
     <string name="action_share" msgid="2648470652637092375">"ସେୟାର୍ କରନ୍ତୁ"</string>
     <string name="action_screenshot" msgid="8171125848358142917">"ସ୍କ୍ରିନସଟ୍"</string>
@@ -109,6 +111,8 @@
     <string name="toast_split_select_cont_desc" msgid="2119685056059607602">"ସ୍ପ୍ଲିଟ ସ୍କ୍ରିନ ଚୟନରୁ ବାହାରି ଯାଆନ୍ତୁ"</string>
     <string name="toast_split_app_unsupported" msgid="2360229567007828914">"ସ୍ପ୍ଲିଟ ସ୍କ୍ରିନ ବ୍ୟବହାର କରିବାକୁ ଅନ୍ୟ ଏକ ଆପ ବାଛନ୍ତୁ"</string>
     <string name="blocked_by_policy" msgid="2071401072261365546">"ଆପ୍ କିମ୍ବା ଆପଣଙ୍କ ସଂସ୍ଥା ଦ୍ୱାରା ଏହି କାର୍ଯ୍ୟକୁ ଅନୁମତି ଦିଆଯାଇ ନାହିଁ"</string>
+    <string name="blocked_by_app_lock" msgid="8123990905378474461">"ଆପ ଲକ ଦ୍ୱାରା ଅକ୍ଷମ କରାଯାଇଛି"</string>
+    <string name="app_screenshot_unavailable" msgid="8508161790303378800">"ଆପ ସ୍କ୍ରିନସଟ ଉପଲବ୍ଧ ନାହିଁ"</string>
     <string name="split_widgets_not_supported" msgid="1355743038053053866">"ୱିଜେଟଗୁଡ଼ିକ ବର୍ତ୍ତମାନ ସମର୍ଥିତ ନୁହେଁ, ଦୟାକରି ଅନ୍ୟ ଏକ ଆପ ଚୟନ କରନ୍ତୁ"</string>
     <string name="action_image_copy" msgid="6877540054727709339">"କପି କରନ୍ତୁ"</string>
     <string name="action_image_save" msgid="6205538612408306742">"ସେଭ କରନ୍ତୁ"</string>
@@ -117,13 +121,13 @@
     <string name="taskbar_edu_pinning_animation_description" msgid="8148601093590683880">"ଏକ ଟୋଗଲ ବ୍ୟବହାର କରି ଆପଣଙ୍କର ଟାସ୍କବାରକୁ କିପରି ପିନ କରିବେ ତାହା ଦେଖାଉଥିବା ଆନିମେସନ, ଫଳରେ ଟାସ୍କବାର ସ୍କ୍ରିନର ନିମ୍ନରେ ସ୍ଥାୟୀ ଭାବରେ ଦେଖାଯିବ"</string>
     <string name="taskbar_edu_bubbles_animation_description" msgid="421866726938396813">"ଡ୍ରାଗ ଜେଶ୍ଚର ବ୍ୟବହାର କରି ଟାସ୍କବାରରୁ କିପରି ଏକ ବବଲ ତିଆରି କରିବେ ତାହା ଦେଖାଉଥିବା ଆନିମେସନ"</string>
     <string name="taskbar_edu_split_screen_animation_description" msgid="371796444988899166">"ଏକ ଖୋଲା ଥିବା ଆପ ଉପରେ ଟାସ୍କବାରରୁ ଏକ ଆପ ଡ୍ରାଗ ଏବଂ ଡ୍ରପ କରି ଏକ ସ୍ପ୍ଲିଟ ସ୍କ୍ରିନ କିପରି ତିଆରି କରିବେ ତାହା ଦେଖାଉଥିବା ଆନିମେସନ"</string>
-    <string name="taskbar_edu_suggested_app_animation_description" msgid="3443453246478079085">"ଆପଣଙ୍କ ଡିଭାଇସରେ ପ୍ରସ୍ତାବିତ ଆପ୍ସକୁ କିପରି ଆକ୍ସେସ କରିବେ ତାହା ଦେଖାଉଥିବା ଆନିମେସନ"</string>
+    <string name="taskbar_edu_recent_apps_animation_description" msgid="2013985270979564024">"ଆପଣଙ୍କ ଡିଭାଇସରେ ବର୍ତ୍ତମାନର ଆପ୍ସକୁ କିପରି ଆକ୍ସେସ କରିବେ ତାହା ଦେଖାଉଥିବା ଆନିମେସନ"</string>
     <string name="taskbar_edu_suggested_search_animation_description" msgid="1874284242557104818">"ଆକ୍ସନ କୀ\'କୁ ସ୍ପର୍ଶ କରି ଧରି ରଖି ଏବଂ ଆଇଟମ କେଉଁ ଏରିଆରେ ଅଛି ତାହା ଚୟନ କରି ସ୍କ୍ରିନରେ ଏକ ଆଇଟମ କିପରି ସର୍ଚ୍ଚ କରିବେ ତାହା ଦେଖାଉଥିବା ଆନିମେସନ"</string>
     <string name="taskbar_edu_a11y_title" msgid="5417986057866415355">"ଟାସ୍କବାର ଶିକ୍ଷା"</string>
     <string name="taskbar_edu_splitscreen" msgid="5605512479258053350">"ଥରକେ 2ଟି ଆପ୍ସ ବ୍ୟବହାର କରିବା ପାଇଁ ଏକ ଆପକୁ ପାର୍ଶ୍ୱକୁ ଡ୍ରାଗ କର"</string>
     <string name="taskbar_edu_bubbles" msgid="5179266214319135127">"ଏହାକୁ ଫ୍ଲୋଟ କରି ରଖିବାକୁ ନିମ୍ନର କୋଣଗୁଡ଼ିକୁ ଡ୍ରାଗ କରନ୍ତୁ"</string>
     <string name="taskbar_edu_stashing" msgid="911857479758694381">"ଟାସ୍କବାର ଦେଖାଇବା ପାଇଁ ଉପରକୁ ଧୀରେ ସ୍ୱାଇପ କରନ୍ତୁ"</string>
-    <string name="taskbar_edu_suggestions" msgid="8215044496435527982">"ଆପଣଙ୍କ ରୁଟିନ ଆଧାରରେ ଆପ ପରାମର୍ଶଗୁଡ଼ିକୁ ପାଆନ୍ତୁ"</string>
+    <string name="taskbar_edu_recents" msgid="273999183482480932">"ବର୍ତ୍ତମାନ ବ୍ୟବହାର କରାଯାଇଥିବା ଆପ୍ସକୁ ଶୀଘ୍ର ଖୋଲନ୍ତୁ"</string>
     <string name="taskbar_edu_pinning" msgid="6708550858580071558">"ଟାସ୍କବାର ପିନ କରିବା ପାଇଁ ଡିଭାଇଡରକୁ ଅଧିକ ସମୟ ଦବାନ୍ତୁ"</string>
     <string name="taskbar_edu_features" msgid="3320337287472848162">"ଟାସ୍କବାର ମାଧ୍ୟମରେ ଆହୁରି ଅନେକ କିଛି କରନ୍ତୁ"</string>
     <string name="taskbar_edu_pinning_title" msgid="210102174154211712">"ସର୍ବଦା ଟାସ୍କବାର ଦେଖାନ୍ତୁ"</string>
@@ -145,12 +149,12 @@
     <string name="taskbar_a11y_title" msgid="6432169809852243110">"ଟାସ୍କବାର"</string>
     <string name="bubble_bar_a11y_title" msgid="7743340801055597168">"ବବଲ ବାର"</string>
     <string name="taskbar_phone_a11y_title" msgid="4933360237131229395">"ନାଭିଗେସନ ବାର"</string>
-    <string name="always_show_taskbar" msgid="3608801276107751229">"ସର୍ବଦା ଟାସ୍କବାର ଦେଖାନ୍ତୁ"</string>
     <string name="change_navigation_mode" msgid="9088393078736808968">"ନାଭିଗେସନ ମୋଡ ପରିବର୍ତ୍ତନ କରନ୍ତୁ"</string>
     <string name="taskbar_divider_a11y_title" msgid="6608690309720242080">"ଟାସ୍କବାର ଡିଭାଇଡର"</string>
     <string name="taskbar_recents_overflow_a11y_title" msgid="8005941062446304304">"ଅନ୍ୟ ବର୍ତ୍ତମାନର ଆପ୍ସ"</string>
     <string name="taskbar_pinned_overflow_a11y_title" msgid="2314810718333302626">"ଅନ୍ୟ ଆପ୍ସ"</string>
     <string name="taskbar_drag_to_unpin_title" msgid="7652941692376783721">"କାଢ଼ି ଦିଅନ୍ତୁ"</string>
+    <string name="taskbar_app_pair_split_selection_error_toast" msgid="4798342802006531737">"ଏକ ଆପ ପେୟାର ସହ ସ୍ପ୍ଲିଟ କରିବାରେ ଅସମର୍ଥ। ଅନ୍ୟ ଏକ ଆପ ଚୟନ କରନ୍ତୁ।"</string>
     <string name="move_drop_target_top_or_left" msgid="2988702185049595807">"ଶୀର୍ଷ/ବାମକୁ ମୁଭ କରନ୍ତୁ"</string>
     <string name="move_drop_target_bottom_or_right" msgid="5431393418797620162">"ନିମ୍ନ/ଡାହାଣକୁ ମୁଭ କରନ୍ତୁ"</string>
     <string name="open_app_as_a_bubble" msgid="6642626287247807473">"ଏକ ବବଲ ଭାବେ ଆପ ଖୋଲନ୍ତୁ"</string>
@@ -158,8 +162,6 @@
     <string name="action_move_item_right" msgid="682950193875586183">"ଆଇଟମକୁ ଡାହାଣକୁ ମୁଭ କରନ୍ତୁ"</string>
     <string name="quick_switch_pane_title" msgid="4677158207760585812">"ବର୍ତ୍ତମାନର ଆପ"</string>
     <string name="quick_switch_content_description" msgid="2851244536728720005">"ବର୍ତ୍ତମାନର ଆପ ତାଲିକା"</string>
-    <string name="quick_switch_overflow" msgid="3679780650881041632">"{count,plural, =1{ଅଧିକ ଆପ}other{ଅଧିକ ଆପ୍ସ}}"</string>
-    <string name="quick_switch_desktop" msgid="8393802056024499749">"ଡେସ୍କଟପ"</string>
     <string name="quick_switch_split_task" msgid="5598194724255333896">"<xliff:g id="APP_NAME_1">%1$s</xliff:g> ଏବଂ <xliff:g id="APP_NAME_2">%2$s</xliff:g>"</string>
     <string name="quick_switch_task_with_position_in_parent" msgid="9082434281522648105">"<xliff:g id="TASK_DESCRIPTION">%1$s</xliff:g>, <xliff:g id="TOTAL_TASKS">%3$d</xliff:g>ର <xliff:g id="INDEX_IN_PARENT">%2$d</xliff:g> ଆଇଟମ, ଚୟନ କରିବାକୁ କୀ ବାଇଣ୍ଡିଂଗୁଡ଼ିକ ରିଲିଜ କରନ୍ତୁ"</string>
     <string name="quick_switch_scroll_arrow_left" msgid="6527033155534184309">"ବାମକୁ ସ୍କ୍ରୋଲ କରନ୍ତୁ"</string>
@@ -171,7 +173,10 @@
     <string name="bubble_bar_action_move_left" msgid="3306922475737714758">"ବାମକୁ ମୁଭ କରନ୍ତୁ"</string>
     <string name="bubble_bar_action_move_right" msgid="3455099638571411251">"ଡାହାଣକୁ ମୁଭ କରନ୍ତୁ"</string>
     <string name="bubble_bar_action_dismiss_all" msgid="3290722022983403060">"ସବୁ ଖାରଜ କରନ୍ତୁ"</string>
+    <string name="bubble_bar_action_move_to_fullscreen" msgid="8399608430372421663">"ସମ୍ପୂର୍ଣ୍ଣସ୍କ୍ରିନକୁ ମୁଭ କରନ୍ତୁ"</string>
     <string name="search_gesture_feature_title" msgid="1294044108313175306">"ସର୍ଚ୍ଚ କରିବାକୁ ସର୍କଲ କରନ୍ତୁ"</string>
+    <string name="ose_pkg_suspended_toast_hint" msgid="4025972702179287797">"<xliff:g id="APP_NAME">%1$s</xliff:g> ଆପକୁ ବିରତ କରାଯାଇଛି"</string>
+    <string name="scroll_to_minus_one_action" msgid="5747889343646649247">"<xliff:g id="APP_NAME">%1$s</xliff:g> ଆପ ଦେଖାଇବାକୁ ସ୍କ୍ରୋଲ କରନ୍ତୁ"</string>
     <string name="header_app_icon_description" msgid="2184625881433608027">"ଆପ ଆଇକନ"</string>
     <string name="header_default_app_title" msgid="8308052350689531566">"ଆପ ଟାଇଟେଲ"</string>
     <string name="header_close_icon_description" msgid="9216416109255777643">"ବନ୍ଦ କରନ୍ତୁ"</string>
@@ -179,12 +184,4 @@
     <string name="nudge_a11y_close" msgid="4513937143817625570">"ବନ୍ଦ କରନ୍ତୁ"</string>
     <string name="nudge_a11y_image" msgid="117910310515857252">"ନଜ ଇମେଜ"</string>
     <string name="running_app_description" msgid="1309281047289078871">"<xliff:g id="APP_TITLE">%1$s</xliff:g> <xliff:g id="RUNNING_STATE">%2$s</xliff:g>⁠"</string>
-    <string name="ambientcue_first_time_edu_icon_description" msgid="899917821554299010">"ଆଇକନ"</string>
-    <string name="ambientcue_first_time_edu_title" msgid="2018548669156363447">"ଉପଯୋଗୀ ପରାମର୍ଶ ପାଆନ୍ତୁ"</string>
-    <string name="ambientcue_first_time_edu_text" msgid="4645551981871066999">"ଆପଣ ସ୍କ୍ରିନରେ କଣ କରୁଛନ୍ତି ତାହା ସହ ପ୍ରାସଙ୍ଗିକ ସୂଚନା ଏବଂ କାର୍ଯ୍ଯର ସକ୍ରିୟ ଭାବେ ପରାମର୍ଶ ଦେବା ପାଇଁ ଆମେ AI ବ୍ଯବହାର କରୁ"</string>
-    <string name="underlay_close_button_content_description" msgid="5386282762373529057">"ବନ୍ଦ କରନ୍ତୁ"</string>
-    <string name="ambient_cue_expand_action" msgid="3718141784327417087">"ବିସ୍ତାର କରନ୍ତୁ"</string>
-    <string name="ambient_cue_icon_content_description" msgid="6470228671884918485">"ଆମ୍ବିଏଣ୍ଟ ପରାମର୍ଶ ଆଇକନ"</string>
-    <string name="ambientcue_long_press_edu_text" msgid="2399090372677751105">"ପରାମର୍ଶଗୁଡ଼ିକ କିପରି ଜେନେରେଟ ହୁଏ ତାହା ଦେଖିବା ପାଇଁ ସ୍ପର୍ଶ କରି ଧରି ରଖନ୍ତୁ"</string>
-    <string name="ambient_cue_autofill_action" msgid="5880997492149716614">"ଅଟୋଫିଲ"</string>
 </resources>

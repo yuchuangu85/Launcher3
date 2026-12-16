@@ -18,6 +18,7 @@ package com.android.launcher3.workspacefunctions.translators
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
+import com.android.launcher3.appfunctions.workspace.HotseatItemSpec
 import com.android.launcher3.appfunctions.workspace.HotseatSpec
 import com.android.launcher3.appfunctions.workspace.WorkspaceScreenSpec
 import com.android.launcher3.appfunctions.workspace.WorkspaceSpec
@@ -40,7 +41,6 @@ constructor(private val translators: TranslatorRegistry, private val idp: Invari
         val hotseatItems = mutableListOf<ItemInfo>()
         val folderContentsMap = mutableMapOf<Int, MutableList<ItemInfo>>()
 
-        // We only want WorkspaceItemInfo, LauncherAppWidgetInfo, and FolderInfo.
         val filteredItems = workspace.filter {
             it is WorkspaceItemInfo || it is LauncherAppWidgetInfo || it is FolderInfo
         }
@@ -57,28 +57,37 @@ constructor(private val translators: TranslatorRegistry, private val idp: Invari
             }
         }
 
-        val screenSpecs =
-            desktopItems
-                .groupBy { it.screenId }
-                .toSortedMap()
-                .map { (_, items) ->
-                    WorkspaceScreenSpec(
-                        items.map { item ->
-                            translators.translate(ItemContext(item, folderContentsMap))
-                        }
-                    )
-                }
-
-        val hotseatSpec =
-            HotseatSpec(
-                hotseatItems.map { item ->
-                    translators.translate(ItemContext(item, folderContentsMap))
-                }
+        val workspaceScreens = workspace.collectWorkspaceScreens()
+        val maxScreenId =
+            if (workspaceScreens.isEmpty) {
+                0
+            } else {
+                workspaceScreens.get(workspaceScreens.size() - 1)
+            }
+        val screenSpecs = mutableListOf<WorkspaceScreenSpec>()
+        for (screenId in 0..maxScreenId) {
+            val itemsOnScreen = desktopItems.filter { it.screenId == screenId }
+            screenSpecs.add(
+                WorkspaceScreenSpec(
+                    itemsOnScreen.map { item ->
+                        translators.translate(ItemContext(item, folderContentsMap))
+                    }
+                )
             )
+        }
+
+        val hotseatCapacity = idp.numDatabaseHotseatIcons
+        val paddedHotseat = MutableList(hotseatCapacity) { HotseatItemSpec() }
+        for (item in hotseatItems) {
+            if (item.screenId in 0 until hotseatCapacity) {
+                paddedHotseat[item.screenId] =
+                    translators.translate(ItemContext(item, folderContentsMap))
+            }
+        }
 
         return WorkspaceSpec(
             screens = screenSpecs,
-            hotseat = hotseatSpec,
+            hotseat = HotseatSpec(paddedHotseat),
             rows = idp.numRows,
             columns = idp.numColumns,
         )

@@ -16,17 +16,9 @@
 
 package com.android.launcher3.widget;
 
-import android.appwidget.AppWidgetHostView;
-import android.content.Context;
-
 public interface ColorsOverride {
     /**
-     * Updates the context to contain the colors override.
+     * Updates the {@link LauncherAppWidgetHostView} to contain the colors override.
      */
-    void applyTo(Context context);
-
-    /**
-     * Updates the {@link AppWidgetHostView} to contain the colors override.
-     */
-    void applyTo(AppWidgetHostView widget);
+    void applyTo(LauncherAppWidgetHostView widget);
 }

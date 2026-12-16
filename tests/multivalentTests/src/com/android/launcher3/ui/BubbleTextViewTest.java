@@ -23,7 +23,6 @@ import static android.text.style.DynamicDrawableSpan.ALIGN_CENTER;
 import static com.android.launcher3.BubbleTextView.DISPLAY_ALL_APPS;
 import static com.android.launcher3.BubbleTextView.DISPLAY_PREDICTION_ROW;
 import static com.android.launcher3.BubbleTextView.DISPLAY_SEARCH_RESULT;
-import static com.android.launcher3.BubbleTextView.DISPLAY_SEARCH_RESULT_SMALL;
 import static com.android.launcher3.BubbleTextView.DISPLAY_TASKBAR;
 import static com.android.launcher3.BubbleTextView.DISPLAY_WORKSPACE;
 import static com.android.launcher3.LauncherPrefs.ENABLE_TWOLINE_ALLAPPS_TOGGLE;
@@ -51,8 +50,6 @@ import android.graphics.Bitmap.Config;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.UserHandle;
-import android.platform.test.annotations.DisableFlags;
-import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
 import android.text.SpannedString;
 import android.text.style.ImageSpan;
@@ -64,7 +61,6 @@ import androidx.test.filters.SdkSuppress;
 import androidx.test.filters.SmallTest;
 
 import com.android.launcher3.BubbleTextView;
-import com.android.launcher3.Flags;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
@@ -76,6 +72,7 @@ import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
 import com.android.launcher3.pm.PackageInstallInfo;
 import com.android.launcher3.search.StringMatcherUtility;
+import com.android.launcher3.util.AppInfoTestUtils;
 import com.android.launcher3.util.IntArray;
 import com.android.launcher3.util.SandboxApplication;
 import com.android.launcher3.util.TestActivityContext;
@@ -102,6 +99,7 @@ public class BubbleTextViewTest {
 
     @Rule public final SetFlagsRule mSetFlagsRule =
             new SetFlagsRule(SetFlagsRule.DefaultInitValueType.DEVICE_DEFAULT);
+
     private static final StringMatcherUtility.StringMatcher
             MATCHER = StringMatcherUtility.StringMatcher.getInstance();
     private static final UserHandle WORK_HANDLE = new UserHandle(13);
@@ -136,6 +134,7 @@ public class BubbleTextViewTest {
     private BubbleTextView mBubbleTextView;
     private ItemInfoWithIcon mItemInfoWithIcon;
     private int mLimitedWidth;
+    private int mLineHeight;
     private AppInfo mGmailAppInfo;
 
     @Before
@@ -153,6 +152,7 @@ public class BubbleTextViewTest {
         // character * CHAR_CNT
         mLimitedWidth =
                 (int) (testView.getPaint().measureText(testView.getText().toString()) * CHAR_CNT);
+        mLineHeight = testView.getLineHeight();
         // needed otherwise there is a NPE during setText() on checkForRelayout()
         mBubbleTextView.setLayoutParams(
                 new ViewGroup.LayoutParams(mLimitedWidth,
@@ -165,12 +165,14 @@ public class BubbleTextViewTest {
         };
         ComponentName componentName = new ComponentName(mContext,
                 "com.android.launcher3.tests.Activity" + "Gmail");
-        mGmailAppInfo = new AppInfo(componentName, "Gmail", WORK_HANDLE, new Intent());
+        mGmailAppInfo = AppInfoTestUtils.createAppInfo(
+                componentName,
+                "Gmail",
+                WORK_HANDLE);
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_ENABLE_TWOLINE_TOGGLE)
-    public void testEmptyString_flagOn() {
+    public void testEmptyString() {
         mItemInfoWithIcon.title = EMPTY_STRING;
         mBubbleTextView.setDisplay(DISPLAY_ALL_APPS);
         mBubbleTextView.applyLabel(mItemInfoWithIcon);
@@ -183,22 +185,7 @@ public class BubbleTextViewTest {
     }
 
     @Test
-    @DisableFlags(Flags.FLAG_ENABLE_TWOLINE_TOGGLE)
-    public void testEmptyString_flagOff() {
-        mItemInfoWithIcon.title = EMPTY_STRING;
-        mBubbleTextView.setDisplay(DISPLAY_ALL_APPS);
-        mBubbleTextView.applyLabel(mItemInfoWithIcon);
-        mBubbleTextView.setTypeface(Typeface.MONOSPACE);
-        mBubbleTextView.measure(mLimitedWidth, LIMITED_HEIGHT);
-
-        mBubbleTextView.onPreDraw();
-
-        assertEquals(ONE_LINE, mBubbleTextView.getLineCount());
-    }
-
-    @Test
-    @EnableFlags(Flags.FLAG_ENABLE_TWOLINE_TOGGLE)
-    public void testStringWithSpaceLongerThanCharLimit_flagOn() {
+    public void testStringWithSpaceLongerThanCharLimit() {
         // test string: "Battery Stats"
         mItemInfoWithIcon.title = TEST_STRING_WITH_SPACE_LONGER_THAN_CHAR_LIMIT;
         mBubbleTextView.applyLabel(mItemInfoWithIcon);
@@ -212,23 +199,7 @@ public class BubbleTextViewTest {
     }
 
     @Test
-    @DisableFlags(Flags.FLAG_ENABLE_TWOLINE_TOGGLE)
-    public void testStringWithSpaceLongerThanCharLimit_flagOff() {
-        // test string: "Battery Stats"
-        mItemInfoWithIcon.title = TEST_STRING_WITH_SPACE_LONGER_THAN_CHAR_LIMIT;
-        mBubbleTextView.applyLabel(mItemInfoWithIcon);
-        mBubbleTextView.setDisplay(DISPLAY_ALL_APPS);
-        mBubbleTextView.setTypeface(Typeface.MONOSPACE);
-        mBubbleTextView.measure(mLimitedWidth, LIMITED_HEIGHT);
-
-        mBubbleTextView.onPreDraw();
-
-        assertEquals(ONE_LINE, mBubbleTextView.getLineCount());
-    }
-
-    @Test
-    @EnableFlags(Flags.FLAG_ENABLE_TWOLINE_TOGGLE)
-    public void testLongStringNoSpaceLongerThanCharLimit_flagOn() {
+    public void testLongStringNoSpaceLongerThanCharLimit() {
         // test string: "flutterappflorafy"
         mItemInfoWithIcon.title = TEST_LONG_STRING_NO_SPACE_LONGER_THAN_CHAR_LIMIT;
         mBubbleTextView.applyLabel(mItemInfoWithIcon);
@@ -242,23 +213,7 @@ public class BubbleTextViewTest {
     }
 
     @Test
-    @DisableFlags(Flags.FLAG_ENABLE_TWOLINE_TOGGLE)
-    public void testLongStringNoSpaceLongerThanCharLimit_flagOff() {
-        // test string: "flutterappflorafy"
-        mItemInfoWithIcon.title = TEST_LONG_STRING_NO_SPACE_LONGER_THAN_CHAR_LIMIT;
-        mBubbleTextView.applyLabel(mItemInfoWithIcon);
-        mBubbleTextView.setDisplay(DISPLAY_ALL_APPS);
-        mBubbleTextView.setTypeface(Typeface.MONOSPACE);
-        mBubbleTextView.measure(mLimitedWidth, LIMITED_HEIGHT);
-
-        mBubbleTextView.onPreDraw();
-
-        assertEquals(ONE_LINE, mBubbleTextView.getLineCount());
-    }
-
-    @Test
-    @EnableFlags(Flags.FLAG_ENABLE_TWOLINE_TOGGLE)
-    public void testLongStringWithSpaceLongerThanCharLimit_flagOn() {
+    public void testLongStringWithSpaceLongerThanCharLimit() {
         // test string: "System UWB Field Test"
         mItemInfoWithIcon.title = TEST_LONG_STRING_WITH_SPACE_LONGER_THAN_CHAR_LIMIT;
         mBubbleTextView.applyLabel(mItemInfoWithIcon);
@@ -272,23 +227,7 @@ public class BubbleTextViewTest {
     }
 
     @Test
-    @DisableFlags(Flags.FLAG_ENABLE_TWOLINE_TOGGLE)
-    public void testLongStringWithSpaceLongerThanCharLimit_flagOff() {
-        // test string: "System UWB Field Test"
-        mItemInfoWithIcon.title = TEST_LONG_STRING_WITH_SPACE_LONGER_THAN_CHAR_LIMIT;
-        mBubbleTextView.applyLabel(mItemInfoWithIcon);
-        mBubbleTextView.setDisplay(DISPLAY_ALL_APPS);
-        mBubbleTextView.setTypeface(Typeface.MONOSPACE);
-        mBubbleTextView.measure(mLimitedWidth, LIMITED_HEIGHT);
-
-        mBubbleTextView.onPreDraw();
-
-        assertEquals(ONE_LINE, mBubbleTextView.getLineCount());
-    }
-
-    @Test
-    @EnableFlags(Flags.FLAG_ENABLE_TWOLINE_TOGGLE)
-    public void testLongStringSymbolLongerThanCharLimit_flagOn() {
+    public void testLongStringSymbolLongerThanCharLimit() {
         // test string: "LEGO®Builder"
         mItemInfoWithIcon.title = TEST_LONG_STRING_SYMBOL_LONGER_THAN_CHAR_LIMIT;
         mBubbleTextView.applyLabel(mItemInfoWithIcon);
@@ -301,20 +240,7 @@ public class BubbleTextViewTest {
         assertEquals(TWO_LINE, mBubbleTextView.getLineCount());
     }
 
-    @Test
-    @DisableFlags(Flags.FLAG_ENABLE_TWOLINE_TOGGLE)
-    public void testLongStringSymbolLongerThanCharLimit_flagOff() {
-        // test string: "LEGO®Builder"
-        mItemInfoWithIcon.title = TEST_LONG_STRING_SYMBOL_LONGER_THAN_CHAR_LIMIT;
-        mBubbleTextView.applyLabel(mItemInfoWithIcon);
-        mBubbleTextView.setDisplay(DISPLAY_ALL_APPS);
-        mBubbleTextView.setTypeface(Typeface.MONOSPACE);
-        mBubbleTextView.measure(mLimitedWidth, LIMITED_HEIGHT);
 
-        mBubbleTextView.onPreDraw();
-
-        assertEquals(ONE_LINE, mBubbleTextView.getLineCount());
-    }
 
     @Test
     public void modifyTitleToSupportMultiLine_TEST_STRING_WITH_SPACE_LONGER_THAN_CHAR_LIMIT() {
@@ -373,7 +299,6 @@ public class BubbleTextViewTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_ENABLE_TWOLINE_TOGGLE)
     public void testEnsurePredictionRowIsTwoLine() {
         // test string: "Battery Stats"
         mItemInfoWithIcon.title = TEST_STRING_WITH_SPACE_LONGER_THAN_CHAR_LIMIT;
@@ -388,13 +313,13 @@ public class BubbleTextViewTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_ENABLE_TWOLINE_TOGGLE)
     public void modifyTitleToSupportMultiLine_whenLimitedHeight_shouldBeOneLine() {
         // test string: "LEGO®Builder"
         mItemInfoWithIcon.title = TEST_LONG_STRING_SYMBOL_LONGER_THAN_CHAR_LIMIT;
+        mBubbleTextView.setDisplay(DISPLAY_ALL_APPS);
         mBubbleTextView.applyLabel(mItemInfoWithIcon);
         mBubbleTextView.setTypeface(Typeface.MONOSPACE);
-        mBubbleTextView.measure(mLimitedWidth, LIMITED_HEIGHT);
+        mBubbleTextView.measure(mLimitedWidth, 2 * mLineHeight - 1);
 
         mBubbleTextView.onPreDraw();
 
@@ -402,7 +327,6 @@ public class BubbleTextViewTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_ENABLE_TWOLINE_TOGGLE)
     public void modifyTitleToSupportMultiLine_whenUnlimitedHeight_shouldBeTwoLine() {
         // test string: "LEGO®Builder"
         mItemInfoWithIcon.title = TEST_LONG_STRING_SYMBOL_LONGER_THAN_CHAR_LIMIT;
@@ -414,17 +338,6 @@ public class BubbleTextViewTest {
         mBubbleTextView.onPreDraw();
 
         assertEquals(TWO_LINE, mBubbleTextView.getLineCount());
-    }
-
-    @Test
-    public void applyIconAndLabel_whenDisplay_DISPLAY_SEARCH_RESULT_SMALL_noBadge() {
-        // apply the WORK bitmap flag to show work badge
-        mGmailAppInfo.bitmap = mGmailAppInfo.bitmap.withFlags(i -> WORK_FLAG);
-        mBubbleTextView.setDisplay(DISPLAY_SEARCH_RESULT_SMALL);
-
-        mBubbleTextView.applyIconAndLabel(mGmailAppInfo);
-
-        assertThat(mBubbleTextView.getIcon().hasBadge()).isEqualTo(false);
     }
 
     @Test

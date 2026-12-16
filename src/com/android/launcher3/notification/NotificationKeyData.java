@@ -52,6 +52,15 @@ public class NotificationKeyData {
         this.personKeysFromNotification = personKeysFromNotification;
     }
 
+    public NotificationKeyData(@NonNull NotificationKeyData other) {
+        this.notificationKey = other.notificationKey;
+        this.shortcutId = other.shortcutId;
+        this.count = other.count;
+        this.personKeysFromNotification = other.personKeysFromNotification != null
+                ? other.personKeysFromNotification.clone()
+                : Utilities.EMPTY_STRING_ARRAY;
+    }
+
     public static NotificationKeyData fromNotification(StatusBarNotification sbn) {
         Notification notif = sbn.getNotification();
         return new NotificationKeyData(sbn.getKey(), notif.getShortcutId(), notif.number,

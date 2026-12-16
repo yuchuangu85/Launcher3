@@ -19,6 +19,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
 import android.graphics.drawable.ColorDrawable
+import android.os.Bundle
+import android.os.SystemClock
 import android.os.UserHandle
 import android.os.UserManager
 import android.os.UserManager.USER_TYPE_PROFILE_CLONE
@@ -39,6 +41,7 @@ import com.android.launcher3.util.SimpleBroadcastReceiver
 import com.android.launcher3.util.SimpleBroadcastReceiver.Companion.actionsFilter
 import com.android.launcher3.util.UserIconInfo
 import com.android.users.UserType
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 /** Class which manages a local cache of user handles to avoid system rpc */
@@ -63,6 +66,9 @@ constructor(
 
     /** Stream for listening to user manager changes */
     val userChanges = _userChanges.asListenable()
+
+    /** Cache map to store whether app uninstalls are disabled for a given [UserHandle]. */
+    private val uninstallDisabledCache = ConcurrentHashMap<UserHandle, Pair<Boolean, Long>>()
 
     init {
         val userChangeReceiver =
@@ -107,13 +113,15 @@ constructor(
     }
 
     @WorkerThread
-    private fun rebuildUserCache(): UserManagerState =
-        UserManagerState(
+    private fun rebuildUserCache(): UserManagerState {
+        uninstallDisabledCache.clear()
+        return UserManagerState(
                 fetchSafe(emptyList<UserHandle>()) { userProfiles }
                     .mapNotNull { buildCachedUserInfo(it) }
                     .associateBy { it.iconInfo.user }
             )
             .also { _userInfoMap = it }
+    }
 
     private fun buildCachedUserInfo(user: UserHandle): CachedUserInfo? {
         if (!ATLEAST_V) {
@@ -185,6 +193,23 @@ constructor(
     /** Returns the pre-installed apps for a user. */
     fun getPreInstallApps(user: UserHandle) = userManagerState.getPreInstallApps(user)
 
+    /** Returns whether uninstall is disabled for a user. */
+    fun isUninstallDisabled(user: UserHandle): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        val entry = uninstallDisabledCache[user]
+
+        if (entry != null && (now - entry.second) < UNINSTALL_DISABLED_CACHE_EXPIRE_TIMEOUT) {
+            return entry.first
+        }
+
+        val restrictions = fetchSafe(Bundle()) { getUserRestrictions(user) }
+        val value =
+            restrictions.getBoolean(UserManager.DISALLOW_APPS_CONTROL, false) ||
+                restrictions.getBoolean(UserManager.DISALLOW_UNINSTALL_APPS, false)
+        uninstallDisabledCache[user] = value to now
+        return value
+    }
+
     private class NoopDrawable : ColorDrawable() {
         override fun getIntrinsicHeight() = 1
 
@@ -208,6 +233,7 @@ constructor(
 
     companion object {
         private const val TAG = "UserCache"
+        private const val UNINSTALL_DISABLED_CACHE_EXPIRE_TIMEOUT = 5000L
 
         @JvmField var INSTANCE = DaggerSingletonObject { it.userCache }
 

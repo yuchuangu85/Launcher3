@@ -235,8 +235,22 @@ class InstallSessionHelperTest {
             actualPromiseIconIds = LauncherPrefs.get(sandboxContext).get(PROMISE_ICON_IDS)
         }
         // Then
-        assertThat(wasPromiseIconAdded).isTrue()
-        assertThat(actualPromiseIconIds).isEqualTo(expectedIdString)
+        val resId =
+            sandboxContext.resources.getIdentifier(
+                "pref_add_icon_to_home_default",
+                "bool",
+                sandboxContext.packageName,
+            )
+        val expectedAddIconToHome =
+            if (resId != 0) sandboxContext.resources.getBoolean(resId) else true
+
+        if (expectedAddIconToHome) {
+            assertThat(wasPromiseIconAdded).isTrue()
+            assertThat(actualPromiseIconIds).isEqualTo(expectedIdString)
+        } else {
+            assertThat(wasPromiseIconAdded).isFalse()
+            assertThat(actualPromiseIconIds).isEqualTo("")
+        }
     }
 
     @Test

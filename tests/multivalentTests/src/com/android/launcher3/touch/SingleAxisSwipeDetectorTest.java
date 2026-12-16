@@ -15,12 +15,16 @@
  */
 package com.android.launcher3.touch;
 
+import static com.android.launcher3.Flags.FLAG_ENABLE_MOUSE_INTERACTION_CHANGES;
+import static com.android.launcher3.Utilities.shouldEnableMouseInteractionChanges;
 import static com.android.launcher3.touch.SingleAxisSwipeDetector.DIRECTION_BOTH;
 import static com.android.launcher3.touch.SingleAxisSwipeDetector.DIRECTION_NEGATIVE;
 import static com.android.launcher3.touch.SingleAxisSwipeDetector.DIRECTION_POSITIVE;
 import static com.android.launcher3.touch.SingleAxisSwipeDetector.HORIZONTAL;
 import static com.android.launcher3.touch.SingleAxisSwipeDetector.VERTICAL;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -28,10 +32,19 @@ import static org.mockito.ArgumentMatchers.anyFloat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 
 import android.content.Context;
+import android.content.res.Resources;
+import android.platform.test.annotations.RequiresFlagsEnabled;
+import android.platform.test.flag.junit.CheckFlagsRule;
+import android.platform.test.flag.junit.DeviceFlagsValueProvider;
+import android.platform.test.rule.AllowedDevices;
+import android.platform.test.rule.DeviceProduct;
+import android.platform.test.rule.LimitDevicesRule;
 import android.util.Log;
+import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.ViewConfiguration;
 
@@ -39,6 +52,8 @@ import androidx.test.InstrumentationRegistry;
 import androidx.test.filters.SmallTest;
 import androidx.test.runner.AndroidJUnit4;
 
+import com.android.launcher3.MotionEventsUtils;
+import com.android.launcher3.R;
 import com.android.launcher3.testutil.TouchEventGenerator;
 
 import com.google.errorprone.annotations.FormatMethod;
@@ -68,6 +83,13 @@ public class SingleAxisSwipeDetectorTest {
 
     @Rule
     public MockitoRule mockitoRule = MockitoJUnit.rule();
+
+    @Rule
+    public final CheckFlagsRule mCheckFlagsRule =
+            DeviceFlagsValueProvider.createCheckFlagsRule();
+
+    @Rule
+    public LimitDevicesRule mLimitDevicesRule = new LimitDevicesRule();
 
     @Mock
     private SingleAxisSwipeDetector.Listener mMockListener;
@@ -203,5 +225,40 @@ public class SingleAxisSwipeDetectorTest {
         verify(mMockListener).onDragEnd(anyFloat());
         assertTrue("SwipeDetector should be IDLE but was " + mDetector.mState,
                 mDetector.isIdleState());
+    }
+
+    @Test
+    @AllowedDevices(allowed = {DeviceProduct.CF_DESKTOP})
+    @RequiresFlagsEnabled(FLAG_ENABLE_MOUSE_INTERACTION_CHANGES)
+    public void testIgnoreMouseDrag_whenEnabled_suppressesEvents() {
+        Context spyContext = spy(mContext);
+        Resources spyResources = spy(mContext.getResources());
+        doReturn(true).when(spyResources).getBoolean(R.bool.desktop_form_factor);
+        doReturn(spyResources).when(spyContext).getResources();
+
+        mDetector = new SingleAxisSwipeDetector(spyContext, mMockConfig, mMockListener, VERTICAL,
+                /* isRtl= */ false, /* ignoreMouseDrag= */ true);
+        mDetector.setDetectableScrollConditions(DIRECTION_BOTH, false);
+
+        MotionEvent mouseEvent = MotionEvent.obtain(
+                /* downTime= */ 0,
+                /* eventTime= */ 0,
+                MotionEvent.ACTION_DOWN,
+                /* x= */ 100f,
+                /* y= */ 100f,
+                /* metaState= */ 0);
+        mouseEvent.setSource(InputDevice.SOURCE_MOUSE);
+
+        assertEquals(InputDevice.SOURCE_MOUSE, mouseEvent.getSource());
+        assertFalse(MotionEventsUtils.isTrackpadScroll(mouseEvent));
+        assertFalse(MotionEventsUtils.isTrackpadMultiFingerSwipe(mouseEvent));
+        assertTrue("shouldEnableMouseInteractionChanges should be true",
+                shouldEnableMouseInteractionChanges(spyContext));
+
+        boolean handled = mDetector.onTouchEvent(mouseEvent);
+        assertFalse("Mouse drag events should be ignored when ignoreMouseDrag is true", handled);
+        verify(mMockListener, never()).onDragStart(anyBoolean(), anyFloat());
+
+        mouseEvent.recycle();
     }
 }

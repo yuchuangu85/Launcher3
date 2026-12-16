@@ -18,6 +18,7 @@ package com.android.launcher3.taskbar;
 import static android.view.KeyEvent.ACTION_UP;
 import static android.view.KeyEvent.KEYCODE_BACK;
 
+import static com.android.launcher3.Flags.enableFocusRings;
 
 import android.content.Context;
 import android.graphics.Canvas;
@@ -37,6 +38,7 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.android.app.viewcapture.ViewCaptureFactory;
 import com.android.launcher3.AbstractFloatingView;
+import com.android.launcher3.keyboard.ViewGroupFocusHelper;
 import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.TestProtocol;
 import com.android.launcher3.util.MultiPropertyFactory;
@@ -80,6 +82,7 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
     private boolean mIsAnimatingTaskbarPinning = false;
 
     private final MultiPropertyFactory<TaskbarDragLayer> mTaskbarBackgroundAlpha;
+    private final ViewGroupFocusHelper mFocusIndicatorHelper;
 
     public TaskbarDragLayer(@NonNull Context context) {
         this(context, null);
@@ -102,6 +105,12 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
         mTaskbarBackgroundAlpha = new MultiPropertyFactory<>(this, BG_ALPHA, INDEX_COUNT,
                 (a, b) -> a * b, 1f);
         mTaskbarBackgroundAlpha.get(INDEX_ALL_OTHER_STATES).setValue(0);
+        mFocusIndicatorHelper = new ViewGroupFocusHelper(this);
+    }
+
+    @Nullable
+    public ViewGroupFocusHelper getFocusIndicatorHelper() {
+        return enableFocusRings() ? mFocusIndicatorHelper : null;
     }
 
     public void init(TaskbarDragLayerController.TaskbarDragLayerCallbacks callbacks) {
@@ -116,7 +125,7 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
             WindowInsetsCompat insetsCompat = WindowInsetsCompat.toWindowInsetsCompat(insets, this);
             Insets imeInsets = insetsCompat.getInsets(WindowInsetsCompat.Type.ime());
             if (imeInsets != null) {
-                mControllerCallbacks.onImeInsetChanged();
+                mControllerCallbacks.onImeInsetChanged(insets);
             }
         }
         return insets;
@@ -183,6 +192,9 @@ public class TaskbarDragLayer extends BaseDragLayer<TaskbarActivityContext> {
         mBackgroundRenderer.setBackgroundHeight(backgroundHeight);
         mBackgroundRenderer.setBackgroundProgress(mTaskbarBackgroundProgress);
         mBackgroundRenderer.draw(canvas);
+        if (enableFocusRings()) {
+            mFocusIndicatorHelper.draw(canvas);
+        }
         super.dispatchDraw(canvas);
         mControllerCallbacks.drawDebugUi(canvas);
     }

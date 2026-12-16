@@ -17,6 +17,7 @@
 package com.android.launcher3.taskbar;
 
 import static com.android.launcher3.Utilities.dpToPx;
+import static com.android.window.flags.Flags.disableTaskbarIconMenuInSplitSelect;
 
 import com.android.launcher3.graphics.ThemeManager;
 import com.android.launcher3.taskbar.customization.TaskbarIconSpecs;
@@ -35,12 +36,14 @@ public final class Utilities {
     static void setOverviewDragState(TaskbarControllers controllers,
             boolean disallowGlobalDrag, boolean disallowLongClick,
             boolean allowInitialSplitSelection) {
+        // When this flag is enabled, the disallowed states are handled by the
+        // TaskbarInteractionPolicyController.
+        if (disableTaskbarIconMenuInSplitSelect()) return;
         controllers.taskbarDragController.setDisallowGlobalDrag(disallowGlobalDrag);
         controllers.taskbarDragController.setDisallowLongClick(disallowLongClick);
         controllers.taskbarAllAppsController.setDisallowGlobalDrag(disallowGlobalDrag);
         controllers.taskbarAllAppsController.setDisallowLongClick(disallowLongClick);
-        controllers.taskbarPopupController.setAllowInitialSplitSelection(
-                allowInitialSplitSelection);
+        controllers.uiController.setAllowInitialSplitSelection(allowInitialSplitSelection);
     }
 
     /**

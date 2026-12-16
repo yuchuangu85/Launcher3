@@ -1,10 +1,13 @@
 # Launcher3
 
-## 更新：20260906
-* update: android-17-release
+## Android 17 QPR2
+
+`main` 基于 OrbStack 中的 AOSP `android17-qpr2-release`，上游 Launcher3 提交为
+`91b64952f67240db038e90bfeed2c7e297697d9c`。独立 APK 保留 Quickstep、Plain、Go 三种构建变体。
+构建命令及系统权限边界见 [MX 独立兼容层](mx/README.md)。
 
 ## 主要分支
-* main (fork from lawnchair-17-release)--Android-17
+* main (AOSP Android 17 QPR2 + MX standalone compatibility)
 * Launcher3-16-s2-release (android16-s2-release)
 * Launcher3-15-qc（高通版本，可以编译Quickstep版本）
 * Launcher3-15-s1-release (android15-s1-release)

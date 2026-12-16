@@ -53,14 +53,11 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.database.MatrixCursor;
 import android.graphics.Bitmap;
-import android.platform.test.annotations.DisableFlags;
-import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.SmallTest;
 
-import com.android.launcher3.Flags;
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.LauncherPrefs;
@@ -241,8 +238,7 @@ public class LoaderCursorTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_RESTORE_ARCHIVED_APP_ICONS_FROM_DB)
-    public void ifArchivedWithFlagAndRestore_whenloadWorkspaceTitleAndIcon_thenLoadIconFromDb() {
+    public void ifArchivedAndRestore_whenloadWorkspaceTitleAndIcon_thenLoadIconFromDb() {
         // Given
         mPrefs.putSync(IS_FIRST_LOAD_AFTER_RESTORE.to(true));
         initCursor(ITEM_TYPE_APPLICATION, "title");
@@ -262,8 +258,7 @@ public class LoaderCursorTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_RESTORE_ARCHIVED_APP_ICONS_FROM_DB)
-    public void ifArchivedWithFlagAndNotRestore_whenloadWorkspaceTitleAndIcon_thenLoadIconFromDb() {
+    public void ifArchivedAndNotRestore_whenloadWorkspaceTitleAndIcon_thenLoadIconFromDb() {
         // Given
         mPrefs.putSync(IS_FIRST_LOAD_AFTER_RESTORE.to(false));
         initCursor(ITEM_TYPE_APPLICATION, "title");
@@ -279,8 +274,7 @@ public class LoaderCursorTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_RESTORE_ARCHIVED_APP_ICONS_FROM_DB)
-    public void ifArchivedWithFlag_whenLoadIconFromDb_thenLoadIconFromBlob() {
+    public void ifArchived_whenLoadIconFromDb_thenLoadIconFromBlob() {
         // Given
         initCursor(ITEM_TYPE_APPLICATION, "title");
         assertTrue(mLoaderCursor.moveToNext());
@@ -288,36 +282,6 @@ public class LoaderCursorTest {
         itemInfo.runtimeStatusFlags |= FLAG_ARCHIVED;
         // Then
         assertTrue(mLoaderCursor.loadIconFromDb(itemInfo));
-    }
-
-    @Test
-    @DisableFlags(Flags.FLAG_RESTORE_ARCHIVED_APP_ICONS_FROM_DB)
-    public void ifArchivedWithoutFlag_whenLoadWorkspaceTitleAndIcon_thenDoNotLoadFromDb() {
-        // Given
-        initCursor(ITEM_TYPE_APPLICATION, "title");
-        assertTrue(mLoaderCursor.moveToNext());
-        WorkspaceItemInfo itemInfo = new WorkspaceItemInfo();
-        BitmapInfo original = itemInfo.bitmap;
-        itemInfo.runtimeStatusFlags |= FLAG_ARCHIVED;
-        Intent intent = new Intent();
-        intent.setComponent(new ComponentName("package", "class"));
-        itemInfo.intent = intent;
-        // When
-        mLoaderCursor.loadWorkspaceTitleAndIcon(false, false, itemInfo);
-        // Then
-        assertThat(itemInfo.bitmap).isEqualTo(original);
-    }
-
-    @Test
-    @DisableFlags(Flags.FLAG_RESTORE_ARCHIVED_APP_ICONS_FROM_DB)
-    public void ifArchivedWithoutFlag_whenLoadIconFromDb_thenDoNotLoadFromBlob() {
-        // Given
-        initCursor(ITEM_TYPE_APPLICATION, "title");
-        assertTrue(mLoaderCursor.moveToNext());
-        WorkspaceItemInfo itemInfo = new WorkspaceItemInfo();
-        itemInfo.runtimeStatusFlags |= FLAG_ARCHIVED;
-        // Then
-        assertFalse(mLoaderCursor.loadIconFromDb(itemInfo));
     }
 
     @Test

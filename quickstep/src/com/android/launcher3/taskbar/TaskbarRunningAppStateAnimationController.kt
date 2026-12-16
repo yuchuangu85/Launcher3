@@ -125,8 +125,14 @@ class TaskbarRunningAppStateAnimationController(context: Context) {
     fun onDestroy() = runningAnimations.keys.toList().forEach { cancelAnimation(it) }
 
     @UiThread
+    fun startBounceAnimation(btv: BubbleTextView) {
+        cancelAnimation(btv)
+        startAppBounceAnimation(btv)
+    }
+
+    @UiThread
     fun updateRunningState(btv: BubbleTextView, runningState: RunningAppState, animate: Boolean) {
-        val prevRunningState = btv.runningAppState ?: NOT_RUNNING
+        val prevRunningState = btv.runningAppState
         if (runningState == prevRunningState) return
 
         cancelAnimation(btv)

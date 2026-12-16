@@ -20,7 +20,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Binder
-import com.android.launcher3.BuildConfig.APPLICATION_ID
 import com.android.launcher3.R
 import com.android.launcher3.dagger.LauncherComponentProvider.appComponent
 import com.android.launcher3.util.ContentProviderProxy
@@ -37,14 +36,16 @@ class LauncherCustomizationProvider : ContentProviderProxy() {
 
     private fun enforceCallerPermission(ctx: Context) {
         if (ctx.checkCallingPermission(BIND_WALLPAPER) == PackageManager.PERMISSION_GRANTED) return
-        if (ctx.checkCallingPermission(PERM_GRID_CONTROL) == PackageManager.PERMISSION_GRANTED)
+        if (
+            ctx.checkCallingPermission(getPermGridControl(ctx)) == PackageManager.PERMISSION_GRANTED
+        )
             return
 
         // Temporary change until the clients migrate to the new permission
-        val source = callingAttributionSource?.packageName ?: throw genericAccessException()
+        val source = callingAttributionSource?.packageName ?: throw genericAccessException(ctx)
         val signatures =
             ctx.packageManager.getPackageInfo(source, PackageManager.GET_SIGNATURES)?.signatures
-                ?: throw genericAccessException()
+                ?: throw genericAccessException(ctx)
         val signature =
             MessageDigest.getInstance("SHA-256")
                 .apply { signatures.forEach { update(it.toByteArray()) } }
@@ -52,18 +53,20 @@ class LauncherCustomizationProvider : ContentProviderProxy() {
                 .joinToString("") { String.format("%02x", it) }
         if (ctx.resources.getStringArray(R.array.grid_control_known_signers).contains(signature))
             return
-        throw genericAccessException()
+        throw genericAccessException(ctx)
     }
 
-    private fun genericAccessException() =
+    private fun genericAccessException(ctx: Context) =
         SecurityException(
-            "Permission Denial: opening provider com.android.launcher3.graphics.LauncherCustomizationProvider (pid=${Binder.getCallingPid()}, uid=${Binder.getCallingUid()}) requires $BIND_WALLPAPER or $PERM_GRID_CONTROL"
+            "Permission Denial: opening provider com.android.launcher3.graphics.LauncherCustomizationProvider (pid=${Binder.getCallingPid()}, uid=${Binder.getCallingUid()}) requires $BIND_WALLPAPER or ${getPermGridControl(ctx)}"
         )
+
+    private fun getPermGridControl(ctx: Context) = "${ctx.packageName}$PERM_GRID_CONTROL_SUFFIX"
 
     override fun getType(uri: Uri) = "vnd.android.cursor.dir/launcher_grid"
 
     companion object {
 
-        private const val PERM_GRID_CONTROL = "$APPLICATION_ID.permission.GRID_CONTROL"
+        private const val PERM_GRID_CONTROL_SUFFIX = ".permission.GRID_CONTROL"
     }
 }

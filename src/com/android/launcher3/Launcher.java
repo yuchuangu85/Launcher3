@@ -114,7 +114,6 @@ import android.content.IntentSender;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.database.sqlite.SQLiteDatabase;
-import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
@@ -128,7 +127,6 @@ import android.text.method.TextKeyListener;
 import android.util.FloatProperty;
 import android.util.Log;
 import android.util.Pair;
-import android.util.SparseArray;
 import android.view.KeyEvent;
 import android.view.KeyboardShortcutGroup;
 import android.view.Menu;
@@ -154,6 +152,7 @@ import androidx.core.os.BuildCompat;
 import androidx.window.embedding.RuleController;
 
 import com.android.launcher3.DropTarget.DragObject;
+import com.android.launcher3.Flags;
 import com.android.launcher3.accessibility.LauncherAccessibilityDelegate;
 import com.android.launcher3.allapps.ActivityAllAppsContainerView;
 import com.android.launcher3.allapps.AllAppsTransitionController;
@@ -165,11 +164,12 @@ import com.android.launcher3.celllayout.CellPosMapper;
 import com.android.launcher3.celllayout.CellPosMapper.CellPos;
 import com.android.launcher3.celllayout.CellPosMapper.TwoPanelCellPosMapper;
 import com.android.launcher3.compat.AccessibilityManagerCompat;
-import com.android.launcher3.config.FeatureFlags;
 import com.android.launcher3.dagger.LauncherComponentProvider;
 import com.android.launcher3.dragndrop.DragLayer;
+import com.android.launcher3.dragndrop.DragOnLongClickListener;
 import com.android.launcher3.dragndrop.DragView;
 import com.android.launcher3.dragndrop.LauncherDragController;
+import com.android.launcher3.dragndrop.ResizeParams;
 import com.android.launcher3.folder.Folder;
 import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.keyboard.ViewGroupFocusHelper;
@@ -184,7 +184,6 @@ import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.model.IModelWriter;
 import com.android.launcher3.model.ItemInstallQueue;
 import com.android.launcher3.model.StringCache;
-import com.android.launcher3.model.data.CollectionInfo;
 import com.android.launcher3.model.data.FolderInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
@@ -192,7 +191,10 @@ import com.android.launcher3.model.data.LauncherAppWidgetInfo;
 import com.android.launcher3.model.data.PredictedContainerInfo;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.pm.PinRequestHelper;
+import com.android.launcher3.popup.LauncherDeepShortcutDragHandler;
+import com.android.launcher3.popup.LauncherPopupItemDragHandler;
 import com.android.launcher3.popup.PopupContainer;
+import com.android.launcher3.popup.PopupContainerWithArrow;
 import com.android.launcher3.popup.PopupController;
 import com.android.launcher3.popup.SystemShortcut;
 import com.android.launcher3.popup.WorkspaceLongPressOptions;
@@ -211,6 +213,7 @@ import com.android.launcher3.util.ActivityResultInfo;
 import com.android.launcher3.util.BackPressHandler;
 import com.android.launcher3.util.CannedAnimationCoordinator;
 import com.android.launcher3.util.ContextTracker;
+import com.android.launcher3.util.DefaultsValueProvider;
 import com.android.launcher3.util.IntSet;
 import com.android.launcher3.util.ItemInflater;
 import com.android.launcher3.util.KeyboardShortcutsDelegate;
@@ -257,6 +260,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -286,13 +291,16 @@ public class Launcher extends StatefulActivity<LauncherState>
     private static final String EXCLUDE_CLOSE_WIDGET_PICKER =
             "launcher.extra.EXCLUDE_CLOSE_WIDGET_PICKER";
 
+    public static final String EXTRA_OPEN_WIDGET_PICKER = "extra_open_widget_picker";
+
     private StateManager<LauncherState, Launcher> mStateManager;
 
     private static final int ON_ACTIVITY_RESULT_ANIMATION_DELAY = 500;
 
     // How long to wait before the new-shortcut animation automatically pans the workspace
     @VisibleForTesting public static final int NEW_APPS_PAGE_MOVE_DELAY = 500;
-    private static final int NEW_APPS_ANIMATION_INACTIVE_TIMEOUT_SECONDS = 5;
+    private static final long NEW_APPS_ANIMATION_INACTIVE_TIMEOUT_NANOS =
+            TimeUnit.NANOSECONDS.convert(5, TimeUnit.SECONDS);
     @Thunk @VisibleForTesting public static final int NEW_APPS_ANIMATION_DELAY = 500;
 
     private static final FloatProperty<Workspace<?>> WORKSPACE_WIDGET_SCALE =
@@ -347,8 +355,8 @@ public class Launcher extends StatefulActivity<LauncherState>
     private IModelWriter mModelWriter;
     private LauncherAccessibilityDelegate mAccessibilityDelegate;
 
-    private PopupController<Launcher> mPopupControllerForHomeScreenItems;
-    private PopupController<Launcher> mPopupControllerForAppIcons;
+    private PopupController mPopupControllerForHomeScreenItems;
+    private PopupController mPopupControllerForAppIcons;
 
     private WidgetPickerDataProvider mWidgetPickerDataProvider;
 
@@ -373,7 +381,7 @@ public class Launcher extends StatefulActivity<LauncherState>
     protected LauncherOverlayManager mOverlayManager;
     protected LauncherDragController mDragController;
 
-    protected long mLastTouchUpTime = -1;
+    protected long mLastTouchUpTimeNs = -1;
     private boolean mTouchInProgress;
 
     // New InstanceId is assigned to mAllAppsSessionLogId for each AllApps sessions.
@@ -394,6 +402,7 @@ public class Launcher extends StatefulActivity<LauncherState>
     private @Nullable SafeCloseable mNaturalScrollingChangedSafeCloseable;
 
     private StartupLatencyLogger mStartupLatencyLogger;
+    private boolean mHasCustomStartupLatency = false;
 
     protected WallpaperThemeManager mWallpaperThemeManager;
 
@@ -442,11 +451,10 @@ public class Launcher extends StatefulActivity<LauncherState>
             mStateManager);
 
         mPopupControllerForHomeScreenItems =
-                PopupController.PopupControllerFactory.createPopupController(
-                        LauncherComponentProvider.get(this).getPopupDataRepository(),
-                        getDragController());
+                PopupController.PopupControllerFactory.createPopupController(this);
         mPopupControllerForAppIcons = PopupController.PopupControllerFactory
-                .createPopupController();
+                .createPopupControllerForAppIcons(this);
+
         mWidgetPickerDataProvider = new WidgetPickerDataProvider();
         PillColorProvider.getInstance(mWorkspace.getContext()).registerObserver();
 
@@ -653,9 +661,16 @@ public class Launcher extends StatefulActivity<LauncherState>
             // Tablet do not use fixed landscape mode, make sure it can't be activated by mistake
             LauncherPrefs.get(this).put(FIXED_LANDSCAPE_MODE, false);
         }
-        getRotationHelper().setFixedLandscape(
-                Objects.requireNonNull(mDeviceProfile.inv).isFixedLandscape
-        );
+        // Some desktop devices have a grid optimized for landscape. Locking device to landscape to
+        // prevent bad portrait mode (if the device supports portrait, e.g. convertible).
+        // TODO: b/420970288 - Improve desktop grids to better handle switching between landscape
+        // and portrait.
+        boolean forceLandscapeForDesktop =
+                DefaultsValueProvider.get(this).getForceDesktopForLandscape();
+        getRotationHelper()
+                .setFixedLandscape(
+                        Objects.requireNonNull(mDeviceProfile.inv).isFixedLandscape
+                                || forceLandscapeForDesktop);
     }
 
     public void onAssistantVisibilityChanged(float visibility) {
@@ -828,12 +843,38 @@ public class Launcher extends StatefulActivity<LauncherState>
                 final CellLayout dropLayout =
                         mWorkspace.getScreenWithId(presenterPos.screenId);
 
-                dropLayout.setDropPending(true);
+                if (dropLayout != null) {
+                    dropLayout.setDropPending(true);
+                }
                 final Runnable onComplete = new Runnable() {
                     @Override
                     public void run() {
-                        completeTwoStageWidgetDrop(resultCode, appWidgetId, requestArgs);
-                        dropLayout.setDropPending(false);
+                        boolean isPendingWidgetPresent =
+                            getWorkspace().getWidgetForAppWidgetId(appWidgetId) != null;
+                        if (Flags.widgetConfigThenAdd() && !isPendingWidgetPresent) {
+                                LauncherAppWidgetProviderInfo providerInfo =
+                                        mAppWidgetManager.getLauncherAppWidgetInfo(
+                                                appWidgetId, requestArgs.getTargetComponent());
+                            if (providerInfo != null) {
+                                PendingAddWidgetInfo pendingInfo = new PendingAddWidgetInfo(
+                                        providerInfo, requestArgs.container);
+                                pendingInfo.appWidgetId = appWidgetId;
+                                pendingInfo.spanX = requestArgs.spanX;
+                                pendingInfo.spanY = requestArgs.spanY;
+                                pendingInfo.user = requestArgs.user;
+                                pendingInfo.sourceContainer =
+                                    requestArgs.getWidgetSourceContainer();
+
+                                addToWorkspace(pendingInfo, false, null);
+                            } else {
+                                Log.e(TAG,
+                                    "Failed to get provider info for appWidgetId: " + appWidgetId);
+                                mAppWidgetHolder.deleteAppWidgetId(appWidgetId);
+                            }
+                        } else {
+                            completeTwoStageWidgetDrop(resultCode, appWidgetId, requestArgs);
+                            dropLayout.setDropPending(false);
+                        }
                     }
                 };
                 mWorkspace.removeExtraEmptyScreenDelayed(
@@ -913,7 +954,7 @@ public class Launcher extends StatefulActivity<LauncherState>
             onCompleteRunnable = () -> {
                 completeAddAppWidget(appWidgetId, requestArgs, layout, null, false, true, null);
                 if (!isInState(EDIT_MODE)) {
-                    mStateManager.goToState(NORMAL, SPRING_LOADED_EXIT_DELAY);
+                    mStateManager.goToState(NORMAL);
                 }
             };
         } else if (resultCode == RESULT_CANCELED) {
@@ -962,7 +1003,6 @@ public class Launcher extends StatefulActivity<LauncherState>
         mModel.validateModelDataOnResume();
 
         DiscoveryBounce.showForHomeIfNeeded(this);
-        mAppWidgetHolder.setActivityResumed(true);
 
         // Listen for IME changes to keep state up to date.
         getRootView().setWindowInsetsAnimationCallback(
@@ -1122,10 +1162,8 @@ public class Launcher extends StatefulActivity<LauncherState>
         super.onPause();
         mLauncherUiState.setIsResumedActivity(false);
         mDragController.cancelDrag();
-        mLastTouchUpTime = -1;
+        mLastTouchUpTimeNs = -1;
         mDropTargetBar.animateToVisibility(false);
-
-        mAppWidgetHolder.setActivityResumed(false);
     }
 
     /**
@@ -1187,6 +1225,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         mWorkspace.lockWallpaperToDefaultPage();
         mWorkspace.bindAndInitFirstWorkspaceScreen();
         mDragController.addDragListener(mWorkspace);
+        mDragController.addDragSessionListener(mWorkspace);
 
         // Get the search/delete/uninstall bar
         mDropTargetBar = mDragLayer.findViewById(R.id.drop_target_bar);
@@ -1204,13 +1243,25 @@ public class Launcher extends StatefulActivity<LauncherState>
 
         mWorkspace.getPageIndicator().setShouldAutoHide(
                 !shouldEnableMouseInteractionChanges(mWorkspace.getContext()));
-        mWorkspace.getPageIndicator().setPaintColor(Themes.getAttrBoolean(
-                this, R.attr.isWorkspaceDarkText) ? Color.BLACK : Color.WHITE);
+
+        // On desktop, page indicator is always white because it exists in a dark container.
+        int pageIndicatorColor = getColor(
+                !DefaultsValueProvider.get(this).isOnDesktop()
+                        && Themes.getAttrBoolean(this, R.attr.isWorkspaceDarkText)
+                        ? R.color.workspace_page_indicator_color_dark_text
+                        : R.color.workspace_page_indicator_color_light_text);
+        mWorkspace.getPageIndicator().setPaintColor(pageIndicatorColor);
 
         mDepthBlurTargets = List.of(mWorkspace, mHotseat);
 
         mItemInflater = new ItemInflater<>(this, mAppWidgetHolder, getItemOnClickListener(),
                 mFocusHandler, new CellLayout(mWorkspace.getContext(), mWorkspace));
+
+        View a11yActionView = getAccessibilityActionView();
+        if (a11yActionView instanceof StateManager.StateListener) {
+            mStateManager.addStateListener(
+                    (StateManager.StateListener<LauncherState>) a11yActionView);
+        }
     }
 
     /**
@@ -1245,6 +1296,7 @@ public class Launcher extends StatefulActivity<LauncherState>
                 foundCellSpan = true;
 
                 DragObject dragObject = new DragObject(getApplicationContext());
+                dragObject.resizeParams = ResizeParams.forView(view);
                 dragObject.dragInfo = info;
                 // If appropriate, either create a folder or add to an existing folder
                 if (mWorkspace.createUserFolderIfNecessary(view, container, layout, cellXY, 0,
@@ -1301,6 +1353,9 @@ public class Launcher extends StatefulActivity<LauncherState>
                     itemInfo.getTargetComponent());
         }
 
+        final boolean wasAddedWithoutPlaceholder = hostView == null
+            && itemInfo instanceof PendingAddWidgetInfo && !showPendingWidget;
+
         if (hostView == null && !showPendingWidget) {
             // Perform actual inflation because we're live
             hostView = mAppWidgetHolder.createView(appWidgetId, appWidgetInfo);
@@ -1311,8 +1366,6 @@ public class Launcher extends StatefulActivity<LauncherState>
                 new LauncherAppWidgetInfo(appWidgetId, appWidgetInfo);
         launcherInfo.spanX = itemInfo.spanX;
         launcherInfo.spanY = itemInfo.spanY;
-        launcherInfo.minSpanX = itemInfo.minSpanX;
-        launcherInfo.minSpanY = itemInfo.minSpanY;
         launcherInfo.user = appWidgetInfo.getProfile();
         CellPos presenterPos = getCellPosMapper().mapModelToPresenter(itemInfo);
         if (showPendingWidget) {
@@ -1354,6 +1407,10 @@ public class Launcher extends StatefulActivity<LauncherState>
         mItemInflater.prepareAppWidget(hostView, launcherInfo);
         if (hostView.getParent() == null) {
             mWorkspace.addInScreen(hostView, launcherInfo);
+            if (Flags.widgetConfigThenAdd() && wasAddedWithoutPlaceholder) {
+                LauncherWidgetAddAnimation.prepareLauncherWidgetAddForAnimation(hostView);
+                LauncherWidgetAddAnimation.animateLauncherWidgetAdded(hostView);
+            }
         }
 
         // Show the widget resize frame.
@@ -1466,6 +1523,11 @@ public class Launcher extends StatefulActivity<LauncherState>
                     ActivityAllAppsContainerView.AdapterHolder.WORK);
         }
 
+        if (intent != null && intent.getBooleanExtra(EXTRA_OPEN_WIDGET_PICKER, false)) {
+            intent.removeExtra(EXTRA_OPEN_WIDGET_PICKER);
+            WorkspaceLongPressOptions.openWidgetPicker(this);
+        }
+
         TraceHelper.INSTANCE.endSection();
     }
 
@@ -1493,6 +1555,7 @@ public class Launcher extends StatefulActivity<LauncherState>
                 mOverlayManager.hideOverlay(/* animate */true);
             }
             AbstractFloatingView.closeAllOpenViews(this);
+            dismissKeyboardShortcutsHelper();
             getStateManager().goToState(ALL_APPS, true /* animated */,
                     new AnimationSuccessListener() {
                         @Override
@@ -1586,7 +1649,6 @@ public class Launcher extends StatefulActivity<LauncherState>
         mModel.removeCallbacks(modelCallbacks);
         mRotationHelper.destroy();
 
-        mAppWidgetHolder.stopListening();
         mAppWidgetHolder.destroy();
         mWidgetVisibilityTracker.destroy();
         mWidgetPickerDataProvider.destroy();
@@ -1602,16 +1664,13 @@ public class Launcher extends StatefulActivity<LauncherState>
         return mAccessibilityDelegate;
     }
 
-    public LauncherDragController getDragController() {
-        return mDragController;
+    @Override
+    public boolean canAddWorkspaceShortcut() {
+        return true;
     }
 
-    @Override
-    public DropTargetHandler getDropTargetHandler() {
-        return new DropTargetHandler(this,
-                getUndoDeleteController(),
-                LauncherComponentProvider.get(this).getHomeScreenFilesProvider(),
-                this.getMainExecutor());
+    public LauncherDragController getDragController() {
+        return mDragController;
     }
 
     @Override
@@ -1651,8 +1710,20 @@ public class Launcher extends StatefulActivity<LauncherState>
      */
     void addAppWidgetImpl(int appWidgetId, ItemInfo info,
             AppWidgetHostView boundWidget, WidgetAddFlowHandler addFlowHandler, int delay) {
-        final boolean isActivityStarted = addFlowHandler.startConfigActivity(
+        boolean bypassConfig = false;
+        if (Flags.widgetConfigThenAdd()
+                && info instanceof PendingAddWidgetInfo pendingAddWidgetInfo) {
+            bypassConfig = pendingAddWidgetInfo.appWidgetId !=
+                AppWidgetManager.INVALID_APPWIDGET_ID;
+        }
+        final boolean isActivityStarted = !bypassConfig && addFlowHandler.startConfigActivity(
                 this, appWidgetId, info, REQUEST_CREATE_APPWIDGET);
+
+        if (Flags.widgetConfigThenAdd() && isActivityStarted && info.screenId == ItemInfo.NO_ID) {
+            // Config activity was started for a Tap-to-add widget. We can safely return here
+            // since the final widget placement will be handled by REQUEST_CREATE_APPWIDGET.
+            return;
+        }
 
         // If FLAG_ENABLE_ADD_APP_WIDGET_VIA_CONFIG_ACTIVITY_V2 is enabled and config activity is
         // started, we should remove the dropped AppWidgetHostView from drag layer and extract the
@@ -1676,9 +1747,14 @@ public class Launcher extends StatefulActivity<LauncherState>
         // started.
         Runnable onComplete = MULTI_SELECT_EDIT_MODE.get() ? null : () -> mStateManager.goToState(
                 NORMAL, SPRING_LOADED_EXIT_DELAY);
-        completeAddAppWidget(appWidgetId, info, boundWidget,
-                addFlowHandler.getProviderInfo(this), addFlowHandler.needsConfigure(),
-                false, widgetPreviewDrawable);
+        completeAddAppWidget(
+            appWidgetId,
+            info,
+            boundWidget,
+            addFlowHandler.getProviderInfo(this),
+            addFlowHandler.needsConfigure() && !bypassConfig,
+            false,
+            widgetPreviewDrawable);
         // Remove extra screen if widget drop concluded. If a config activity was started, extra
         // screen will be removed when we get back its result.
         if (!isActivityStarted) {
@@ -1743,15 +1819,24 @@ public class Launcher extends StatefulActivity<LauncherState>
         } else {
             // In this case, we either need to start an activity to get permission to bind
             // the widget, or we need to start an activity to configure the widget, or both.
+            // If the widget is already bound during the start of config activity, like by checking
+            // the appWidgetId not being INVALID_APPWIDGET_ID, we should not allocate a new
+            // appWidgetId.
+            boolean alreadyBound = false;
             if (info.itemType == LauncherSettings.Favorites.ITEM_TYPE_CUSTOM_APPWIDGET) {
                 appWidgetId = CustomWidgetManager.INSTANCE.get(this)
                         .allocateCustomAppWidgetId(info.componentName);
             } else {
-                appWidgetId = getAppWidgetHolder().allocateAppWidgetId();
+                if (info.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    appWidgetId = info.appWidgetId;
+                    alreadyBound = true;
+                } else {
+                    appWidgetId = getAppWidgetHolder().allocateAppWidgetId();
+                }
             }
             Bundle options = info.bindOptions;
 
-            boolean success = mAppWidgetManager.bindAppWidgetIdIfAllowed(
+            boolean success = alreadyBound || mAppWidgetManager.bindAppWidgetIdIfAllowed(
                     appWidgetId, info.info, options);
             if (success) {
                 addAppWidgetFromDropImpl(appWidgetId, info, null, addFlowHandler);
@@ -1817,78 +1902,6 @@ public class Launcher extends StatefulActivity<LauncherState>
         inOutPosition[1] = top;
     }
 
-    /**
-     * Unbinds the view for the specified item, and removes the item and all its children.
-     *
-     * @param v the view being removed.
-     * @param itemInfo the {@link ItemInfo} for this view.
-     * @param deleteFromDb whether or not to delete this item from the db.
-     */
-    public boolean removeItem(View v, final ItemInfo itemInfo, boolean deleteFromDb) {
-        return removeItem(v, itemInfo, deleteFromDb, null);
-    }
-
-    /**
-     * Unbinds the view for the specified item, and removes the item and all its children.
-     *
-     * @param v the view being removed.
-     * @param itemInfo the {@link ItemInfo} for this view.
-     * @param deleteFromDb whether or not to delete this item from the db.
-     * @param reason the resaon for removal.
-     */
-    public boolean removeItem(View v, final ItemInfo itemInfo, boolean deleteFromDb,
-            @Nullable final String reason) {
-        if (itemInfo instanceof WorkspaceItemInfo) {
-            if (!removeItemFromCollectionIfNecessary(itemInfo, deleteFromDb)) {
-                mWorkspace.removeWorkspaceItem(v);
-            }
-            if (deleteFromDb) {
-                getModelWriter().deleteItemFromDatabase(itemInfo, reason);
-            }
-        } else if (itemInfo instanceof CollectionInfo ci) {
-            if (!removeItemFromCollectionIfNecessary(itemInfo, deleteFromDb)) {
-                mWorkspace.removeWorkspaceItem(v);
-            }
-            if (deleteFromDb) {
-                getModelWriter().deleteCollectionAndContentsFromDatabase(ci);
-            }
-        } else if (itemInfo instanceof LauncherAppWidgetInfo) {
-            final LauncherAppWidgetInfo widgetInfo = (LauncherAppWidgetInfo) itemInfo;
-            mWorkspace.removeWorkspaceItem(v);
-            if (deleteFromDb) {
-                getModelWriter().deleteWidgetInfo(widgetInfo, getAppWidgetHolder(), reason);
-            }
-        } else {
-            return false;
-        }
-        return true;
-    }
-
-    /**
-     * Removes an item from a collection if the item is in a collection. In the case of collection
-     * being folder, we simply remove the item from the folder. In the case of collection being an
-     * app pair, we remove the app pair entirely as one of the apps in the pair was removed.
-     *
-     * @param itemInfo the {@link ItemInfo} for the view we're looking to remove from a collection
-     * @param deleteFromDb whether or not to delete this item from the db.
-     *
-     * @return true if we removed an item from a collection, false otherwise.
-     */
-    private boolean removeItemFromCollectionIfNecessary(ItemInfo itemInfo, boolean deleteFromDb) {
-        View collectionIcon = mWorkspace.getViewByItemId(itemInfo.container);
-        if (collectionIcon instanceof FolderIcon folderIcon) {
-            // Remove the shortcut from the folder before removing it from launcher
-            Folder folder = folderIcon.getFolder();
-            folder.removeFolderContent(true, itemInfo);
-            return true;
-        } else if (collectionIcon instanceof AppPairIcon appPairIcon) {
-            removeItem(appPairIcon, appPairIcon.getInfo(), deleteFromDb,
-                    "removing app pair because one of its member apps was removed");
-            return true;
-        }
-        return false;
-    }
-
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         TestLogging.recordKeyEvent(TestProtocol.SEQUENCE_MAIN, "Key event", event);
@@ -1921,7 +1934,7 @@ public class Launcher extends StatefulActivity<LauncherState>
                 mTouchInProgress = true;
                 break;
             case MotionEvent.ACTION_UP:
-                mLastTouchUpTime = SystemClock.uptimeMillis();
+                mLastTouchUpTimeNs = uptimeNanos();
                 // Follow through
             case MotionEvent.ACTION_CANCEL:
                 mTouchInProgress = false;
@@ -2070,13 +2083,9 @@ public class Launcher extends StatefulActivity<LauncherState>
                     Object tag = occupiedView == null ? null : occupiedView.getTag();
                     String desc = "Collision while binding workspace item: " + item
                             + ". Collides with " + tag;
-                    if (FeatureFlags.IS_STUDIO_BUILD) {
-                        throw (new RuntimeException(desc));
-                    } else {
-                        // b/417021465 - Avoid mutating the model in the UI layer.
-                        Log.e(TAG, desc, new Exception());
-                        continue;
-                    }
+                    // b/417021465 - Avoid mutating the model in the UI layer.
+                    Log.e(TAG, desc, new Exception());
+                    continue;
                 }
             }
 
@@ -2178,7 +2187,10 @@ public class Launcher extends StatefulActivity<LauncherState>
      */
     @TargetApi(Build.VERSION_CODES.S)
     public void bindComplete(int workspaceItemCount, boolean isBindSync) {
-        mStartupLatencyLogger = mStartupLatencyLogger.finishLogs(workspaceItemCount, isBindSync);
+        mStartupLatencyLogger.logWorkspaceLoadStopTime(workspaceItemCount, isBindSync);
+        if (!mHasCustomStartupLatency) {
+            completeStartupLatency();
+        }
     }
 
     /**
@@ -2188,13 +2200,46 @@ public class Launcher extends StatefulActivity<LauncherState>
      */
     public void finishBindingItems(IntSet pagesBoundFirst) {}
 
+    /**
+     * Sets whether this launcher expects a custom startup latency (e.g. for a custom unlock
+     * animation). If true, the subclass is responsible for calling
+     * {@link #completeStartupLatency()} when the custom startup phase completes.
+     */
+    public void setHasCustomStartupLatency(boolean hasCustomLatency) {
+        mHasCustomStartupLatency = hasCustomLatency;
+    }
+
+    /**
+     * Completes the startup latency logging.
+     * This is automatically called in {@link #bindComplete} unless
+     * {@link #setHasCustomStartupLatency} was called with true.
+     */
+    public void completeStartupLatency() {
+        mStartupLatencyLogger = mStartupLatencyLogger.finishLogs();
+    }
+
     private boolean canAnimatePageChange() {
         if (mDragController.isDragging()) {
             return false;
         } else {
-            return (SystemClock.uptimeMillis() - mLastTouchUpTime)
-                    > (NEW_APPS_ANIMATION_INACTIVE_TIMEOUT_SECONDS * 1000);
+            return (uptimeNanos() - mLastTouchUpTimeNs)
+                    > NEW_APPS_ANIMATION_INACTIVE_TIMEOUT_NANOS;
         }
+    }
+
+    private long uptimeNanos() {
+        if (Utilities.ATLEAST_V) {
+            return SystemClock.uptimeNanos();
+        } else {
+            return SystemClock.elapsedRealtimeNanos();
+        }
+    }
+
+    /**
+     * Returns true if the taskbar is shown on home screen.
+     */
+    protected boolean isTaskbarShownOnHome() {
+        return false;
     }
 
     /**
@@ -2225,7 +2270,11 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
 
         List<CellLayout> containers = new ArrayList<>(mWorkspace.getPanelCount() + 1);
-        containers.add(mWorkspace.getHotseat());
+        if (!isTaskbarShownOnHome()) {
+            // Does not iterate over hotseat on desktop-first context since hotseat is
+            // expected to be invisible.
+            containers.add(mWorkspace.getHotseat());
+        }
         mWorkspace.forEachVisiblePage(page -> containers.add((CellLayout) page));
         CellLayout[] containerArray = containers.toArray(new CellLayout[0]);
         LauncherBindableItemsContainer visibleContainer =
@@ -2268,8 +2317,15 @@ public class Launcher extends StatefulActivity<LauncherState>
     /** Called to updated any prediction info by the {@link #modelCallbacks} */
     public void bindPredictedContainerInfo(PredictedContainerInfo info) { }
 
-    /** Called after an item is pinned using the context menu. */
-    public void onItemPinnedFromContextMenu() {}
+    @Override
+    public void configurePopupContainer(PopupContainer<?> popup, ItemInfo itemInfo) {
+        if (popup instanceof PopupContainerWithArrow<?> arrowPopup
+                && (!(itemInfo instanceof ItemInfoWithIcon ii)
+                        || (ii.runtimeStatusFlags & FLAG_NOT_PINNABLE) == 0)) {
+            arrowPopup.setItemDragHandler(new LauncherPopupItemDragHandler(this, arrowPopup));
+        }
+        popup.setDeepShortcutDragHandler(new LauncherDeepShortcutDragHandler(this, popup));
+    }
 
     /**
      * @param packageUser if null, refreshes all widgets and shortcuts, otherwise only
@@ -2579,24 +2635,9 @@ public class Launcher extends StatefulActivity<LauncherState>
     /**
      * @return true when home screen should be shown behind desktop mode.
      */
+    @Override
     public boolean shouldShowHomeBehindDesktop() {
         return false; // Base launcher does not show behind desktop mode.
-    }
-
-    /**
-     * Returns a sparse array of all the pinned items in the hotseat.
-     * The key of the sparse array is the index of the item, which is saved as the screenId.
-     */
-    public SparseArray<ItemInfo> getPinnedItems() {
-        SparseArray<ItemInfo> items = new SparseArray<>();
-        mapOverCellLayouts(new CellLayout[]{getHotseat()}, (info, view) -> {
-            // Always return false to make sure all items in the hotseat are checked.
-            if (info == null) return false;
-            if (info.isPredictedItem()) return false;
-            items.put(info.screenId, info);
-            return false;
-        });
-        return items;
     }
 
     // Getters and Setters
@@ -2664,11 +2705,11 @@ public class Launcher extends StatefulActivity<LauncherState>
         return mStateManager;
     }
 
-    public PopupController<Launcher> getPopupControllerForHomeScreenItems() {
+    public PopupController getPopupControllerForHomeScreenItems() {
         return mPopupControllerForHomeScreenItems;
     }
 
-    public PopupController<Launcher> getPopupControllerForAppIcons() {
+    public PopupController getPopupControllerForAppIcons() {
         return mPopupControllerForAppIcons;
     }
 
@@ -2699,7 +2740,7 @@ public class Launcher extends StatefulActivity<LauncherState>
     }
 
     @Override
-    public ActivityAllAppsContainerView<Launcher> getAppsView() {
+    public @Nullable ActivityAllAppsContainerView<Launcher> getAppsView() {
         return mAppsView;
     }
 
@@ -2825,7 +2866,7 @@ public class Launcher extends StatefulActivity<LauncherState>
     }
 
     @Override
-    public View.OnLongClickListener getAllAppsItemLongClickListener() {
+    public DragOnLongClickListener getAllAppsItemLongClickListener() {
         return ItemLongClickListener.INSTANCE_ALL_APPS;
     }
 
@@ -2889,7 +2930,13 @@ public class Launcher extends StatefulActivity<LauncherState>
      * @see #canAnimatePageChange()
      */
     public void resetLastTouchUpTime() {
-        mLastTouchUpTime = -1;
+        mLastTouchUpTimeNs = -1;
+    }
+
+    /**
+     * Notifies that the user double tapped on the workspace to sleep.
+     */
+    public void onDoubleTapToSleep(int x, int y) {
     }
 
     /**
@@ -2900,4 +2947,13 @@ public class Launcher extends StatefulActivity<LauncherState>
         return false;
     }
     // End of Getters and Setters
+
+    @Override
+    public void addToWorkspace(
+            ItemInfo item, boolean accessibility, @Nullable Consumer<Boolean> callback) {
+        LauncherAccessibilityDelegate delegate = getAccessibilityDelegate();
+        if (delegate != null) {
+            delegate.addToWorkspace(item, accessibility, callback);
+        }
+    }
 }

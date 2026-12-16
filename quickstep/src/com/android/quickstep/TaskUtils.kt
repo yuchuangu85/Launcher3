@@ -73,7 +73,6 @@ object TaskUtils {
     }
 
     /** Requests that the system close any open system windows (including other SystemUI). */
-    @JvmStatic
     fun closeSystemWindowsAsync(reason: String) {
         Executors.UI_HELPER_EXECUTOR.execute {
             try {

@@ -26,6 +26,7 @@
     <string name="recent_task_option_external_display" msgid="4533840664313389484">"Sposta sul display esterno"</string>
     <string name="recent_task_option_remove_task" msgid="803559928027541555">"Cancella"</string>
     <string name="recent_task_desktop" msgid="8081113562549637334">"Desktop"</string>
+    <string name="desktop_move_task_failed" msgid="3604872113388427313">"Impossibile spostare l\'attività"</string>
     <string name="recents_empty_message" msgid="7040467240571714191">"Nessun elemento recente"</string>
     <string name="accessibility_app_usage_settings" msgid="6312864233673544149">"Impostazioni di utilizzo delle app"</string>
     <string name="recents_clear_all" msgid="5328176793634888831">"Cancella tutto"</string>
@@ -98,6 +99,7 @@
     <string name="allset_hint_expressive" msgid="756856423510976261">"Scorri verso l\'alto"</string>
     <string name="allset_button_hint_expressive" msgid="667643693410494225">"Tocca il pulsante Home"</string>
     <string name="allset_device_type_tablet" msgid="2173392009787325894">"tablet"</string>
+    <string name="allset_device_type_other" msgid="4056566500902646563">"dispositivo"</string>
     <string name="allset_device_type_phone" msgid="6842334562074507337">"smartphone"</string>
     <string name="action_share" msgid="2648470652637092375">"Condividi"</string>
     <string name="action_screenshot" msgid="8171125848358142917">"Screenshot"</string>
@@ -109,6 +111,8 @@
     <string name="toast_split_select_cont_desc" msgid="2119685056059607602">"Esci dalla selezione dello schermo diviso"</string>
     <string name="toast_split_app_unsupported" msgid="2360229567007828914">"Scegli un\'altra app per usare lo schermo diviso"</string>
     <string name="blocked_by_policy" msgid="2071401072261365546">"Questa azione non è consentita dall\'app o dall\'organizzazione"</string>
+    <string name="blocked_by_app_lock" msgid="8123990905378474461">"Disattivata dal blocco dell\'app"</string>
+    <string name="app_screenshot_unavailable" msgid="8508161790303378800">"Screenshot dell\'app non disponibile"</string>
     <string name="split_widgets_not_supported" msgid="1355743038053053866">"Attualmente i widget non sono supportati, seleziona un\'altra app"</string>
     <string name="action_image_copy" msgid="6877540054727709339">"Copia"</string>
     <string name="action_image_save" msgid="6205538612408306742">"Salva"</string>
@@ -117,13 +121,13 @@
     <string name="taskbar_edu_pinning_animation_description" msgid="8148601093590683880">"Animazione che mostra come fissare la barra delle app utilizzando un\'opzione di attivazione/disattivazione, in modo che rimanga visibile in modo permanente nella parte inferiore dello schermo"</string>
     <string name="taskbar_edu_bubbles_animation_description" msgid="421866726938396813">"Animazione che mostra come creare una bolla dalla barra delle app utilizzando un gesto di trascinamento"</string>
     <string name="taskbar_edu_split_screen_animation_description" msgid="371796444988899166">"Animazione che mostra come creare uno schermo diviso trascinando un\'app dalla barra delle app sopra un\'app aperta"</string>
-    <string name="taskbar_edu_suggested_app_animation_description" msgid="3443453246478079085">"Animazione che mostra come accedere alle app suggerite sul dispositivo"</string>
+    <string name="taskbar_edu_recent_apps_animation_description" msgid="2013985270979564024">"Animazione che mostra come accedere alle app recenti sul dispositivo"</string>
     <string name="taskbar_edu_suggested_search_animation_description" msgid="1874284242557104818">"Animazione che mostra come cercare un elemento sullo schermo toccando e tenendo premuto il tasto azione e selezionando l\'area in cui si trova l\'elemento"</string>
     <string name="taskbar_edu_a11y_title" msgid="5417986057866415355">"Informazioni sulla barra delle applicazioni"</string>
     <string name="taskbar_edu_splitscreen" msgid="5605512479258053350">"Trascina un\'app di lato per usare due app contemporaneamente"</string>
     <string name="taskbar_edu_bubbles" msgid="5179266214319135127">"Trascina verso gli angoli inferiori per farlo fluttuare"</string>
     <string name="taskbar_edu_stashing" msgid="911857479758694381">"Scorri lentamente in alto per mostrare la barra delle app"</string>
-    <string name="taskbar_edu_suggestions" msgid="8215044496435527982">"Visualizza le app suggerite in base alla tua routine"</string>
+    <string name="taskbar_edu_recents" msgid="273999183482480932">"Apri rapidamente le app usate di recente"</string>
     <string name="taskbar_edu_pinning" msgid="6708550858580071558">"Premi a lungo sul divisore per fissare la barra delle app"</string>
     <string name="taskbar_edu_features" msgid="3320337287472848162">"Fai di più con la barra delle app"</string>
     <string name="taskbar_edu_pinning_title" msgid="210102174154211712">"Mostra sempre la barra delle app"</string>
@@ -145,12 +149,12 @@
     <string name="taskbar_a11y_title" msgid="6432169809852243110">"Barra delle applicazioni"</string>
     <string name="bubble_bar_a11y_title" msgid="7743340801055597168">"Barra fumetto"</string>
     <string name="taskbar_phone_a11y_title" msgid="4933360237131229395">"Barra di navigazione"</string>
-    <string name="always_show_taskbar" msgid="3608801276107751229">"Mostra sempre barra app"</string>
     <string name="change_navigation_mode" msgid="9088393078736808968">"Cambia modalità di navigazione"</string>
     <string name="taskbar_divider_a11y_title" msgid="6608690309720242080">"Divisore barra delle app"</string>
     <string name="taskbar_recents_overflow_a11y_title" msgid="8005941062446304304">"Altre app recenti"</string>
     <string name="taskbar_pinned_overflow_a11y_title" msgid="2314810718333302626">"Altre app"</string>
     <string name="taskbar_drag_to_unpin_title" msgid="7652941692376783721">"Rimuovi"</string>
+    <string name="taskbar_app_pair_split_selection_error_toast" msgid="4798342802006531737">"Impossibile dividere con una coppia di app. Seleziona un\'altra app."</string>
     <string name="move_drop_target_top_or_left" msgid="2988702185049595807">"Sposta in alto/a sinistra"</string>
     <string name="move_drop_target_bottom_or_right" msgid="5431393418797620162">"Sposta in basso/a destra"</string>
     <string name="open_app_as_a_bubble" msgid="6642626287247807473">"Apri l\'app come fumetto"</string>
@@ -158,20 +162,21 @@
     <string name="action_move_item_right" msgid="682950193875586183">"Sposta elemento a destra"</string>
     <string name="quick_switch_pane_title" msgid="4677158207760585812">"App recenti"</string>
     <string name="quick_switch_content_description" msgid="2851244536728720005">"Elenco app recenti"</string>
-    <string name="quick_switch_overflow" msgid="3679780650881041632">"{count,plural, =1{altra app}other{altre app}}"</string>
-    <string name="quick_switch_desktop" msgid="8393802056024499749">"Desktop"</string>
     <string name="quick_switch_split_task" msgid="5598194724255333896">"<xliff:g id="APP_NAME_1">%1$s</xliff:g> e <xliff:g id="APP_NAME_2">%2$s</xliff:g>"</string>
     <string name="quick_switch_task_with_position_in_parent" msgid="9082434281522648105">"<xliff:g id="TASK_DESCRIPTION">%1$s</xliff:g>, elemento <xliff:g id="INDEX_IN_PARENT">%2$d</xliff:g> di <xliff:g id="TOTAL_TASKS">%3$d</xliff:g>, rilascia le associazione di tasti per selezionare"</string>
     <string name="quick_switch_scroll_arrow_left" msgid="6527033155534184309">"Scorri verso sinistra"</string>
     <string name="quick_switch_scroll_arrow_right" msgid="7319779291086916348">"Scorri verso destra"</string>
-    <string name="bubble_bar_bubble_fallback_description" msgid="7811684548953452009">"Fumetto"</string>
+    <string name="bubble_bar_bubble_fallback_description" msgid="7811684548953452009">"Bubble"</string>
     <string name="bubble_bar_overflow_description" msgid="8617628132733151708">"Extra"</string>
     <string name="bubble_bar_bubble_description" msgid="1882466152448446446">"<xliff:g id="NOTIFICATION_TITLE">%1$s</xliff:g> da <xliff:g id="APP_NAME">%2$s</xliff:g>"</string>
     <string name="bubble_bar_description_multiple_bubbles" msgid="3922207715357143648">"<xliff:g id="BUBBLE_BAR_BUBBLE_DESCRIPTION">%1$s</xliff:g> e altri <xliff:g id="BUBBLE_COUNT">%2$d</xliff:g>"</string>
     <string name="bubble_bar_action_move_left" msgid="3306922475737714758">"Sposta a sinistra"</string>
     <string name="bubble_bar_action_move_right" msgid="3455099638571411251">"Sposta a destra"</string>
     <string name="bubble_bar_action_dismiss_all" msgid="3290722022983403060">"Ignora tutte"</string>
+    <string name="bubble_bar_action_move_to_fullscreen" msgid="8399608430372421663">"Passa a schermo intero"</string>
     <string name="search_gesture_feature_title" msgid="1294044108313175306">"Cerchia e Cerca"</string>
+    <string name="ose_pkg_suspended_toast_hint" msgid="4025972702179287797">"L\'app <xliff:g id="APP_NAME">%1$s</xliff:g> è stata messa in pausa"</string>
+    <string name="scroll_to_minus_one_action" msgid="5747889343646649247">"Scorri per mostrare l\'app <xliff:g id="APP_NAME">%1$s</xliff:g>"</string>
     <string name="header_app_icon_description" msgid="2184625881433608027">"Icona dell\'app"</string>
     <string name="header_default_app_title" msgid="8308052350689531566">"Titolo dell\'app"</string>
     <string name="header_close_icon_description" msgid="9216416109255777643">"Chiudi"</string>
@@ -179,12 +184,4 @@
     <string name="nudge_a11y_close" msgid="4513937143817625570">"Chiudi"</string>
     <string name="nudge_a11y_image" msgid="117910310515857252">"Immagine Nudge"</string>
     <string name="running_app_description" msgid="1309281047289078871">"<xliff:g id="APP_TITLE">%1$s</xliff:g> <xliff:g id="RUNNING_STATE">%2$s</xliff:g>"</string>
-    <string name="ambientcue_first_time_edu_icon_description" msgid="899917821554299010">"Icona"</string>
-    <string name="ambientcue_first_time_edu_title" msgid="2018548669156363447">"Ricevi suggerimenti utili"</string>
-    <string name="ambientcue_first_time_edu_text" msgid="4645551981871066999">"Utilizziamo l\'AI per suggerire proattivamente informazioni e azioni pertinenti a ciò che stai facendo sullo schermo"</string>
-    <string name="underlay_close_button_content_description" msgid="5386282762373529057">"Chiudi"</string>
-    <string name="ambient_cue_expand_action" msgid="3718141784327417087">"espandi"</string>
-    <string name="ambient_cue_icon_content_description" msgid="6470228671884918485">"Icona suggerimenti Ambient"</string>
-    <string name="ambientcue_long_press_edu_text" msgid="2399090372677751105">"Tocca e tieni premuto per vedere come vengono generati i suggerimenti"</string>
-    <string name="ambient_cue_autofill_action" msgid="5880997492149716614">"compila automaticamente"</string>
 </resources>

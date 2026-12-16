@@ -18,6 +18,7 @@ package com.android.quickstep
 
 import android.view.View
 import com.android.internal.policy.DesktopModeCompatPolicy
+import com.android.internal.policy.WindowingExemptionsInfo
 import com.android.launcher3.AbstractFloatingViewHelper
 import com.android.launcher3.R
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
@@ -75,13 +76,14 @@ private constructor(
                 !desktopState.canEnterDesktopMode -> null
                 !Flags.moveToExternalDisplayShortcut() -> null
                 desktopModeCompatPolicy.shouldDisableDesktopEntryPoints(
-                    taskKey.baseActivity?.packageName,
-                    taskKey.baseActivity?.className,
-                    taskKey.numActivities,
-                    taskKey.isTopActivityNoDisplay,
-                    taskKey.isActivityStackTransparent,
-                    taskKey.topActivityType,
-                    taskKey.userId,
+                    WindowingExemptionsInfo.Builder()
+                        .setBaseActivity(taskKey.baseActivity)
+                        .setIsTopActivityNoDisplay(taskKey.isTopActivityNoDisplay)
+                        .setIsActivityStackTransparent(taskKey.isActivityStackTransparent)
+                        .setNumActivities(taskKey.numActivities)
+                        .setUserId(taskKey.userId)
+                        .setTopActivityType(taskKey.topActivityType)
+                        .build()
                 ) -> null
                 else -> {
                     listOf(

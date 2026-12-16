@@ -16,9 +16,12 @@
 
 package com.android.launcher3
 
+import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.InsetDrawable
+import android.os.Build
 import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import com.android.launcher3.icons.BitmapInfo.Companion.FLAG_THEMED
@@ -26,6 +29,11 @@ import com.android.launcher3.icons.BitmapInfo.Companion.hasMask
 import com.android.launcher3.icons.R
 import com.android.launcher3.icons.UserBadgeDrawable
 import com.android.launcher3.icons.mono.ColorList
+import com.android.systemui.shared.Flags
+
+private const val WORK_PROFILE_ICON = "WORK_PROFILE_ICON"
+private const val STYLE_SOLID_COLORED = "SOLID_COLORED"
+private const val WORK_PROFILE_ICON_INSET_FRACTION = 0.2f
 
 /**
  * Provides badge drawable based on [BadgeType] for a [com.android.launcher3.icons.BitmapInfo].
@@ -40,7 +48,7 @@ interface BadgeProvider {
         override fun getDrawable(context: Context, type: BadgeType, creationFlag: Int): Drawable =
             if (creationFlag.hasMask(FLAG_THEMED)) {
                 UserBadgeDrawable(
-                    context.getDrawable(type.drawableRes),
+                    type.getIconDrawable(context),
                     context.getColor(R.color.themed_badge_icon_background_color),
                     context.getColor(R.color.themed_badge_icon_color),
                 )
@@ -48,13 +56,13 @@ interface BadgeProvider {
                 // SYSTEM_HEADLESS requires a white icon on a colored background,
                 // which is the inverse of standard profile badges.
                 UserBadgeDrawable(
-                    context.getDrawable(type.drawableRes),
+                    type.getIconDrawable(context),
                     context.getColor(type.colorRes),
                     Color.WHITE,
                 )
             } else {
                 UserBadgeDrawable(
-                    context.getDrawable(type.drawableRes),
+                    type.getIconDrawable(context),
                     Color.WHITE,
                     context.getColor(type.colorRes),
                 )
@@ -66,13 +74,13 @@ interface BadgeProvider {
             val colors = colorProvider(context)
             if (type == BadgeType.SYSTEM_HEADLESS) {
                 return UserBadgeDrawable(
-                    context.getDrawable(type.drawableRes),
+                    type.getIconDrawable(context),
                     colors.badgeForegroundColor,
                     colors.badgeBackgroundColor,
                 )
             }
             return UserBadgeDrawable(
-                context.getDrawable(type.drawableRes),
+                type.getIconDrawable(context),
                 colors.badgeBackgroundColor,
                 colors.badgeForegroundColor,
             )
@@ -99,6 +107,28 @@ interface BadgeProvider {
             R.drawable.ic_system_headless_app_badge,
             R.color.badge_tint_system_headless,
         ),
-        INSTANT("instant", R.drawable.ic_instant_app_badge, R.color.badge_tint_instant),
+        INSTANT("instant", R.drawable.ic_instant_app_badge, R.color.badge_tint_instant);
+
+        fun getIconDrawable(context: Context): Drawable {
+            if (
+                this == WORK &&
+                    Flags.enableDynamicWorkProfileIconViaDpm() &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            ) {
+                val fallback = {
+                    checkNotNull(context.getDrawable(R.drawable.ic_work_app_badge_unscaled)) {
+                        "Unscaled fallback work badge drawable not found"
+                    }
+                }
+                val dpm = context.getSystemService(DevicePolicyManager::class.java)
+                val rawDrawable =
+                    dpm?.resources?.getDrawable(WORK_PROFILE_ICON, STYLE_SOLID_COLORED, fallback)
+                        ?: fallback()
+                return InsetDrawable(rawDrawable, WORK_PROFILE_ICON_INSET_FRACTION)
+            }
+            return checkNotNull(context.getDrawable(this.drawableRes)) {
+                "Badge drawable not found for type $this"
+            }
+        }
     }
 }

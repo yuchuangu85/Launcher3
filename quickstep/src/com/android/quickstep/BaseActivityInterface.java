@@ -16,9 +16,12 @@
 package com.android.quickstep;
 
 import static com.android.app.animation.Interpolators.LINEAR;
+import static com.android.app.animation.Interpolators.clampToProgress;
+import static com.android.launcher3.OverviewFlags.enableRecentsTransitionTuning;
 import static com.android.quickstep.views.RecentsView.FULLSCREEN_PROGRESS;
 import static com.android.quickstep.views.RecentsView.RECENTS_SCALE_PROPERTY;
 import static com.android.quickstep.views.RecentsView.TASK_SECONDARY_TRANSLATION;
+import static com.android.quickstep.views.RecentsViewUtils.DESKTOP_BACKGROUND_ALPHA;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -30,14 +33,21 @@ import com.android.launcher3.statehandlers.DepthController;
 import com.android.launcher3.statemanager.BaseState;
 import com.android.launcher3.statemanager.StatefulActivity;
 import com.android.launcher3.taskbar.TaskbarInteractor;
+import com.android.launcher3.util.ContextTracker.ActivityTracker;
+import com.android.launcher3.util.ListenableRef;
 import com.android.launcher3.util.NavigationMode;
+import com.android.launcher3.util.SafeCloseable;
 import com.android.quickstep.util.AnimatorControllerWithResistance;
 import com.android.quickstep.views.RecentsView;
 import com.android.quickstep.views.RecentsViewContainer;
 import com.android.systemui.shared.recents.model.ThumbnailData;
 
+import kotlin.Unit;
+import kotlin.jvm.functions.Function1;
+
 import java.util.HashMap;
 import java.util.Optional;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 
 /**
@@ -60,8 +70,43 @@ public abstract class BaseActivityInterface<STATE_TYPE extends BaseState<STATE_T
     }
 
     @Nullable
-    public abstract ACTIVITY_TYPE getCreatedContainer();
+    @Override
+    public ACTIVITY_TYPE getCreatedContainer() {
+        return getActivityTracker().getCreatedContext();
+    }
 
+    protected abstract ActivityTracker<ACTIVITY_TYPE> getActivityTracker();
+
+    /**
+     * Returns a {@link ListenableRef} to the container instance backed by {@link ActivityTracker},
+     * reactively dispatching updates when the activity is created or recreated.
+     */
+    @NonNull
+    @Override
+    public ListenableRef<ACTIVITY_TYPE> getContainerRef() {
+        ActivityTracker<ACTIVITY_TYPE> tracker = getActivityTracker();
+        return new ListenableRef<ACTIVITY_TYPE>() {
+            @Override
+            public ACTIVITY_TYPE getValue() {
+                return tracker.getCreatedContext();
+            }
+
+            @Override
+            public SafeCloseable forEach(
+                    Executor executor, Function1<? super ACTIVITY_TYPE, Unit> callback) {
+                ActivityTracker.SchedulerCallback<ACTIVITY_TYPE> trackerCallback =
+                        (activity, isHomeStarted) -> {
+                            executor.execute(() -> callback.invoke(activity));
+                            return true;
+                        };
+                tracker.registerCallback(trackerCallback, "BaseActivityInterface.getContainerRef");
+                return () -> tracker.unregisterCallback(
+                        trackerCallback, "BaseActivityInterface.getContainerRef");
+            }
+        };
+    }
+
+    @Override
     @Nullable
     public DepthController<STATE_TYPE, ACTIVITY_TYPE> getDepthController() {
         return null;
@@ -110,10 +155,11 @@ public abstract class BaseActivityInterface<STATE_TYPE extends BaseState<STATE_T
         private boolean mIsAttachedToWindow;
         private boolean mHasEverAttachedToWindow;
 
-        DefaultAnimationFactory(Consumer<AnimatorControllerWithResistance> callback) {
+        DefaultAnimationFactory(@NonNull ACTIVITY_TYPE activity,
+                Consumer<AnimatorControllerWithResistance> callback) {
+            mActivity = activity;
             mCallback = callback;
 
-            mActivity = getCreatedContainer();
             mStartState = mActivity.getStateManager().getState();
         }
 
@@ -129,7 +175,8 @@ public abstract class BaseActivityInterface<STATE_TYPE extends BaseState<STATE_T
         }
 
         @Override
-        public void createContainerInterface(long transitionLength, boolean runningOverHome) {
+        public void createContainerInterface(
+                long transitionLength, boolean runningOverHome, boolean isTrackpad) {
             PendingAnimation pa = new PendingAnimation(transitionLength * 2);
             createBackgroundToOverviewAnim(mActivity, pa);
             AnimatorPlaybackController controller = pa.createPlaybackController();
@@ -145,7 +192,7 @@ public abstract class BaseActivityInterface<STATE_TYPE extends BaseState<STATE_T
                     AnimatorControllerWithResistance.createForRecents(controller, mActivity,
                             recentsView.getPagedViewOrientedState(), mActivity.getDeviceProfile(),
                             recentsView, RECENTS_SCALE_PROPERTY, recentsView,
-                            TASK_SECONDARY_TRANSLATION);
+                            TASK_SECONDARY_TRANSLATION, /* runningOverHome= */ false, isTrackpad);
             mCallback.accept(controllerWithResistance);
 
             // Creating the activity controller animation sometimes reapplies the launcher state
@@ -191,6 +238,10 @@ public abstract class BaseActivityInterface<STATE_TYPE extends BaseState<STATE_T
             pa.addFloat(recentsView, RECENTS_SCALE_PROPERTY,
                     recentsView.getMaxScaleForFullScreen(), 1, LINEAR);
             pa.addFloat(recentsView, FULLSCREEN_PROGRESS, 1, 0, LINEAR);
+            if (enableRecentsTransitionTuning()) {
+                pa.addFloat(recentsView, DESKTOP_BACKGROUND_ALPHA, 0, 1,
+                        clampToProgress(LINEAR, 0f, 0.2f));
+            }
         }
     }
 }

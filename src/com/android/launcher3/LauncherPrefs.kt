@@ -24,6 +24,7 @@ import com.android.launcher3.InvariantDeviceProfile.GRID_NAME_PREFS_KEY
 import com.android.launcher3.InvariantDeviceProfile.NON_FIXED_LANDSCAPE_GRID_NAME_PREFS_KEY
 import com.android.launcher3.LauncherFiles.DEVICE_PREFERENCES_KEY
 import com.android.launcher3.LauncherFiles.SHARED_PREFERENCES_KEY
+import com.android.launcher3.SessionCommitReceiver.ADD_ICON_PREFERENCE_KEY
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.dagger.LauncherAppSingleton
@@ -250,8 +251,10 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
 
         @JvmStatic fun get(context: Context): LauncherPrefs = INSTANCE.get(context)
 
-        const val TASKBAR_PINNING_KEY = "TASKBAR_PINNING_KEY"
+        const val TASKBAR_PINNING_IN_TOUCH_FIRST_MODE_KEY = "TASKBAR_PINNING_KEY"
         const val TASKBAR_PINNING_DESKTOP_MODE_KEY = "TASKBAR_PINNING_DESKTOP_MODE_KEY"
+        const val TASKBAR_PINNING_IN_DESKTOP_FIRST_FULLSCREEN_MODE_KEY =
+            "TASKBAR_PINNING_IN_DESKTOP_FIRST_FULLSCREEN_MODE_KEY"
 
         const val ENABLE_TWO_LINE_TOGGLE_KEY: String = "pref_enable_two_line_toggle"
 
@@ -271,11 +274,27 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         val HOTSEAT_COUNT =
             backedUpItem(DeviceGridState.KEY_HOTSEAT_COUNT, -1, EncryptionType.ENCRYPTED)
         @JvmField
-        val TASKBAR_PINNING =
-            backedUpItem(TASKBAR_PINNING_KEY, false, EncryptionType.DEVICE_PROTECTED)
+        val TASKBAR_PINNING_IN_TOUCH_FIRST_MODE =
+            backedUpItem(
+                TASKBAR_PINNING_IN_TOUCH_FIRST_MODE_KEY,
+                false,
+                EncryptionType.DEVICE_PROTECTED,
+            )
         @JvmField
         val TASKBAR_PINNING_IN_DESKTOP_MODE =
             backedUpItem(TASKBAR_PINNING_DESKTOP_MODE_KEY, true, EncryptionType.DEVICE_PROTECTED)
+        @JvmField
+        val ADD_NEW_APPS_TO_HOME =
+            backedUpItem(ADD_ICON_PREFERENCE_KEY, Boolean::class.java) { context ->
+                DefaultsValueProvider.get(context).addIconToHome
+            }
+        @JvmField
+        val TASKBAR_PINNING_IN_DESKTOP_FIRST_FULLSCREEN_MODE =
+            backedUpItem(
+                TASKBAR_PINNING_IN_DESKTOP_FIRST_FULLSCREEN_MODE_KEY,
+                false,
+                EncryptionType.DEVICE_PROTECTED,
+            )
 
         @JvmField
         val DEVICE_TYPE =
@@ -291,19 +310,28 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
             backedUpItem(DeviceGridState.KEY_GRID_TYPE, GRID_TYPE_ANY, EncryptionType.ENCRYPTED)
         @JvmField
         val RESTORE_DEVICE =
-            backedUpItem(
+            nonRestorableItem(
                 RestoreDbTask.RESTORED_DEVICE_TYPE,
                 InvariantDeviceProfile.TYPE_PHONE,
                 EncryptionType.ENCRYPTED,
             )
+        @JvmField
+        val RESTORED_SOURCE_DEVICE =
+            nonRestorableItem("restored_source_device", "", EncryptionType.ENCRYPTED)
+        @JvmField
+        val IS_RESTORE_DEFERRED =
+            nonRestorableItem("is_restore_deferred", false, EncryptionType.ENCRYPTED)
+        @JvmField
+        val ALL_APPS_VERTICAL_GESTURE_EDU_REQUIRED =
+            nonRestorableItem("all_apps_vertical_gesture_edu_required", false)
         @JvmField
         val NO_DB_FILES_RESTORED =
             nonRestorableItem("no_db_files_restored", false, EncryptionType.DEVICE_PROTECTED)
         @JvmField
         val IS_FIRST_LOAD_AFTER_RESTORE =
             nonRestorableItem(FIRST_LOAD_AFTER_RESTORE_KEY, false, EncryptionType.ENCRYPTED)
-        @JvmField val APP_WIDGET_IDS = backedUpItem(RestoreDbTask.APPWIDGET_IDS, "")
-        @JvmField val OLD_APP_WIDGET_IDS = backedUpItem(RestoreDbTask.APPWIDGET_OLD_IDS, "")
+        @JvmField val APP_WIDGET_IDS = nonRestorableItem(RestoreDbTask.APPWIDGET_IDS, "")
+        @JvmField val OLD_APP_WIDGET_IDS = nonRestorableItem(RestoreDbTask.APPWIDGET_OLD_IDS, "")
 
         @JvmField
         val GRID_NAME =
@@ -322,6 +350,9 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
 
         @JvmField
         val WORKSPACE_ITEMS_LABEL_HIDDEN = backedUpItem("pref_workspace_items_label_hidden", false)
+
+        const val KEY_SHOW_QSB_ON_HOMESCREEN: String = "pref_show_qsb_on_homescreen"
+        @JvmField val SHOW_QSB_ON_HOMESCREEN = backedUpItem(KEY_SHOW_QSB_ON_HOMESCREEN, true)
 
         @JvmField
         val EXPANDED_POPUP_MENU_SECTION =
@@ -348,9 +379,11 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         val ALL_APPS_TIP_SHOWN_TIMESTAMPS =
             backedUpItem("launcher.all_apps_tip_shown_timestamps", "")
 
-        @JvmField val ALL_APPS_OPEN_UP_COUNT = backedUpItem("launcher.all_apps_open_up_count", 0)
-
         @JvmField val INITIAL_TIMESTAMP = backedUpItem("launcher.initial_timestamp", 0L)
+
+        @JvmField
+        val NON_RESTORED_INITIAL_TIMESTAMP =
+            nonRestorableItem("launcher.non_restored_initial_timestamp", 0L)
 
         @JvmField val SELECT_TIP_SEEN = backedUpItem("launcher.select_tip_seen", false)
 

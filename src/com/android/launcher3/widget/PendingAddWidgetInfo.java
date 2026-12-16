@@ -15,6 +15,7 @@
  */
 package com.android.launcher3.widget;
 
+import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetHostView;
 import android.content.Context;
 import android.os.Bundle;
@@ -41,6 +42,7 @@ public class PendingAddWidgetInfo extends PendingAddItemInfo {
     public AppWidgetHostView boundWidget;
     public Bundle bindOptions = null;
     public int sourceContainer;
+    public int appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
 
     public PendingAddWidgetInfo(LauncherAppWidgetProviderInfo i, int container) {
         if (i.isCustomWidget()) {
@@ -56,8 +58,6 @@ public class PendingAddWidgetInfo extends PendingAddItemInfo {
 
         spanX = i.spanX;
         spanY = i.spanY;
-        minSpanX = i.minSpanX;
-        minSpanY = i.minSpanY;
         this.sourceContainer = this.container = container;
     }
 

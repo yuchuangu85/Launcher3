@@ -26,6 +26,7 @@
     <string name="recent_task_option_external_display" msgid="4533840664313389484">"ย้ายไปยังจอแสดงผลภายนอก"</string>
     <string name="recent_task_option_remove_task" msgid="803559928027541555">"ล้าง"</string>
     <string name="recent_task_desktop" msgid="8081113562549637334">"เดสก์ท็อป"</string>
+    <string name="desktop_move_task_failed" msgid="3604872113388427313">"ย้ายงานไม่สำเร็จ"</string>
     <string name="recents_empty_message" msgid="7040467240571714191">"ไม่มีรายการล่าสุด"</string>
     <string name="accessibility_app_usage_settings" msgid="6312864233673544149">"การตั้งค่าการใช้แอป"</string>
     <string name="recents_clear_all" msgid="5328176793634888831">"ล้างทั้งหมด"</string>
@@ -98,6 +99,7 @@
     <string name="allset_hint_expressive" msgid="756856423510976261">"ปัดขึ้น"</string>
     <string name="allset_button_hint_expressive" msgid="667643693410494225">"แตะปุ่มหน้าแรก"</string>
     <string name="allset_device_type_tablet" msgid="2173392009787325894">"แท็บเล็ต"</string>
+    <string name="allset_device_type_other" msgid="4056566500902646563">"อุปกรณ์"</string>
     <string name="allset_device_type_phone" msgid="6842334562074507337">"โทรศัพท์"</string>
     <string name="action_share" msgid="2648470652637092375">"แชร์"</string>
     <string name="action_screenshot" msgid="8171125848358142917">"ภาพหน้าจอ"</string>
@@ -109,6 +111,8 @@
     <string name="toast_split_select_cont_desc" msgid="2119685056059607602">"ออกจากการเลือกโหมดแยกหน้าจอ"</string>
     <string name="toast_split_app_unsupported" msgid="2360229567007828914">"เลือกแอปอื่นเพื่อใช้การแยกหน้าจอ"</string>
     <string name="blocked_by_policy" msgid="2071401072261365546">"แอปหรือองค์กรของคุณไม่อนุญาตการดำเนินการนี้"</string>
+    <string name="blocked_by_app_lock" msgid="8123990905378474461">"ปิดใช้โดยการล็อกแอป"</string>
+    <string name="app_screenshot_unavailable" msgid="8508161790303378800">"ภาพหน้าจอแอปไม่พร้อมใช้งาน"</string>
     <string name="split_widgets_not_supported" msgid="1355743038053053866">"ยังไม่รองรับวิดเจ็ตในขณะนี้ โปรดเลือกแอปอื่น"</string>
     <string name="action_image_copy" msgid="6877540054727709339">"คัดลอก"</string>
     <string name="action_image_save" msgid="6205538612408306742">"บันทึก"</string>
@@ -117,13 +121,13 @@
     <string name="taskbar_edu_pinning_animation_description" msgid="8148601093590683880">"ภาพเคลื่อนไหวแสดงวิธีปักหมุดแถบงานโดยใช้ปุ่มเปิด/ปิด เพื่อให้แถบงานยังคงปรากฏอยู่ด้านล่างของหน้าจอตลอดเวลา"</string>
     <string name="taskbar_edu_bubbles_animation_description" msgid="421866726938396813">"ภาพเคลื่อนไหวแสดงวิธีสร้างบับเบิลจากแถบงานโดยใช้ท่าทางสัมผัสการลาก"</string>
     <string name="taskbar_edu_split_screen_animation_description" msgid="371796444988899166">"ภาพเคลื่อนไหวแสดงวิธีสร้างโหมดแยกหน้าจอด้วยการลากและวางแอปจากแถบงานไว้เหนือแอปที่เปิดอยู่"</string>
-    <string name="taskbar_edu_suggested_app_animation_description" msgid="3443453246478079085">"ภาพเคลื่อนไหวแสดงวิธีเข้าถึงแอปที่แนะนำในอุปกรณ์"</string>
+    <string name="taskbar_edu_recent_apps_animation_description" msgid="2013985270979564024">"ภาพเคลื่อนไหวแสดงวิธีเข้าถึงแอปล่าสุดในอุปกรณ์"</string>
     <string name="taskbar_edu_suggested_search_animation_description" msgid="1874284242557104818">"ภาพเคลื่อนไหวแสดงวิธีค้นหารายการบนหน้าจอโดยการแตะปุ่มดำเนินการค้างไว้และเลือกพื้นที่ที่รายการนั้นอยู่"</string>
     <string name="taskbar_edu_a11y_title" msgid="5417986057866415355">"แถบงาน Education"</string>
     <string name="taskbar_edu_splitscreen" msgid="5605512479258053350">"ลากแอปไปด้านข้างเพื่อใช้ 2 แอปพร้อมกัน"</string>
     <string name="taskbar_edu_bubbles" msgid="5179266214319135127">"ลากไปที่มุมด้านล่างเพื่อให้ลอย"</string>
     <string name="taskbar_edu_stashing" msgid="911857479758694381">"ปัดขึ้นช้าๆ เพื่อแสดงแถบงาน"</string>
-    <string name="taskbar_edu_suggestions" msgid="8215044496435527982">"รับคำแนะนำเกี่ยวกับแอปตามกิจวัตรของคุณ"</string>
+    <string name="taskbar_edu_recents" msgid="273999183482480932">"เปิดแอปที่ใช้ล่าสุดได้อย่างรวดเร็ว"</string>
     <string name="taskbar_edu_pinning" msgid="6708550858580071558">"กดตัวแบ่งค้างไว้เพื่อปักหมุดแถบงาน"</string>
     <string name="taskbar_edu_features" msgid="3320337287472848162">"ทำสิ่งต่างๆ ได้มากขึ้นด้วยแถบงาน"</string>
     <string name="taskbar_edu_pinning_title" msgid="210102174154211712">"แสดงแถบงานเสมอ"</string>
@@ -145,12 +149,12 @@
     <string name="taskbar_a11y_title" msgid="6432169809852243110">"แถบงาน"</string>
     <string name="bubble_bar_a11y_title" msgid="7743340801055597168">"แถบบับเบิล"</string>
     <string name="taskbar_phone_a11y_title" msgid="4933360237131229395">"แถบนำทาง"</string>
-    <string name="always_show_taskbar" msgid="3608801276107751229">"แสดงแถบงานเสมอ"</string>
     <string name="change_navigation_mode" msgid="9088393078736808968">"เปลี่ยนโหมดการนําทาง"</string>
     <string name="taskbar_divider_a11y_title" msgid="6608690309720242080">"ตัวแบ่งแถบงาน"</string>
     <string name="taskbar_recents_overflow_a11y_title" msgid="8005941062446304304">"แอปล่าสุดอื่นๆ"</string>
     <string name="taskbar_pinned_overflow_a11y_title" msgid="2314810718333302626">"แอปอื่นๆ"</string>
     <string name="taskbar_drag_to_unpin_title" msgid="7652941692376783721">"นำออก"</string>
+    <string name="taskbar_app_pair_split_selection_error_toast" msgid="4798342802006531737">"แยกด้วยการจับคู่แอปไม่ได้ เลือกแอปอื่น"</string>
     <string name="move_drop_target_top_or_left" msgid="2988702185049595807">"ย้ายไปที่ด้านบนหรือด้านซ้าย"</string>
     <string name="move_drop_target_bottom_or_right" msgid="5431393418797620162">"ย้ายไปที่ด้านล่างหรือด้านขวา"</string>
     <string name="open_app_as_a_bubble" msgid="6642626287247807473">"เปิดแอปเป็นบับเบิล"</string>
@@ -158,8 +162,6 @@
     <string name="action_move_item_right" msgid="682950193875586183">"ย้ายรายการไปทางขวา"</string>
     <string name="quick_switch_pane_title" msgid="4677158207760585812">"แอปล่าสุด"</string>
     <string name="quick_switch_content_description" msgid="2851244536728720005">"รายการแอปล่าสุด"</string>
-    <string name="quick_switch_overflow" msgid="3679780650881041632">"{count,plural, =1{แอปเพิ่มเติม}other{แอปเพิ่มเติม}}"</string>
-    <string name="quick_switch_desktop" msgid="8393802056024499749">"เดสก์ท็อป"</string>
     <string name="quick_switch_split_task" msgid="5598194724255333896">"<xliff:g id="APP_NAME_1">%1$s</xliff:g> และ <xliff:g id="APP_NAME_2">%2$s</xliff:g>"</string>
     <string name="quick_switch_task_with_position_in_parent" msgid="9082434281522648105">"<xliff:g id="TASK_DESCRIPTION">%1$s</xliff:g>, รายการที่ <xliff:g id="INDEX_IN_PARENT">%2$d</xliff:g> จาก <xliff:g id="TOTAL_TASKS">%3$d</xliff:g>, ปล่อยการจับคู่แป้นเพื่อเลือก"</string>
     <string name="quick_switch_scroll_arrow_left" msgid="6527033155534184309">"เลื่อนไปทางซ้าย"</string>
@@ -171,7 +173,10 @@
     <string name="bubble_bar_action_move_left" msgid="3306922475737714758">"ย้ายไปทางซ้าย"</string>
     <string name="bubble_bar_action_move_right" msgid="3455099638571411251">"ย้ายไปทางขวา"</string>
     <string name="bubble_bar_action_dismiss_all" msgid="3290722022983403060">"ปิดทั้งหมด"</string>
+    <string name="bubble_bar_action_move_to_fullscreen" msgid="8399608430372421663">"เปลี่ยนเป็นแบบเต็มหน้าจอ"</string>
     <string name="search_gesture_feature_title" msgid="1294044108313175306">"วงเพื่อค้นหา"</string>
+    <string name="ose_pkg_suspended_toast_hint" msgid="4025972702179287797">"แอป <xliff:g id="APP_NAME">%1$s</xliff:g> หยุดชั่วคราว"</string>
+    <string name="scroll_to_minus_one_action" msgid="5747889343646649247">"เลื่อนเพื่อแสดงแอป <xliff:g id="APP_NAME">%1$s</xliff:g>"</string>
     <string name="header_app_icon_description" msgid="2184625881433608027">"ไอคอนแอป"</string>
     <string name="header_default_app_title" msgid="8308052350689531566">"ชื่อแอป"</string>
     <string name="header_close_icon_description" msgid="9216416109255777643">"ปิด"</string>
@@ -179,12 +184,4 @@
     <string name="nudge_a11y_close" msgid="4513937143817625570">"ปิด"</string>
     <string name="nudge_a11y_image" msgid="117910310515857252">"กระตุ้นเตือนเกี่ยวกับรูปภาพ"</string>
     <string name="running_app_description" msgid="1309281047289078871">"<xliff:g id="APP_TITLE">%1$s</xliff:g> <xliff:g id="RUNNING_STATE">%2$s</xliff:g>"</string>
-    <string name="ambientcue_first_time_edu_icon_description" msgid="899917821554299010">"ไอคอน"</string>
-    <string name="ambientcue_first_time_edu_title" msgid="2018548669156363447">"รับคำแนะนำที่เป็นประโยชน์"</string>
-    <string name="ambientcue_first_time_edu_text" msgid="4645551981871066999">"เราใช้ AI เพื่อแนะนำข้อมูลและการดำเนินการที่เกี่ยวข้องกับสิ่งที่คุณกำลังทำอยู่บนหน้าจอโดยไม่ต้องขอ"</string>
-    <string name="underlay_close_button_content_description" msgid="5386282762373529057">"ปิด"</string>
-    <string name="ambient_cue_expand_action" msgid="3718141784327417087">"ขยาย"</string>
-    <string name="ambient_cue_icon_content_description" msgid="6470228671884918485">"ไอคอนคำแนะนำสภาพแวดล้อม"</string>
-    <string name="ambientcue_long_press_edu_text" msgid="2399090372677751105">"แตะค้างไว้เพื่อดูวิธีสร้างคำแนะนำ"</string>
-    <string name="ambient_cue_autofill_action" msgid="5880997492149716614">"ป้อนข้อความอัตโนมัติ"</string>
 </resources>

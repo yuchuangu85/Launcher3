@@ -291,6 +291,13 @@ public class TaskbarNavButtonController implements TaskbarControllers.LoggableTa
         }
     }
 
+    /**
+     * Notifies SystemUI of the new gravity of the IME switcher button.
+     */
+    public void onImeSwitcherButtonLayoutChanged(int gravity) {
+        mSystemUiProxy.notifyImeSwitcherButtonPositionChanged(gravity);
+    }
+
     private boolean backRecentsLongpress(@TaskbarButton int buttonType) {
         mLongPressedButtons |= buttonType;
         return determineScreenUnpin();
@@ -365,7 +372,7 @@ public class TaskbarNavButtonController implements TaskbarControllers.LoggableTa
     }
 
     private void navigateHome() {
-        TaskUtils.closeSystemWindowsAsync(CLOSE_SYSTEM_WINDOWS_REASON_HOME_KEY);
+        TaskUtils.INSTANCE.closeSystemWindowsAsync(CLOSE_SYSTEM_WINDOWS_REASON_HOME_KEY);
         mCallbacks.onNavigateHome(mDisplayId);
     }
 
@@ -374,7 +381,7 @@ public class TaskbarNavButtonController implements TaskbarControllers.LoggableTa
             return;
         }
         TestLogging.recordEvent(TestProtocol.SEQUENCE_MAIN, "onOverviewToggle");
-        TaskUtils.closeSystemWindowsAsync(CLOSE_SYSTEM_WINDOWS_REASON_RECENTS);
+        TaskUtils.INSTANCE.closeSystemWindowsAsync(CLOSE_SYSTEM_WINDOWS_REASON_RECENTS);
         mCallbacks.onToggleOverview(mDisplayId);
     }
 

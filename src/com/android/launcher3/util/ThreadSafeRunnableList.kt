@@ -34,12 +34,16 @@ class ThreadSafeRunnableList {
         synchronized(lock) { tasks?.add(executor to task) ?: executor.execute(task) }
 
     @AnyThread
-    fun addCloseable(executor: Executor, closeable: SafeCloseable?) =
-        closeable?.let { addTask(executor, closeable::close) }
+    fun addCloseable(executor: Executor, closeable: SafeCloseable?) = closeable?.let {
+        addTask(executor, closeable::close)
+    }
 
     /** Tries to remove a previously added task if not already executed */
     @AnyThread
     fun removeTask(task: Runnable) = synchronized(lock) { tasks?.removeIf { it.second == task } }
+
+    /** Discards all tasks that have not yet been executed. */
+    @AnyThread fun removeAll() = synchronized(lock) { tasks?.clear() }
 
     /**
      * Completes the queue, executing all previously added tasks, and causing any future addition to

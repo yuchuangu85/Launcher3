@@ -20,7 +20,6 @@ import static android.os.Process.myUserHandle;
 
 import static androidx.test.platform.app.InstrumentationRegistry.getInstrumentation;
 
-import static com.android.launcher3.Flags.FLAG_ENABLE_SUPPORT_FOR_ARCHIVING;
 import static com.android.launcher3.util.rule.TestStabilityRule.LOCAL;
 
 import static com.google.common.truth.Truth.assertThat;
@@ -28,7 +27,6 @@ import static com.google.common.truth.Truth.assertThat;
 import android.content.pm.PackageInstaller.SessionParams;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
-import android.platform.test.annotations.RequiresFlagsEnabled;
 import android.platform.test.flag.junit.CheckFlagsRule;
 import android.platform.test.flag.junit.DeviceFlagsValueProvider;
 import android.platform.test.rule.LimitDevicesRule;
@@ -42,8 +40,8 @@ import androidx.test.uiautomator.UiDevice;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherState;
 import com.android.launcher3.util.BaseLauncherActivityTest;
+import com.android.launcher3.util.DummyAppManager;
 import com.android.launcher3.util.LauncherBindableItemsContainer.ItemOperator;
-import com.android.launcher3.util.TestUtil;
 import com.android.launcher3.util.rule.TestStabilityRule.DesktopStability;
 
 import org.junit.After;
@@ -96,7 +94,7 @@ public class PromiseIconUiTest extends BaseLauncherActivityTest<Launcher> {
         if (mSessionId > -1) {
             targetContext().getPackageManager().getPackageInstaller().abandonSession(mSessionId);
         }
-        TestUtil.uninstallDummyApp();
+        DummyAppManager.uninstallDummyApp();
     }
 
     /**
@@ -153,7 +151,6 @@ public class PromiseIconUiTest extends BaseLauncherActivityTest<Launcher> {
     }
 
     @Test
-    @RequiresFlagsEnabled(FLAG_ENABLE_SUPPORT_FOR_ARCHIVING)
     public void testPromiseIcon_addedArchivedApp() throws Throwable {
         installDummyAppAndWaitForUIUpdate();
         assertThat(UiDevice.getInstance(getInstrumentation()).executeShellCommand(
@@ -180,7 +177,7 @@ public class PromiseIconUiTest extends BaseLauncherActivityTest<Launcher> {
     }
 
     private void installDummyAppAndWaitForUIUpdate() throws IOException {
-        TestUtil.installDummyApp();
+        DummyAppManager.installDummyAppForUser();
         loadLauncherSync();
     }
 }

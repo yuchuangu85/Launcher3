@@ -37,4 +37,27 @@
         launcher:logIdOn="613"
         launcher:logIdOff="614" />
 
+    <PreferenceScreen
+        android:key="home_search_bar_settings"
+        android:persistent="false"
+        android:title="@string/search_bar_settings">
+
+        <PreferenceScreen
+            android:key="pref_search_provider"
+            android:persistent="false"
+            android:title="@string/search_provider_title" />
+
+        <SwitchPreference
+            android:key="pref_show_qsb_on_homescreen"
+            android:title="@string/title_show_search_bar"
+            android:summary="@string/subtitle_show_search_bar"
+            android:defaultValue="true"
+            android:persistent="true" />
+
+        <PreferenceScreen
+            android:key="pref_customize_search_bar"
+            android:persistent="false"
+            android:title="@string/search_bar_customize" />
+
+    </PreferenceScreen>
 </androidx.preference.PreferenceScreen>

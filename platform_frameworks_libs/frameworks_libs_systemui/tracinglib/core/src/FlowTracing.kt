@@ -5,7 +5,7 @@
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
  *
- *      http://www.apache.org/licenses/LICENSE-2.0
+ *      http://www.android.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -19,6 +19,8 @@ package com.android.app.tracing
 
 import android.os.Trace
 import com.android.app.tracing.TraceUtils.traceAsync
+import com.android.internal.dev.perfetto.sdk.PerfettoTrace
+import com.android.internal.dev.perfetto.sdk.PerfettoTrack
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.experimental.ExperimentalTypeInference
 import kotlinx.coroutines.channels.ProducerScope
@@ -37,12 +39,34 @@ public object FlowTracing {
 
     /** Logs each flow element to a trace. */
     public inline fun <T> Flow<T>.traceEach(
+        track: PerfettoTrack,
+        logcat: Boolean = false,
+        traceEmissionCount: Boolean = false,
+        category: PerfettoTrace.Category? = TraceUtils.DEFAULT_CATEGORY,
+        crossinline valueToString: (T) -> String = { it.toString() },
+    ): Flow<T> {
+        val stateLogger = TraceStateLogger(track = track, logcat = logcat, category = category)
+        val baseFlow = if (traceEmissionCount) traceEmissionCount(track, category) else this
+        return baseFlow.onEach { stateLogger.log(valueToString(it)) }
+    }
+
+    /** Logs each flow element to a trace. */
+    @Deprecated("Use traceEach(PerfettoTrack) instead")
+    public inline fun <T> Flow<T>.traceEach(
         flowName: String,
         logcat: Boolean = false,
         traceEmissionCount: Boolean = false,
+        flowGroup: String? = null,
+        category: PerfettoTrace.Category? = TraceUtils.DEFAULT_CATEGORY,
         crossinline valueToString: (T) -> String = { it.toString() },
     ): Flow<T> {
-        val stateLogger = TraceStateLogger(flowName, logcat = logcat)
+        val stateLogger =
+            TraceStateLogger(
+                trackName = flowName,
+                trackGroup = flowGroup,
+                logcat = logcat,
+                category = category,
+            )
         val baseFlow = if (traceEmissionCount) traceEmissionCount(flowName) else this
         return baseFlow.onEach { stateLogger.log(valueToString(it)) }
     }
@@ -61,7 +85,17 @@ public object FlowTracing {
         }
     }
 
-    /** Adds a counter track to monitor emissions from a specific flow.] */
+    /** Adds a counter track to monitor emissions from a specific flow using Perfetto. */
+    public fun <T> Flow<T>.traceEmissionCount(
+        track: PerfettoTrack,
+        category: PerfettoTrace.Category? = TraceUtils.DEFAULT_CATEGORY,
+    ): Flow<T> {
+        // TODO(b/433012486): Native Perfetto SDK currently drops counter events emitted on
+        // grouped/nested tracks. Avoid emitting native counter events until supported.
+        return this
+    }
+
+    /** Adds a counter track to monitor emissions from a specific flow. */
     public fun <T> Flow<T>.traceEmissionCount(
         flowName: String,
         uniqueSuffix: Boolean = false,

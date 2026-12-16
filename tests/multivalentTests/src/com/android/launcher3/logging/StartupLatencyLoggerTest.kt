@@ -113,7 +113,7 @@ class StartupLatencyLoggerTest {
     @Test
     fun finishLogs_commits_logs() {
         whenever(timeProvider.invoke()).thenReturn(100).thenReturn(102)
-        underTest.finishLogs(10, true)
+        underTest.finishLogs()
         TestUtil.runOnExecutorSync(MAIN_EXECUTOR) {}
 
         assertThat(trackedLoggers).hasSize(1)
@@ -123,7 +123,7 @@ class StartupLatencyLoggerTest {
     @Test
     fun finishLogs_returns_noop_for_followup() {
         whenever(timeProvider.invoke()).thenReturn(100)
-        val followup = underTest.finishLogs(10, true)
+        val followup = underTest.finishLogs()
         TestUtil.runOnExecutorSync(MAIN_EXECUTOR) {}
         assertThat(followup).isEqualTo(StartupLatencyLogger.NoOpLogger)
     }
@@ -131,19 +131,25 @@ class StartupLatencyLoggerTest {
     @Test
     fun finishLogs_commits_all_sent_events() {
         whenever(timeProvider.invoke())
-            .thenReturn(100)
-            .thenReturn(200)
-            .thenReturn(210)
-            .thenReturn(230)
+            .thenReturn(100) // TOTAL_DURATION start (init)
+            .thenReturn(200) // ACTIVITY_ON_CREATE start
+            .thenReturn(210) // ACTIVITY_ON_CREATE end
+            .thenReturn(210) // WORKSPACE_LOADER_ASYNC start
+            .thenReturn(220) // WORKSPACE_LOADER_ASYNC end
+            .thenReturn(230) // TOTAL_DURATION end
         underTest.logStart(LAUNCHER_LATENCY_STARTUP_ACTIVITY_ON_CREATE)
         underTest.logEnd(LAUNCHER_LATENCY_STARTUP_ACTIVITY_ON_CREATE)
 
-        underTest.finishLogs(10, true)
+        underTest.logWorkspaceLoadStartTime()
+        underTest.logWorkspaceLoadStopTime(10, false)
+
+        underTest.finishLogs()
         TestUtil.runOnExecutorSync(MAIN_EXECUTOR) {}
 
-        assertThat(trackedLoggers).hasSize(2)
-        LAUNCHER_LATENCY_STARTUP_TOTAL_DURATION.verifyLoggedEvent(130)
-        LAUNCHER_LATENCY_STARTUP_ACTIVITY_ON_CREATE.verifyLoggedEvent(10)
+        assertThat(trackedLoggers).hasSize(3)
+        LAUNCHER_LATENCY_STARTUP_TOTAL_DURATION.verifyLoggedEvent(130, 10)
+        LAUNCHER_LATENCY_STARTUP_ACTIVITY_ON_CREATE.verifyLoggedEvent(10, 10)
+        LAUNCHER_LATENCY_STARTUP_WORKSPACE_LOADER_ASYNC.verifyLoggedEvent(10, 10)
     }
 
     @Test
@@ -157,7 +163,7 @@ class StartupLatencyLoggerTest {
         underTest.logStart(LAUNCHER_LATENCY_STARTUP_ACTIVITY_ON_CREATE)
         underTest.logEnd(LAUNCHER_LATENCY_STARTUP_ACTIVITY_ON_CREATE)
 
-        underTest.finishLogs(10, true)
+        underTest.finishLogs()
         TestUtil.runOnExecutorSync(MAIN_EXECUTOR) {}
 
         val logger = trackedLoggers[LAUNCHER_LATENCY_STARTUP_TOTAL_DURATION]!!
@@ -170,7 +176,8 @@ class StartupLatencyLoggerTest {
         whenever(timeProvider.invoke()).thenReturn(100).thenReturn(200).thenReturn(250)
         underTest.logWorkspaceLoadStartTime()
 
-        underTest.finishLogs(30, false)
+        underTest.logWorkspaceLoadStopTime(30, false)
+        underTest.finishLogs()
         TestUtil.runOnExecutorSync(MAIN_EXECUTOR) {}
 
         assertThat(trackedLoggers).hasSize(2)
@@ -183,11 +190,33 @@ class StartupLatencyLoggerTest {
         whenever(timeProvider.invoke()).thenReturn(100).thenReturn(200).thenReturn(250)
         underTest.logWorkspaceLoadStartTime()
 
-        underTest.finishLogs(30, true)
+        underTest.logWorkspaceLoadStopTime(30, true)
+        underTest.finishLogs()
         TestUtil.runOnExecutorSync(MAIN_EXECUTOR) {}
 
         assertThat(trackedLoggers).hasSize(1)
         LAUNCHER_LATENCY_STARTUP_TOTAL_DURATION.verifyLoggedEvent(150)
+    }
+
+    @Test
+    fun logWorkspaceLoadStopTime_and_finishLogs_record_different_durations() {
+        whenever(timeProvider.invoke())
+            .thenReturn(100) // TOTAL_DURATION start (init)
+            .thenReturn(150) // WORKSPACE_LOADER_ASYNC start
+            .thenReturn(200) // WORKSPACE_LOADER_ASYNC end (Stage 1)
+            .thenReturn(300) // TOTAL_DURATION end (Stage 2)
+
+        underTest.logWorkspaceLoadStartTime()
+
+        underTest.logWorkspaceLoadStopTime(20, false)
+        underTest.finishLogs()
+        TestUtil.runOnExecutorSync(MAIN_EXECUTOR) {}
+
+        // Verify Async Loader ends at 200 (200 - 150 = 50ms)
+        LAUNCHER_LATENCY_STARTUP_WORKSPACE_LOADER_ASYNC.verifyLoggedEvent(50, 20)
+
+        // Verify Total Duration ends at 300 (300 - 100 = 200ms)
+        LAUNCHER_LATENCY_STARTUP_TOTAL_DURATION.verifyLoggedEvent(200, 20)
     }
 
     private fun LauncherLatencyEvent.verifyLoggedEvent(latency: Long, cardinality: Int = -1) {

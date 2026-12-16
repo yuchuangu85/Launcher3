@@ -1,0 +1,117 @@
+// Copyright (C) 2026 The Android Open Source Project
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package {
+    // See: http://go/android-license-faq
+    default_applicable_licenses: ["Android-Apache-2.0"],
+    default_team: "trendy_team_launcher",
+}
+
+// Various targets for inProc tests dependencies
+
+// Launcher3QuickStepLib should be provided as libs and not static_libs
+// so that is doesn't get blundled in the final artifect. Since these are
+// inProc dependencies, the actual apk already provides the library.
+// Including it here can cause conflicts and class mismatch if the actual
+// target uses a slightly different version of the final library.
+
+// Library with all the dependencies for building quickstep
+android_library {
+    name: "Launcher3TestInprocHelperBase",
+    test_only: true,
+    srcs: [
+        "src_base/**/*.java",
+        "src_base/**/*.kt",
+    ],
+    resource_dirs: ["res_base"],
+    static_libs: [
+        "flag-junit-base",
+        "androidx.core_core-animation-testing",
+        "androidx.test.runner",
+        "androidx.test.rules",
+        "androidx.test.ext.junit",
+        "androidx.test.espresso.core",
+        "androidx.test.espresso.contrib",
+        "androidx.test.espresso.intents",
+        "androidx.test.uiautomator_uiautomator",
+        "mutable-dagger-annotations",
+        "truth",
+        "kotlinx_coroutines_test",
+        "platform-test-rules-deviceless",
+        "testables",
+        "com_android_launcher3_flags_lib",
+        "com_android_wm_shell_flags_lib",
+        "com_android_systemui_shared_flags_lib",
+        "android.appwidget.flags-aconfig-java",
+        "platform-parametric-runner-lib",
+        "Launcher3TestResources",
+        "android.security.flags-aconfig-java",
+        "launcher-tests-shared-utils",
+        "mockito-kotlin-nodeps",
+        "platform-screenshot-diff-core",
+        "kotlin-test",
+        "kotlin-reflect",
+        "uiautomator-helpers",
+        "launcher-testing-shared",
+    ],
+    libs: [
+        "android.test.mock.stubs.system",
+        "mockito",
+        "Launcher3QuickStepLib",
+    ],
+    package_name: "com.android.launcher3.tests",
+    platform_apis: true,
+}
+
+android_library {
+    name: "Launcher3TestInprocHelper",
+    srcs: [
+        "src_inproc/**/*.java",
+        "src_inproc/**/*.kt",
+    ],
+    static_libs: [
+        "systemui-tapl",
+        "systemui-helper",
+        "desktop-test-lib",
+        "platform-test-rules",
+        "launcher_log_protos_lite",
+        "Launcher3TestInprocHelperBase",
+        "mockito-target-extended-minus-junit4",
+        "dexmaker-inline-mockmaker",
+    ],
+    libs: [
+        "Launcher3QuickStepLib",
+    ],
+    package_name: "com.android.launcher3.tests",
+    platform_apis: true,
+}
+
+android_library {
+    name: "Launcher3TestRoboHelper",
+    srcs: [
+        "src_deviceless/**/*.java",
+        "src_deviceless/**/*.kt",
+    ],
+    static_libs: [
+        "Launcher3TestInprocHelperBase",
+        "inline-mockito-robolectric-prebuilt",
+        "mockito-robolectric-prebuilt",
+    ],
+    libs: [
+        "Robolectric_all-target",
+        "Launcher3QuickStepLib",
+    ],
+    package_name: "com.android.launcher3.tests",
+    platform_apis: true,
+}

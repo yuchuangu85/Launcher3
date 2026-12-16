@@ -20,7 +20,8 @@ import static com.android.launcher3.LauncherConstants.ActivityCodes.REQUEST_RECO
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_FOLDER_OPEN;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_PRIVATE_SPACE_INSTALL_APP_BUTTON_TAP;
 import static com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_DISABLED_BY_PUBLISHER;
-import static com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_DISABLED_FILE_SYSTEM_NOT_READY;
+import static com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_DISABLED_FILE_SYSTEM_ITEM_NOT_READY;
+import static com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_DISABLED_FILE_SYSTEM_ITEM_PLACEHOLDER;
 import static com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_DISABLED_LOCKED_USER;
 import static com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_DISABLED_QUIET_USER;
 import static com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_DISABLED_SAFEMODE;
@@ -42,8 +43,6 @@ import android.view.View.OnClickListener;
 import android.widget.Toast;
 
 import com.android.launcher3.BubbleTextView;
-import com.android.launcher3.BuildConfig;
-import com.android.launcher3.Flags;
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherSettings;
@@ -51,6 +50,7 @@ import com.android.launcher3.R;
 import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.folder.Folder;
 import com.android.launcher3.folder.FolderIcon;
+import com.android.launcher3.homescreenfiles.HomeScreenFilesUtilsKt;
 import com.android.launcher3.logging.InstanceId;
 import com.android.launcher3.logging.InstanceIdSequence;
 import com.android.launcher3.logging.StatsLogManager;
@@ -304,9 +304,13 @@ public class ItemClickHandler {
             if ((runtimeStatusFlags & FLAG_DISABLED_SAFEMODE) != 0) {
                 error = R.string.safemode_shortcut_error;
             } else if ((runtimeStatusFlags & FLAG_DISABLED_BY_PUBLISHER) != 0
-                    || (runtimeStatusFlags & FLAG_DISABLED_FILE_SYSTEM_NOT_READY) != 0
                     || (runtimeStatusFlags & FLAG_DISABLED_LOCKED_USER) != 0) {
                 error = R.string.shortcut_not_available;
+            } else if ((runtimeStatusFlags & FLAG_DISABLED_FILE_SYSTEM_ITEM_NOT_READY) != 0
+                    || (runtimeStatusFlags & FLAG_DISABLED_FILE_SYSTEM_ITEM_PLACEHOLDER) != 0) {
+                error = HomeScreenFilesUtilsKt.isFileSystemFolderItem(shortcut)
+                         ? R.string.home_screen_files_folder_not_available
+                         : R.string.home_screen_files_file_not_available;
             } else {
                 error = R.string.activity_not_available;
             }
@@ -365,7 +369,7 @@ public class ItemClickHandler {
 
         // Check for abandoned promise
         if ((v instanceof BubbleTextView) && shortcut.hasPromiseIconUi()
-                && (!Flags.enableSupportForArchiving() || !shortcut.isArchived())) {
+                && !shortcut.isArchived()) {
             String packageName = shortcut.getTargetPackage();
             if (!TextUtils.isEmpty(packageName)) {
                 onClickPendingAppItem(
@@ -395,7 +399,7 @@ public class ItemClickHandler {
             } else if (itemInfoWithIcon.itemType
                     == LauncherSettings.Favorites.ITEM_TYPE_PRIVATE_SPACE_INSTALL_APP_BUTTON) {
                 intent = ApiWrapper.INSTANCE.get(launcher).getAppMarketActivityIntent(
-                        BuildConfig.APPLICATION_ID,
+                        launcher.getPackageName(),
                         launcher.getAppsView().getPrivateProfileManager().getProfileUser());
                 launcher.getStatsLogManager().logger().log(
                         LAUNCHER_PRIVATE_SPACE_INSTALL_APP_BUTTON_TAP);

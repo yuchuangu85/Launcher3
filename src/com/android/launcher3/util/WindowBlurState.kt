@@ -22,8 +22,6 @@ import com.android.launcher3.dagger.LauncherComponentProvider.appComponent
 /** Class to keep track of cross window blur enabled state */
 object WindowBlurState {
 
-    /** Name for dagger injection */
-    const val WINDOW_BLUR_STATE = "window_blur_state"
 
     @JvmStatic
     fun getInstance(ctx: Context): ListenableRef<Boolean> = ctx.appComponent.windowBlurState

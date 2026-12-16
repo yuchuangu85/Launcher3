@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 The Android Open Source Project
+
+     Licensed under the Apache License, Version 2.0 (the "License");
+     you may not use this file except in compliance with the License.
+     You may obtain a copy of the License at
+
+          http://www.apache.org/licenses/LICENSE-2.0
+
+     Unless required by applicable law or agreed to in writing, software
+     distributed under the License is distributed on an "AS IS" BASIS,
+     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     See the License for the specific language governing permissions and
+     limitations under the License.
+-->
+
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="24dp"
+    android:background="#1A1C29"
+    android:gravity="center_horizontal">
+
+    <!-- Title -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Aardwolf Theme Customizer"
+        android:textColor="#FFFFFF"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:layout_marginTop="16dp" />
+
+    <!-- Subtitle -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Choose a theme for your custom home widget"
+        android:textColor="#9FA2B2"
+        android:textSize="14sp"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="32dp"
+        android:gravity="center" />
+
+    <!-- Radio Group for Style Selection -->
+    <RadioGroup
+        android:id="@+id/theme_selector"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:layout_marginBottom="48dp">
+
+        <RadioButton
+            android:id="@+id/theme_indigo"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:text="Vibrant Indigo (Glassmorphism)"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:checked="true"
+            android:paddingStart="16dp"
+            android:buttonTint="#6366F1"
+            android:layout_marginBottom="12dp" />
+
+        <RadioButton
+            android:id="@+id/theme_teal"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:text="Neon Teal (Cyberpunk)"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:paddingStart="16dp"
+            android:buttonTint="#10B981"
+            android:layout_marginBottom="12dp" />
+
+        <RadioButton
+            android:id="@+id/theme_obsidian"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:text="Sleek Obsidian (Minimalist)"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:paddingStart="16dp"
+            android:buttonTint="#374151" />
+    </RadioGroup>
+
+    <!-- Confirm Button -->
+    <Button
+        android:id="@+id/btn_confirm"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:text="Confirm Theme"
+        android:textColor="#FFFFFF"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:backgroundTint="#6366F1"
+        android:insetTop="0dp"
+        android:insetBottom="0dp" />
+
+</LinearLayout>

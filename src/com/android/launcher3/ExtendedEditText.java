@@ -17,13 +17,18 @@ package com.android.launcher3;
 
 import android.content.Context;
 import android.graphics.Rect;
+import android.text.Editable;
 import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.util.Log;
 import android.view.DragEvent;
 import android.view.KeyEvent;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+
+import androidx.annotation.VisibleForTesting;
 
 import com.android.launcher3.views.ActivityContext;
 
@@ -38,10 +43,16 @@ import java.util.Set;
 public class ExtendedEditText extends EditText {
     private static final String TAG = "ExtendedEditText";
 
+    private InputMethodManager mImm;
+
     private final Set<OnFocusChangeListener> mOnFocusChangeListeners = new HashSet<>();
 
     private boolean mForceDisableSuggestions = false;
     private boolean mAllowRequestFocusWithoutWindow = false;
+
+    private boolean mHasActiveEditableInputConnection;
+    private boolean mHasPendingShowKeyboardRequest;
+    private final Runnable mRunShowKeyboardIfPending = this::showKeyboardIfPending;
 
     /**
      * Implemented by listeners of the back key.
@@ -87,12 +98,53 @@ public class ExtendedEditText extends EditText {
     }
 
     /**
-     * Synchronously shows the soft input method.
-     *
-     * @return true if the keyboard is shown correctly and focus is given to this view.
+     * Shows the soft input method.
+     * If the InputMethodManager is not yet active for this view, the show request is deferred
+     * until the input connection is established.
      */
-    public boolean showKeyboard() {
-        return requestFocusExplicitly() && showSoftInputInternal();
+    public void showKeyboard() {
+        if (!requestFocusExplicitly()) {
+            return;
+        }
+
+        InputMethodManager imm = getInputMethodManager();
+        if (imm != null && imm.isActive(this) && mHasActiveEditableInputConnection) {
+            clearPendingShowKeyboardRequests();
+            showKeyboardInternal();
+        } else {
+            mHasPendingShowKeyboardRequest = true;
+        }
+    }
+
+    @Override
+    public InputConnection onCreateInputConnection(EditorInfo editorInfo) {
+        InputConnection ic = super.onCreateInputConnection(editorInfo);
+        return handleCreateInputConnection(ic);
+    }
+
+    @VisibleForTesting
+    InputConnection handleCreateInputConnection(InputConnection ic) {
+        Log.d(TAG, "handleCreateInputConnection: ic=" + ic
+                + ", mHasPendingShowKeyboardRequest=" + mHasPendingShowKeyboardRequest);
+        if (ic == null) {
+            resetConnectionState();
+            return null;
+        }
+
+        mHasActiveEditableInputConnection = true;
+        if (mHasPendingShowKeyboardRequest) {
+            Log.d(TAG, "handleCreateInputConnection: posting pending show runnable");
+            removeCallbacks(mRunShowKeyboardIfPending);
+            post(mRunShowKeyboardIfPending);
+        }
+        return ic;
+    }
+
+    private void showKeyboardIfPending() {
+        if (mHasPendingShowKeyboardRequest) {
+            showKeyboardInternal();
+            mHasPendingShowKeyboardRequest = false;
+        }
     }
 
     /**
@@ -116,8 +168,23 @@ public class ExtendedEditText extends EditText {
     public void requestShowKeyboardForControlledAnimation() {
         // We don't log the keyboard state, as that must happen only after the controlled animation
         // has completed.
-        // We also must not request focus, as this triggers unwanted side effects.
-        showSoftInputInternal();
+        // We must request focus explicitly to ensure the system starts binding the new
+        // input connection, which will replace any existing dummy connection from other windows.
+        // The show request is posted to the next handler cycle to ensure it runs after the
+        // asynchronous connection binding has been initiated, avoiding race conditions.
+        requestFocusExplicitly();
+        InputMethodManager imm = getInputMethodManager();
+        boolean isActive = imm != null && imm.isActive(this);
+        Log.d(TAG, "requestShowKeyboardForControlledAnimation: isActive=" + isActive
+                + ", mHasActiveEditableInputConnection=" + mHasActiveEditableInputConnection);
+        if (isActive && mHasActiveEditableInputConnection) {
+            Log.d(TAG, "requestShowKeyboardForControlledAnimation: posting show request");
+            clearPendingShowKeyboardRequests();
+            post(this::showKeyboardInternal);
+        } else {
+            Log.d(TAG, "requestShowKeyboardForControlledAnimation: deferring show request");
+            mHasPendingShowKeyboardRequest = true;
+        }
     }
 
     @Override
@@ -133,15 +200,16 @@ public class ExtendedEditText extends EditText {
     }
 
     public void hideKeyboard(boolean clearFocus) {
+        clearPendingShowKeyboardRequests();
         ActivityContext.lookupContext(getContext()).hideKeyboard();
         if (clearFocus) {
             clearFocus();
         }
     }
 
-    private boolean showSoftInputInternal() {
+    private boolean showKeyboardInternal() {
         boolean result = false;
-        InputMethodManager imm = getContext().getSystemService(InputMethodManager.class);
+        InputMethodManager imm = getInputMethodManager();
         if (imm != null) {
             result = imm.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT);
         } else {
@@ -194,6 +262,18 @@ public class ExtendedEditText extends EditText {
     }
 
     /**
+     * Replaces current text with new text and moves cursor to the end.
+     */
+    public void replace(CharSequence newText) {
+        Editable text = getText();
+        if (text == null) {
+            return;
+        }
+        text.replace(0, text.length(), newText);
+        setSelection(text.length());
+    }
+
+    /**
      * Removes the given listener from the set of registered focus listeners, or does nothing if it
      * wasn't registered in the first place.
      */
@@ -201,11 +281,47 @@ public class ExtendedEditText extends EditText {
         mOnFocusChangeListeners.remove(listener);
     }
 
+    private void clearPendingShowKeyboardRequests() {
+        mHasPendingShowKeyboardRequest = false;
+        removeCallbacks(mRunShowKeyboardIfPending);
+    }
+
+    private void resetConnectionState() {
+        Log.d(TAG, "resetConnectionState");
+        mHasActiveEditableInputConnection = false;
+    }
+
+    private void resetConnectionAndPendingStates() {
+        Log.d(TAG, "resetConnectionAndPendingStates");
+        resetConnectionState();
+        clearPendingShowKeyboardRequests();
+    }
+
     @Override
     protected void onFocusChanged(boolean focused, int direction, Rect previouslyFocusedRect) {
+        Log.d(TAG, "onFocusChanged: focused=" + focused);
         super.onFocusChanged(focused, direction, previouslyFocusedRect);
+        if (!focused) {
+            resetConnectionAndPendingStates();
+        }
         for (OnFocusChangeListener listener : mOnFocusChangeListeners) {
             listener.onFocusChange(this, focused);
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        Log.d(TAG, "onDetachedFromWindow");
+        super.onDetachedFromWindow();
+        resetConnectionAndPendingStates();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasWindowFocus) {
+        Log.d(TAG, "onWindowFocusChanged: hasWindowFocus=" + hasWindowFocus);
+        super.onWindowFocusChanged(hasWindowFocus);
+        if (!hasWindowFocus) {
+            resetConnectionAndPendingStates();
         }
     }
 
@@ -218,4 +334,17 @@ public class ExtendedEditText extends EditText {
      * Restore to the previous saved focused state.
      */
     public void restoreToFocusedState() {}
+
+    private InputMethodManager getInputMethodManager() {
+        if (mImm == null) {
+            mImm = getContext().getSystemService(InputMethodManager.class);
+        }
+        return mImm;
+    }
+
+    /** Sets a mock InputMethodManager for testing. */
+    @VisibleForTesting
+    void setMockInputMethodManager(InputMethodManager imm) {
+        mImm = imm;
+    }
 }

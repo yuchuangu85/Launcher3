@@ -18,6 +18,7 @@ package com.android.launcher3.util
 import android.app.blob.BlobHandle.createWithSha256
 import android.app.blob.BlobStoreManager
 import android.content.Context
+import android.os.Build
 import android.os.ParcelFileDescriptor.AutoCloseOutputStream
 import android.provider.Settings.Secure
 import com.android.launcher3.AutoInstallsLayout
@@ -57,7 +58,6 @@ import java.util.concurrent.ExecutorService
 import javax.inject.Inject
 import kotlin.coroutines.resume
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.future.await
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -89,7 +89,13 @@ constructor(
 
     fun exportModelDbAsXml(callback: (String) -> Unit) {
         model.enqueueModelUpdateTask { _, dataModel, _ ->
-            val builder = LauncherLayoutBuilder(idp.numRows, idp.numColumns)
+            val builder =
+                LauncherLayoutBuilder(
+                    rows = idp.numRows,
+                    columns = idp.numColumns,
+                    sourceDevice = Build.MANUFACTURER,
+                    allAppsVerticalGestureEduRequired = false,
+                )
             dataModel.itemsIdMap.forEach { info ->
                 val loc =
                     when (info.container) {
@@ -152,12 +158,17 @@ constructor(
 
         Secure.putString(resolver, LAYOUT_PROVIDER_KEY, createBlobProviderKey(digest))
         val xmlString = data.toString(StandardCharsets.UTF_8)
+
         GridSizeUtil(context).parseAndSetGridSize(xmlString)
         FileLog.i(TAG, "Importing XML as Home Screen Layout:\n$xmlString")
 
         modelWriter.scheduleTransactionSuspending { it.deleteAllItems() }
 
-        model.forceReload("importModelFromXml").await()
+        suspendCancellableCoroutine { continuation ->
+            model.forceReload("importModelFromXml").whenComplete { _, _ ->
+                continuation.resume(Unit)
+            }
+        }
 
         // Ensures that any pending UI tasks scheduled by forceReload are processed
         withContext(uiExecutor.asCoroutineDispatcher()) {}

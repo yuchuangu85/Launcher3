@@ -41,8 +41,13 @@ public class BothAxesSwipeDetector extends BaseSwipeDetector {
 
     private int mScrollDirections;
 
-    public BothAxesSwipeDetector(@NonNull Context context, @NonNull Listener l) {
-        super(context, ViewConfiguration.get(context), Utilities.isRtl(context.getResources()));
+    public BothAxesSwipeDetector(
+            @NonNull Context context, @NonNull Listener l) {
+        super(
+                context,
+                ViewConfiguration.get(context),
+                Utilities.isRtl(context.getResources()),
+                /* ignoreMouseDrag= */ false);
         mListener = l;
     }
 

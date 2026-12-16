@@ -28,6 +28,7 @@
     <string name="shortcut_not_available" msgid="2536503539825726397">"शॉर्टकट उपलब्ध नाही"</string>
     <string name="home_screen" msgid="5629429142036709174">"होम"</string>
     <string name="set_default_home_app" msgid="5808906607627586381">"सेटिंग्ज मध्ये <xliff:g id="LAUNCHER_NAME">%1$s</xliff:g> हे डीफॉल्ट होम अ‍ॅप म्हणून सेट करा"</string>
+    <string name="create_a_custom_widget" msgid="1320948418532661554">"कस्टम विजेट तयार करा"</string>
     <string name="recent_task_option_split_screen" msgid="6690461455618725183">"स्प्लिट स्क्रीन"</string>
     <string name="recent_task_option_aspect_ratio" msgid="7008605516391096989">"आस्पेक्ट रेशो बदला"</string>
     <string name="split_app_info_accessibility" msgid="5475288491241414932">"%1$s साठी ॲपशी संबंधित माहिती"</string>
@@ -36,6 +37,7 @@
     <string name="new_window_option_taskbar" msgid="6448780542727767211">"नवीन विंडो"</string>
     <string name="manage_windows_option_taskbar" msgid="2294109489960654212">"विंडो व्यवस्थापित करा"</string>
     <string name="close_app_taskbar" msgid="3238979263877091273">"बंद करा"</string>
+    <string name="always_show_taskbar" msgid="6488968371572652515">"नेहमी टास्कबार दाखवा"</string>
     <string name="save_app_pair" msgid="5647523853662686243">"ॲपची जोडी सेव्ह करा"</string>
     <string name="app_pair_default_title" msgid="4045241727446873529">"<xliff:g id="APP1">%1$s</xliff:g> | <xliff:g id="APP2">%2$s</xliff:g>"</string>
     <string name="app_pair_unlaunchable_at_screen_size" msgid="3446551575502685376">"या ॲपची जोडीला या डिव्हाइसवर सपोर्ट नाही"</string>
@@ -63,12 +65,13 @@
     <string name="shortcuts_count" msgid="8471715556199592381">"{count,plural, =1{# शॉर्टकट}other{# शॉर्टकट}}"</string>
     <string name="widgets_and_shortcuts_count" msgid="7209136747878365116">"<xliff:g id="WIDGETS_COUNT">%1$s</xliff:g>, <xliff:g id="SHORTCUTS_COUNT">%2$s</xliff:g>"</string>
     <string name="widget_button_text" msgid="2880537293434387943">"विजेट"</string>
+    <string name="browse_widgets" msgid="7163860400838152930">"विजेट ब्राउझ करा"</string>
     <string name="no_widgets_available" msgid="4337693382501046170">"विजेट आणि शॉर्टकट उपलब्ध नाहीत"</string>
     <string name="no_search_results" msgid="3787956167293097509">"कोणतीही विजेट किंवा शॉर्टकट आढळले नाहीत"</string>
     <string name="widgets_full_sheet_personal_tab" msgid="2743540105607120182">"वैयक्तिक"</string>
     <string name="widgets_full_sheet_work_tab" msgid="3767150027110633765">"ऑफिस"</string>
     <string name="widget_category_conversations" msgid="8894438636213590446">"संभाषणे"</string>
-    <string name="widget_category_note_taking" msgid="3469689394504266039">"टिपा घेणे"</string>
+    <string name="widget_category_note_taking" msgid="4114968433886142615">"टिपा"</string>
     <string name="widget_cell_tap_to_show_add_button_label" msgid="4354194214317043581">"जोडा बटण दाखवा"</string>
     <string name="widget_cell_tap_to_hide_add_button_label" msgid="6117805205101555997">"जोडा बटण लपवा"</string>
     <string name="widget_add_button_label" msgid="2761267068711937179">"जोडा"</string>
@@ -113,6 +116,7 @@
     <string name="remove_system_shortcut_label" msgid="3991201411148073972">"काढून टाका"</string>
     <string name="home_screen_files_context_menu_copy_label" msgid="8769381168712216221">"कॉपी करा"</string>
     <string name="home_screen_files_context_menu_open_in_app_label" msgid="7930552598671791537">"उघडा"</string>
+    <string name="home_screen_files_context_menu_paste_label" msgid="4805526083755566560">"पेस्ट करा"</string>
     <string name="home_screen_files_context_menu_rename_label" msgid="699579827537411711">"नाव बदला"</string>
     <string name="home_screen_files_context_menu_delete_permanently_label" msgid="8660443461874174185">"कायमस्‍वरूपी हटवा"</string>
     <string name="home_screen_files_context_menu_move_to_trash_label" msgid="1145655050674479315">"ट्रॅशमध्ये हलवा"</string>
@@ -142,28 +146,37 @@
     <string name="hotseat_prediction_content_description" msgid="7680403232742709704">"पूर्वानुमान केलेले अ‍ॅप: <xliff:g id="TITLE">%1$s</xliff:g>"</string>
     <string name="default_scroll_format" msgid="7475544710230993317">"%2$d पैकी %1$d पेज"</string>
     <string name="workspace_scroll_format" msgid="8458889198184077399">"%2$d पैकी %1$d मुख्य स्क्रीन"</string>
+    <string name="page_indicator_description" msgid="1876831508665405067">"पेज इंडिकेटर"</string>
     <string name="workspace_new_page" msgid="257366611030256142">"नवीन होम स्क्रीन पेज"</string>
     <string name="app_running_state_description" msgid="5645053189564740904">"अ‍ॅक्टिव्ह"</string>
     <string name="app_minimized_state_description" msgid="710740620044902509">"लहान केलेले"</string>
+    <string name="app_group_opened" msgid="1009539868549242034">"ॲप गट उघडला आहे, <xliff:g id="HEIGHT">%2$d</xliff:g> बाय <xliff:g id="WIDTH">%1$d</xliff:g>"</string>
+    <string name="app_group_tap_to_close" msgid="4958481063185629444">"अ‍ॅप गट बंद करण्यासाठी टॅप करा"</string>
+    <string name="app_group_tap_to_rename" msgid="5936022754085698127">"नाव बदलणे सेव्ह करण्यासाठी टॅप करा"</string>
+    <string name="app_group_closed" msgid="3831288932574898853">"ॲप गट बंद केला आहे"</string>
+    <string name="app_group_renamed" msgid="5091331997585064036">"अ‍ॅप गटाचे नाव बदलून <xliff:g id="NAME">%1$s</xliff:g> असे ठेवले आहे"</string>
+    <string name="app_group_name_format_exact" msgid="6852633290424433717">"अ‍ॅप गट: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> आयटम"</string>
+    <string name="app_group_name_format_exact_with_dot" msgid="1142589160194685751">"अ‍ॅप गट: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> आयटम, नोटिफिकेशन आहेत"</string>
+    <string name="app_group_name_format_overflow" msgid="6300393340391181616">"अ‍ॅप गट: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> किंवा त्याहून अधिक आयटम"</string>
+    <string name="app_group_name_format_overflow_with_dot" msgid="3237669408606660547">"ॲप गट: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> किंवा त्याहून अधिक आयटम, नोटिफिकेशन आहेत"</string>
+    <string name="unnamed_app_group" msgid="103344411509486483">"नाव न दिलेला अ‍ॅप गट"</string>
     <string name="folder_opened" msgid="94695026776264709">"फोल्डर उघडले, <xliff:g id="WIDTH">%1$d</xliff:g> बाय <xliff:g id="HEIGHT">%2$d</xliff:g>"</string>
     <string name="folder_tap_to_close" msgid="4625795376335528256">"फोल्डर बंद करण्यासाठी टॅप करा"</string>
-    <string name="folder_tap_to_rename" msgid="4017685068016979677">"पुनर्नामित करणे सेव्ह करण्यासाठी टॅप करा"</string>
     <string name="folder_closed" msgid="4100806530910930934">"फोल्डर बंद"</string>
     <string name="folder_renamed" msgid="1794088362165669656">"फोल्डरचे नाव बदलून <xliff:g id="NAME">%1$s</xliff:g> असे ठेवले"</string>
-    <string name="folder_type_name" msgid="506043307348675355">"फोल्डर"</string>
-    <string name="app_folder_type_name" msgid="149643408248060284">"अ‍ॅप फोल्डर"</string>
-    <string name="apps_folder_name_format_exact" msgid="891345161390366700">"<xliff:g id="TYPE">%1$s</xliff:g>: <xliff:g id="NAME">%2$s</xliff:g>, <xliff:g id="SIZE">%3$d</xliff:g> आयटम"</string>
-    <string name="apps_folder_name_format_exact_with_dot" msgid="7729062268048931718">"<xliff:g id="TYPE">%1$s</xliff:g>: <xliff:g id="NAME">%2$s</xliff:g>, <xliff:g id="SIZE">%3$d</xliff:g> आयटम, नोटिफिकेशन आहेत"</string>
-    <string name="apps_folder_name_format_overflow" msgid="4614729357510054194">"<xliff:g id="TYPE">%1$s</xliff:g>: <xliff:g id="NAME">%2$s</xliff:g>, <xliff:g id="SIZE">%3$d</xliff:g> किंवा त्याहून अधिक आयटम"</string>
-    <string name="apps_folder_name_format_overflow_with_dot" msgid="4738681518782744688">"<xliff:g id="TYPE">%1$s</xliff:g>: <xliff:g id="NAME">%2$s</xliff:g>, <xliff:g id="SIZE">%3$d</xliff:g> किंवा त्याहून अधिक आयटम, नोटिफिकेशन आहेत"</string>
+    <string name="folder_name_format_exact" msgid="8626242716117004803">"फोल्डर: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> आयटम"</string>
+    <string name="folder_name_format_exact_with_dot" msgid="30828041991324911">"फोल्डर: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> आयटम, नोटिफिकेशन आहेत"</string>
+    <string name="folder_name_format_overflow" msgid="4270108890534995199">"फोल्डर: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> किंवा त्याहून अधिक आयटम"</string>
+    <string name="folder_name_format_overflow_with_dot" msgid="9174809519194154156">"फोल्डर: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> किंवा त्याहून अधिक आयटम, नोटिफिकेशन आहेत"</string>
     <string name="unnamed_folder" msgid="2420192029474044442">"नाव नसलेले फोल्डर"</string>
-    <string name="files_folder_name" msgid="7712191128817533622">"फाइल फोल्डर: <xliff:g id="NAME">%1$s</xliff:g>"</string>
+    <string name="files_folder_name" msgid="924182732972108781">"फोल्डर: <xliff:g id="NAME">%1$s</xliff:g>"</string>
     <string name="app_pair_name_format" msgid="8134106404716224054">"ॲपची जोडी: <xliff:g id="APP1">%1$s</xliff:g> आणि <xliff:g id="APP2">%2$s</xliff:g>"</string>
     <string name="styles_wallpaper_button_text" msgid="8216961355289236794">"वॉलपेपर आणि शैली"</string>
     <string name="edit_home_screen" msgid="8947858375782098427">"होम स्क्रीन संपादित करा"</string>
     <string name="settings_button_text" msgid="8873672322605444408">"होम सेटिंग्‍ज"</string>
     <string name="msg_disabled_by_admin" msgid="6898038085516271325">"आपल्या प्रशासकाने अक्षम केले"</string>
-    <string name="settings_home_organizer" msgid="5184766349407080054">"होम आयोजक"</string>
+    <string name="settings_home_organizer" msgid="7896225661401040923">"स्क्रीन संगतवार लावा"</string>
+    <string name="settings_paste_button_text" msgid="6263003086681640143">"पेस्ट करा"</string>
     <string name="allow_rotation_desc" msgid="8662546029078692509">"फोन फिरवला जातो तेव्हा"</string>
     <string name="compose_developer_options_section" msgid="8211460486549952595">"Jetpack Compose"</string>
     <string name="enable_composition_tracing_title" msgid="8989606591739368424">"कंपोझिशन ट्रेसिंग सुरू करा"</string>
@@ -176,9 +189,16 @@
     <string name="title_missing_notification_access" msgid="7503287056163941064">"सूचनांच्या अ‍ॅक्सेसची आवश्यकता आहे"</string>
     <string name="msg_missing_notification_access" msgid="281113995110910548">"सूचना बिंदू दाखवण्यासाठी, <xliff:g id="NAME">%1$s</xliff:g> साठी अ‍ॅप सूचना सुरू करा"</string>
     <string name="title_change_settings" msgid="1376365968844349552">"सेटिंग्ज बदला"</string>
-    <string name="notification_dots_service_title" msgid="4284221181793592871">"सूचना बिंदू दाखवा"</string>
+    <string name="notification_dots_service_title" msgid="2373758745165121567">"ॲप आयकनवर नोटिफिकेशन बिंदू"</string>
+    <string name="search_bar_settings" msgid="1566929945994276459">"शोध बार सेटिंग्ज"</string>
+    <string name="search_bar_customize" msgid="2012819771443648692">"शोध बार कस्टमाइझ करा"</string>
+    <string name="title_show_search_bar" msgid="742968698681995986">"शोध बार दाखवा"</string>
+    <string name="subtitle_show_search_bar" msgid="4879536730195711936">"तुमच्या होम स्क्रीनच्या तळाशी"</string>
+    <string name="search_provider_title" msgid="8171139293335758722">"सर्च इंजीन"</string>
+    <string name="search_provider_none" msgid="1357701762497202598">"काहीही नाही"</string>
     <string name="developer_options_title" msgid="700788437593726194">"डेव्हलपर पर्याय"</string>
     <string name="auto_add_shortcuts_label" msgid="4926805029653694105">"होम स्क्रीनवर ॲप आयकन जोडा"</string>
+    <string name="add_new_apps_to_home_screen" msgid="2360872361307835304">"होम स्क्रीनवर नवीन अ‍ॅप्स जोडा"</string>
     <string name="auto_add_shortcuts_description" msgid="7117251166066978730">"नवीन अ‍ॅप्ससाठी"</string>
     <string name="package_state_unknown" msgid="7592128424511031410">"अज्ञात"</string>
     <string name="abandoned_clean_this" msgid="7610119707847920412">"काढा"</string>
@@ -197,6 +217,7 @@
     <string name="widgets_list" msgid="796804551140113767">"विजेट सूची"</string>
     <string name="widgets_list_closed" msgid="6141506579418771922">"विजेट सूची बंद केली"</string>
     <string name="action_add_to_workspace" msgid="215894119683164916">"होम स्क्रीनवर जोडा"</string>
+    <string name="action_add_shortcut_to_workspace" msgid="2840286812001926038">"होम स्क्रीनवर <xliff:g id="NAME">%1$s</xliff:g> जोडा"</string>
     <string name="action_move_here" msgid="2170188780612570250">"आयटम येथे हलवा"</string>
     <string name="item_removed" msgid="851119963877842327">"आयटम काढून टाकला"</string>
     <string name="undo" msgid="4151576204245173321">"पहिल्यासारखे करा"</string>
@@ -204,6 +225,8 @@
     <string name="move_to_empty_cell_description" msgid="5254852678218206889">"<xliff:g id="STRING">%3$s</xliff:g> मधील <xliff:g id="NUMBER_0">%1$s</xliff:g> पंक्ती <xliff:g id="NUMBER_1">%2$s</xliff:g> स्तंभ यावर हलवा"</string>
     <string name="move_to_position" msgid="6750008980455459790">"<xliff:g id="NUMBER">%1$s</xliff:g> स्थानावर हलवा"</string>
     <string name="move_to_hotseat_position" msgid="6295412897075147808">"आवडत्या <xliff:g id="NUMBER">%1$s</xliff:g> स्थानावर हलवा"</string>
+    <string name="hotseat_overflow_opened" msgid="1273604341120684925">"ओव्हरफ्लो पॅनल उघडले आहे"</string>
+    <string name="move_to_hotseat_overflow_position" msgid="4304953075135620079">"ओव्हरफ्लो अ‍ॅप्समध्ये <xliff:g id="NUMBER">%1$s</xliff:g> स्थानावर हलवा"</string>
     <string name="item_moved" msgid="4606538322571412879">"आयटम हलविला"</string>
     <string name="add_to_folder" msgid="9040534766770853243">"फोल्‍डरवर जोडा: <xliff:g id="NAME">%1$s</xliff:g>"</string>
     <string name="add_to_folder_with_position" msgid="4457486890869662">"<xliff:g id="NAME">%1$s</xliff:g> फोल्डरमध्ये जोडा. <xliff:g id="STRING">%4$s</xliff:g> मधील पंक्ती <xliff:g id="NUMBER_0">%2$s</xliff:g>, स्तंभ <xliff:g id="NUMBER_1">%3$s</xliff:g>"</string>
@@ -227,7 +250,11 @@
     <string name="widget_resized" msgid="9130327887929620">"विजेटचा आकार रुंदी <xliff:g id="NUMBER_0">%1$s</xliff:g> उंची <xliff:g id="NUMBER_1">%2$s</xliff:g> मध्ये बदलला"</string>
     <string name="action_deep_shortcut" msgid="4766835855579976045">"शॉर्टकट मेनू"</string>
     <string name="widget_frame_name" msgid="8782828448471444270">"<xliff:g id="STRING">%1$s</xliff:g> साठी विजेटचा आकार बदलण्याची फ्रेम"</string>
+    <string name="widget_resize_frame_keyboard_instruction" msgid="2199731678467096659">"<xliff:g id="STRING">%1$s</xliff:g> साठी विजेटचा आकार बदलण्याची फ्रेम. आकार बदलण्यासाठी अ‍ॅरो की वापरा किंवा पर्याय मेनूवर फोकस हलवण्यासाठी टॅब कीचा वापर करा."</string>
+    <string name="widget_resize_state" msgid="6783069458699614774">"रुंदी <xliff:g id="WIDTH">%1$d</xliff:g>, लांबी <xliff:g id="HEIGHT">%2$d</xliff:g>"</string>
     <string name="action_close" msgid="1077760267194136901">"बंद करा"</string>
+    <string name="action_copy" msgid="891203006154511812">"कॉपी करा"</string>
+    <string name="action_paste" msgid="6815421913849632534">"पेस्ट करा"</string>
     <string name="action_dismiss_notification" msgid="5909461085055959187">"डिसमिस करा"</string>
     <string name="accessibility_close" msgid="2277148124685870734">"बंद करा"</string>
     <string name="all_apps_personal_tab" msgid="4190252696685155002">"वैयक्तिक"</string>
@@ -236,6 +263,8 @@
     <string name="all_apps_work_tab_content_description" msgid="3835637212347968316">"Work apps टॅब"</string>
     <string name="work_profile_toggle_label" msgid="3081029915775481146">"कार्य प्रोफाइल"</string>
     <string name="work_profile_edu_work_apps" msgid="7895468576497746520">"कार्य ॲप्स ही बॅज केलेली असून तुमच्या आयटी ॲडमिनला दृश्यमान आहेत"</string>
+    <string name="work_profile_edu_desktop_title" msgid="766557020787234771">"बॅज असलेली ॲप्स तुमच्या संस्थेद्वारे व्यवस्थापित केली जातात"</string>
+    <string name="work_profile_edu_subtext" msgid="2621188899257119115">"तुमच्या आयटी ॲडमिनला या ॲप्सची दृश्यमानता आणि नियंत्रण आहे"</string>
     <string name="work_apps_paused_title" msgid="3040901117349444598">"कार्य ॲप्स थांबवली आहेत"</string>
     <string name="work_apps_paused_info_body" msgid="1687828929959237477">"तुम्हाला तुमच्या कार्य अ‍ॅप्सवरून सूचना मिळणार नाहीत"</string>
     <string name="work_apps_paused_body" msgid="261634750995824906">"तुमची कार्य ॲप्स तुम्हाला सूचना पाठवू शकत नाहीत, तुमची बॅटरी वापरू शकत नाहीत किंवा तुमचे स्थान अ‍ॅक्सेस करू शकत नाहीत"</string>
@@ -266,13 +295,43 @@
     <string name="arch_shape_title" msgid="2213843822192871318">"कमान"</string>
     <string name="create_new_folder_button_text" msgid="4037052463794735069">"नवीन फोल्डर"</string>
     <string name="default_new_folder_name" msgid="8821062664729412079">"नवीन फोल्डर"</string>
+    <string name="home_screen_files_file_not_available" msgid="434129743995582740">"फाइल उपलब्ध नाही"</string>
+    <string name="home_screen_files_folder_not_available" msgid="9076160756039529397">"फोल्डर उपलब्ध नाही"</string>
     <string name="home_screen_files_rename_dialog_clear_button" msgid="1516608063079626727">"साफ करा"</string>
     <string name="home_screen_files_rename_dialog_neutral_button" msgid="961781261154618336">"रद्द करा"</string>
     <string name="home_screen_files_rename_dialog_positive_button" msgid="6506701192246379747">"नाव बदला"</string>
     <string name="home_screen_files_rename_dialog_file_title" msgid="3540941610992603887">"फाइलचे नाव बदला"</string>
     <string name="home_screen_files_rename_dialog_folder_title" msgid="2453152990256864379">"फोल्डरचे नाव बदला"</string>
+    <string name="home_screen_files_rename_dialog_warning_hidden_file" msgid="5042662033890429193">". असलेल्या फाइल त्यांच्या नावाच्या सुरुवातीला लपवलेले आहेत"</string>
+    <string name="home_screen_files_drag_and_drop_max_batch_size_exceeded" msgid="189382688425440662">"{count,plural, =1{एकाच वेळी # हून अधिक फाइल ड्रॅग करू शकत नाही}other{एकाच वेळी # हून अधिक फाइल ड्रॅग करू शकत नाही}}"</string>
+    <string name="home_screen_files_drag_and_drop_unsupported_destination" msgid="6324604664589280359">"काही फाइलना होम स्क्रीनवर ड्रॅग करू शकत नाही"</string>
+    <string name="home_screen_files_drag_and_drop_unsupported_source" msgid="5097361195965192656">"फक्त तुमच्या डिव्हाइसवरील फाइल तुमच्या होम स्क्रीनवर ड्रॅग करता येतात"</string>
+    <string name="home_screen_files_paste_max_batch_size_exceeded" msgid="7440426915936264227">"{count,plural, =1{एकाच वेळी # हून अधिक फाइल पेस्ट करू शकत नाही}other{एकाच वेळी # हून अधिक फाइल पेस्ट करू शकत नाही}}"</string>
+    <string name="home_screen_files_paste_unsupported_destination" msgid="6121582752083735573">"काही फाइलना होम स्क्रीनवर पेस्ट करू शकत नाही"</string>
+    <string name="home_screen_files_max_item_count_exceeded" msgid="8522012527005198607">"होम स्क्रीनवर आणखी फाइल दाखवू शकत नाही"</string>
     <string name="something_went_wrong" msgid="1492883246069060632">"काहीतरी चुकले"</string>
     <string name="organizer_create_screen_title" msgid="1052454457895703433">"स्क्रीन तयार करा"</string>
-    <string name="organizer_create_screen_description" msgid="3224132391919219061">"तुमच्या फोनवरून ॲप्स आणि विजेट जोडण्यासाठी वर्गवारी निवडा"</string>
+    <string name="organizer_create_screen_description" msgid="6627332625811690387">"तुमच्या फोनवरून ॲप्स\n आणि विजेट जोडण्यासाठी वर्गवारी निवडा"</string>
+    <string name="organizer_tailored_badge_text" msgid="6212086787265953695">"अनुकूल केलेले"</string>
+    <string name="organizer_create_empty_title" msgid="1717172408902508543">"अरेरे"</string>
+    <string name="organizer_create_empty_description" msgid="578042071969387059">"लेआउट जनरेट करण्यासाठी आणखी अ‍ॅप्स डाउनलोड करून पहा"</string>
+    <string name="organizer_create_empty_button" msgid="2572140443348651686">"अ‍ॅप्स मिळवा"</string>
     <string name="organizer_choose_layout_title" msgid="127228966942084947">"लेआउट निवडा"</string>
+    <string name="organizer_choose_layout_loading_title" msgid="1820618792911936282">"तयार करत आहे..."</string>
+    <string name="organizer_add_layout_button_text" msgid="3219826860356553218">"लेआउट जोडा"</string>
+    <string name="folder_creator_title" msgid="4030254299988927842">"अ‍ॅप गट निवडा"</string>
+    <string name="folder_creator_loading_title" msgid="4416398748203584577">"अ‍ॅप गट तयार करत आहे…"</string>
+    <string name="folder_creator_remove_duplicates" msgid="6159939432602202122">"होम स्क्रीनवरील डुप्लिकेट काढून टाका"</string>
+    <string name="folder_creator_select_categories_warning" msgid="7030845034502181631">"वरील अ‍ॅप गट वर्गवाऱ्या निवडा"</string>
+    <string name="folder_creator_error_title" msgid="693654695806283442">"अरेरे"</string>
+    <string name="folder_creator_error_subtitle" msgid="3789963433595654">"अ‍ॅप गट जनरेट करण्यासाठी आणखी अ‍ॅप्स डाउनलोड करून पहा"</string>
+    <string name="triggering_launcher_all_apps_title_text" msgid="7182409765229660719">"तुमची ॲप्स शोधण्याचा प्रयत्न करत आहात का?"</string>
+    <string name="triggering_launcher_all_apps_description_text" msgid="542153561988284184">"तुमची सर्व ॲप्स पाहण्यासाठी तुमच्या होम स्क्रीनच्या मध्यापासून वरती स्वाइप करा"</string>
+    <string name="all_apps_edu_popup_feedback_up" msgid="3447427690426531881">"थंब्स अप"</string>
+    <string name="all_apps_edu_popup_feedback_down" msgid="8868061881717961362">"थंब्स डाउन"</string>
+    <string name="delete_screen_title" msgid="2460856369190107345">"स्क्रीन हटवायची आहे का?"</string>
+    <string name="delete_screen_body_question" msgid="2857312552502364420">"तुम्हाला तुमची स्क्रीन नक्की हटवायची आहे का?"</string>
+    <string name="delete_screen_body_confirmation" msgid="5879541425091330295">"कन्फर्म करा किंवा रद्द करा."</string>
+    <string name="delete_screen_cancel" msgid="3249599513198316537">"रद्द करा"</string>
+    <string name="delete_screen_confirm" msgid="304119244768310497">"कन्फर्म करा"</string>
 </resources>

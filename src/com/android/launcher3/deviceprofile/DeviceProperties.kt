@@ -17,6 +17,8 @@
 package com.android.launcher3.deviceprofile
 
 import android.graphics.Rect
+import android.view.Surface
+import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.display.LauncherDisplayInfo
 import com.android.launcher3.util.WindowBounds
 import com.android.wm.shell.Flags
@@ -54,6 +56,21 @@ data class DeviceProperties(
     fun createWindowBounds() =
         WindowBounds(widthPx, heightPx, availableWidthPx, availableHeightPx, rotationHint)
 
+    /**
+     * When `true`, the device is in landscape mode and the hotseat is on the right column. When
+     * `false`, either device is in portrait mode or the device is in landscape mode and the hotseat
+     * is on the bottom row.
+     */
+    val isVerticalBarLayout: Boolean
+        get() = isLandscape && deviceConfiguration.transposeLayoutWithOrientation
+
+    /** Gets the number of panels within the workspace. */
+    val panelCount: Int
+        get() = if (isTwoPanels) 2 else 1
+
+    fun isSeascape(inv: InvariantDeviceProfile): Boolean =
+        rotationHint == Surface.ROTATION_270 && (isVerticalBarLayout || inv.isFixedLandscape)
+
     companion object Factory {
         // b/419264328 adding here all the improvements/cleanup for this class
         fun createDeviceProperties(
@@ -61,8 +78,20 @@ data class DeviceProperties(
             windowBounds: WindowBounds,
             deviceConfiguration: DeviceConfiguration,
             isTaskbarDrawnInProcess: Boolean,
+        ): DeviceProperties =
+            createDeviceProperties(
+                isLargeScreen = info.isLargeScreen(windowBounds),
+                windowBounds,
+                deviceConfiguration,
+                isTaskbarDrawnInProcess,
+            )
+
+        fun createDeviceProperties(
+            isLargeScreen: Boolean,
+            windowBounds: WindowBounds,
+            deviceConfiguration: DeviceConfiguration,
+            isTaskbarDrawnInProcess: Boolean,
         ): DeviceProperties {
-            val isLargeScreen = info.isLargeScreen(windowBounds)
             val windowX = windowBounds.bounds.left
             val windowY = windowBounds.bounds.top
             val rotationHint = windowBounds.rotationHint
@@ -71,8 +100,7 @@ data class DeviceProperties(
             val availableWidthPx = windowBounds.availableSize.x
             val availableHeightPx = windowBounds.availableSize.y
             val taskbarOrBubbleBarOnPhones =
-                Flags.enableTinyTaskbar() ||
-                    (Flags.enableBubbleBar() && Flags.enableBubbleBarOnPhones())
+                Flags.enableTinyTaskbar() || Flags.enableBubbleBarOnPhones()
             return DeviceProperties(
                 windowX = windowX,
                 windowY = windowY,

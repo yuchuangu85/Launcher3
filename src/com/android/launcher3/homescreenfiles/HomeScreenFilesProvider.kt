@@ -16,6 +16,7 @@
 
 package com.android.launcher3.homescreenfiles
 
+import android.content.ClipDescription
 import android.net.Uri
 import android.os.UserHandle
 import androidx.annotation.VisibleForTesting
@@ -51,26 +52,79 @@ interface HomeScreenFilesProvider {
     fun createNewFolder(extras: HomeScreenFilesUpdate.Extras): CompletableFuture<Boolean>
 
     /**
-     * Returns whether all URIs in the specified list can be moved to the home screen.
+     * Returns whether all URIs in the specified list can be copied or moved to the home screen.
      *
+     * @param clipDescription The clip description associated with the copy/move attempt.
      * @param uriList The list of URIs to consider.
-     * @return Whether all URIs in the list can be moved.
+     * @return Whether all URIs in the list can be copied or moved.
      */
-    fun canMoveToHomeScreen(uriList: List<Uri>?): Boolean
+    fun canCopyOrMoveToHomeScreen(
+        clipDescription: ClipDescription?,
+        uriList: List<Uri>?,
+    ): CanCopyOrMoveToHomeScreen
 
     /**
-     * Attempts to asynchronously move all URIs in the specified list to the home screen.
+     * The result of a call to one of:
+     * * [HomeScreenFilesProvider.canCopyOrMoveToHomeScreen]
+     * * [HomeScreenFilesProvider.canCopyToHomeScreen]
+     */
+    enum class CanCopyOrMoveToHomeScreen(val allowed: Boolean) {
+        TRUE(allowed = true),
+        FALSE_EMPTY_BATCH(allowed = false),
+        FALSE_MAX_BATCH_SIZE_EXCEEDED(allowed = false),
+        FALSE_STUB(allowed = false),
+        FALSE_UNSUPPORTED_DESTINATION(allowed = false),
+        FALSE_UNSUPPORTED_SOURCE(allowed = false),
+    }
+
+    /**
+     * Attempts to asynchronously copy or move all URIs in the specified list to the home screen.
      *
-     * @param uriList The list of URIs to move.
-     * @param extras The extras to be applied when adding items to the launcher model.
-     * @param relativeFolderPath If specified, URIs will be moved to
+     * @param clipDescription The clip description associated with the copy/move attempt.
+     * @param uriList The list of URIs to copy or move paired with the extras to be applied when
+     *   adding items to the launcher model.
+     * @param relativeFolderPath If specified, URIs will be copied or moved to
      *   [HOME_SCREEN_FOLDER_RELATIVE_PATH]/{relativeFolderPath}.
-     * @return List of futures indicating the success or failure of each move attempt. Futures are
+     * @param metaState The meta state of the most recently associated input event, if any.
+     * @return List of futures indicating the success or failure of each copy or move attempt.
+     *   Futures are provided in the same order as the original list of URIs.
+     */
+    fun copyOrMoveToHomeScreen(
+        clipDescription: ClipDescription?,
+        uriList: List<Pair<Uri, HomeScreenFilesUpdate.Extras>>,
+        relativeFolderPath: String?,
+        metaState: Int?,
+    ): List<CompletableFuture<Boolean>>
+
+    /** Returns whether this provider supports copying files to the home screen. */
+    fun canCopyToHomeScreen(): Boolean
+
+    /**
+     * Returns whether all URIs in the specified list can be copied to the home screen.
+     *
+     * @param clipDescription The clip description associated with the copy attempt.
+     * @param uriList The list of URIs to consider.
+     * @return Whether all URIs in the list can be copied.
+     */
+    fun canCopyToHomeScreen(
+        clipDescription: ClipDescription?,
+        uriList: List<Uri>?,
+    ): CanCopyOrMoveToHomeScreen
+
+    /**
+     * Attempts to asynchronously copy all URIs in the specified list to the home screen.
+     *
+     * @param clipDescription The clip description associated with the copy attempt.
+     * @param uriList The list of URIs to copy paired with the extras to be applied when adding
+     *   items to the launcher model.
+     * @param relativeFolderPath If specified, URIs will be copied to
+     *   [HOME_SCREEN_FOLDER_RELATIVE_PATH]/{relativeFolderPath}.
+     * @return List of futures indicating the success or failure of each copy attempt. Futures are
      *   provided in the same order as the original list of URIs.
      */
-    fun moveToHomeScreen(
-        uriList: List<Uri>,
-        extras: HomeScreenFilesUpdate.Extras,
+    fun copyToHomeScreen(
+        clipDescription: ClipDescription?,
+        uriList: List<Pair<Uri, HomeScreenFilesUpdate.Extras>>,
         relativeFolderPath: String?,
     ): List<CompletableFuture<Boolean>>
 
@@ -96,7 +150,10 @@ interface HomeScreenFilesProvider {
      * @param trashPath The path of the item in trash.
      * @return The success/failure of the restore attempt.
      */
-    fun restoreFromTrash(trashPath: String): CompletableFuture<Boolean>
+    fun restoreFromTrash(
+        trashPath: String,
+        extras: HomeScreenFilesUpdate.Extras,
+    ): CompletableFuture<Boolean>
 
     /** Returns all eligible file items to be shown on the home screen. */
     fun query(): CompletableFuture<Map<Uri, HomeScreenFile>>
@@ -117,5 +174,11 @@ interface HomeScreenFilesProvider {
 
         @JvmField
         val INSTANCE = DaggerSingletonObject(LauncherAppComponent::getHomeScreenFilesProvider)
+
+        /** The maximum batch size for copy/move operations. */
+        @JvmField val MAX_BATCH_SIZE = 100
+
+        /** The maximum number of items that can be shown on the home screen. */
+        @JvmField val MAX_ITEM_COUNT = 100
     }
 }

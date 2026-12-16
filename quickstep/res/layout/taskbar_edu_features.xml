@@ -110,39 +110,39 @@
         android:layout_marginStart="@dimen/taskbar_edu_features_horizontal_spacing"
 
         app:layout_constraintStart_toEndOf="@id/bubbles_text"
-        app:layout_constraintEnd_toStartOf="@id/suggestions_text"
+        app:layout_constraintEnd_toStartOf="@id/recents_text"
         app:layout_constraintTop_toBottomOf="@id/pinning_animation" />
 
     <com.airbnb.lottie.LottieAnimationView
-        android:id="@+id/suggestions_animation"
+        android:id="@+id/recents_animation"
         android:layout_width="@dimen/taskbar_edu_features_lottie_width"
         android:layout_height="@dimen/taskbar_edu_features_lottie_height"
 
         app:lottie_autoPlay="true"
         app:lottie_loop="true"
 
-        app:layout_constraintEnd_toEndOf="@id/suggestions_text"
-        app:layout_constraintStart_toStartOf="@id/suggestions_text"
+        app:layout_constraintEnd_toEndOf="@id/recents_text"
+        app:layout_constraintStart_toStartOf="@id/recents_text"
         app:layout_constraintTop_toBottomOf="@id/taskbar_edu_title" />
 
     <TextView
-        android:id="@+id/suggestions_text"
+        android:id="@+id/recents_text"
         style="@style/TextAppearance.TaskbarEduTooltip.Subtext"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:text="@string/taskbar_edu_suggestions"
+        android:text="@string/taskbar_edu_recents"
         android:layout_marginStart="@dimen/taskbar_edu_features_horizontal_spacing"
 
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toEndOf="@id/pinning_text"
-        app:layout_constraintTop_toBottomOf="@id/suggestions_animation" />
+        app:layout_constraintTop_toBottomOf="@id/recents_animation" />
 
     <androidx.constraintlayout.widget.Barrier
         android:id="@+id/edu_barrier_bottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         app:barrierDirection="bottom"
-        app:constraint_referenced_ids="splitscreen_text,pinning_text,suggestions_text" />
+        app:constraint_referenced_ids="splitscreen_text,bubbles_text,pinning_text,recents_text" />
 
     <Button
         android:id="@+id/done_button"

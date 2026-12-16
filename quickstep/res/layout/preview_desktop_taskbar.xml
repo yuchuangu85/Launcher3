@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/preview_desktop_taskbar"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_gravity="bottom"
+    android:background="@color/taskbar_background"
+    android:gravity="center"
+    android:orientation="horizontal">
+
+    <!-- All Apps Button (Standard) -->
+    <ImageView
+        android:id="@+id/preview_desktop_all_apps_button"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/taskbar_icon_spacing"
+        android:contentDescription="@string/all_apps_button_label"
+        android:src="@drawable/ic_taskbar_all_apps_search_button" />
+
+    <!-- All Apps Button (GSF) -->
+    <ImageView
+        android:id="@+id/preview_desktop_all_apps_button_gsf"
+        android:layout_width="@dimen/taskbar_all_apps_button_width_persistent"
+        android:layout_height="@dimen/taskbar_all_apps_button_height_persistent"
+        android:layout_marginStart="@dimen/taskbar_icon_spacing"
+        android:background="@drawable/taskbar_all_apps_button_background"
+        android:backgroundTint="@color/taskbar_all_apps_button_background_tint"
+        android:contentDescription="@string/all_apps_button_label"
+        android:scaleType="center"
+        android:src="@drawable/ic_taskbar_all_apps_search_button_expressive_theme"
+        android:tint="@color/taskbar_all_apps_button_icon_tint"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/preview_desktop_divider"
+        android:layout_width="@dimen/persistent_taskbar_icon_size"
+        android:layout_height="@dimen/persistent_taskbar_icon_size"
+        android:contentDescription="@null"
+        android:src="@drawable/taskbar_divider_button_desktop" />
+
+    <LinearLayout
+        android:id="@+id/preview_desktop_hotseat_container"
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:gravity="center" />
+
+</LinearLayout>

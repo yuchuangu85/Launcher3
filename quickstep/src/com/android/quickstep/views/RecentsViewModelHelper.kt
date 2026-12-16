@@ -16,7 +16,6 @@
 
 package com.android.quickstep.views
 
-import com.android.launcher3.Flags.enableLowResThumbnailPreloading
 import com.android.launcher3.concurrent.annotations.LightweightBackground
 import com.android.launcher3.concurrent.annotations.LightweightBackgroundPriority
 import com.android.launcher3.concurrent.annotations.Ui
@@ -64,8 +63,6 @@ constructor(
     }
 
     fun startPreloading() {
-        if (!enableLowResThumbnailPreloading()) return
-
         recentsCoroutineScope.launch(lightweightBackgroundDispatcher) {
             preloadThumbnailUseCase.preloadThumbnails()
         }

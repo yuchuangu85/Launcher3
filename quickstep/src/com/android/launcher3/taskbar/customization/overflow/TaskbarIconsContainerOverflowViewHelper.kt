@@ -16,9 +16,13 @@
 
 package com.android.launcher3.taskbar.customization.overflow
 
+import android.graphics.Insets
+import android.util.Size
+import android.view.View.OnFocusChangeListener
 import android.view.ViewGroup
 import androidx.core.view.contains
 import androidx.core.view.setPadding
+import com.android.launcher3.Flags.enableFocusRings
 import com.android.launcher3.taskbar.TaskbarOverflowView
 import com.android.launcher3.taskbar.TaskbarOverflowView.OverflowType
 import com.android.launcher3.taskbar.customization.enums.OverflowIconPosition
@@ -29,8 +33,8 @@ import com.android.launcher3.taskbar.customization.util.TaskbarIconContainerLayo
 /** Helper class for taskbar icon container to show overflow view. */
 class TaskbarIconsContainerOverflowViewHelper<T>
 private constructor(
-    private val taskbarIconViewSize: Int,
-    private val taskbarIconPadding: Int,
+    private val taskbarIconViewSize: Size,
+    private val taskbarIconPadding: Insets,
     private val overflowIconPosition: OverflowIconPosition,
     private val taskbarOverflowIconWrapper: TaskbarOverflowIconWrapper<T>,
     private val parentView: ViewGroup,
@@ -65,6 +69,7 @@ private constructor(
     fun setUpCallbacks(
         hoverListener: TaskbarIconsContainerHoverListener,
         overflowClickListeners: TaskbarIconsContainerOverflowClickListeners,
+        focusChangeListener: OnFocusChangeListener?,
     ) {
         taskbarContainerOverflowView.setOnClickListener(
             overflowClickListeners.overflowIconClickListener
@@ -74,20 +79,29 @@ private constructor(
         taskbarContainerOverflowView.setOnHoverListener(
             hoverListener.getHoverListener(taskbarContainerOverflowView)
         )
+        if (enableFocusRings()) {
+            taskbarContainerOverflowView.setOnFocusChangeListener(focusChangeListener)
+        }
     }
 
     private fun maybeAddPinOverflowView(itemMarginLeftRight: Int) {
         if (isOverflowViewShowing) {
             return
         }
-        val lp = TaskbarIconContainerLayoutParams(taskbarIconViewSize, taskbarIconViewSize)
+        val lp =
+            TaskbarIconContainerLayoutParams(taskbarIconViewSize.width, taskbarIconViewSize.height)
         if (overflowIconPosition == OverflowIconPosition.END) {
             lp.marginStart = itemMarginLeftRight
         } else {
             lp.marginEnd = itemMarginLeftRight
         }
 
-        taskbarContainerOverflowView.setPadding(taskbarIconPadding)
+        taskbarContainerOverflowView.setPadding(
+            taskbarIconPadding.left,
+            taskbarIconPadding.top,
+            taskbarIconPadding.right,
+            taskbarIconPadding.bottom,
+        )
 
         parentView.addView(taskbarContainerOverflowView, addIndexForOverflowView, lp)
     }
@@ -100,12 +114,13 @@ private constructor(
          * [TaskbarIconsContainerOverflowViewHelper].
          */
         fun <T> create(
-            taskbarIconViewSize: Int,
-            taskbarIconPadding: Int,
+            taskbarIconViewSize: Size,
+            taskbarIconPadding: Insets,
             overflowIconPosition: OverflowIconPosition,
             taskbarOverflowIconWrapper: TaskbarOverflowIconWrapper<T>,
             parentView: ViewGroup,
             overflowViewType: OverflowType,
+            viewId: Int?,
         ): TaskbarIconsContainerOverflowViewHelper<T> {
 
             val taskbarContainerOverflowView =
@@ -115,6 +130,10 @@ private constructor(
                     taskbarIconViewSize,
                     taskbarIconPadding,
                 )
+            if (enableFocusRings()) {
+                taskbarContainerOverflowView.defaultFocusHighlightEnabled = false
+            }
+            viewId?.let { taskbarContainerOverflowView.id = viewId }
 
             return TaskbarIconsContainerOverflowViewHelper(
                 taskbarIconViewSize,

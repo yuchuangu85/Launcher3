@@ -16,8 +16,11 @@
 package com.android.launcher3.secondarydisplay;
 
 import static androidx.lifecycle.Lifecycle.State.RESUMED;
+
+import static com.android.launcher3.Flags.useLauncherInputTokenInRecentsWindow;
+import static com.android.launcher3.util.Executors.getTaskbarUiThread;
 import static com.android.launcher3.util.OnboardingPrefs.ALL_APPS_VISITED_COUNT;
-import static com.android.window.flags.Flags.useInputReportedFocusForAccessibility;
+import static com.android.window.flags.Flags.delegateEmbeddedWindowFocusToHost;
 
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -36,12 +39,15 @@ import com.android.launcher3.appprediction.PredictionRowView;
 import com.android.launcher3.dagger.ActivityContextSingleton;
 import com.android.launcher3.model.data.PredictedContainerInfo;
 import com.android.launcher3.taskbar.TaskbarActivityContext;
+import com.android.launcher3.util.ContextTracker.ActivityTracker;
 import com.android.launcher3.views.ActivityContext;
 import com.android.quickstep.BaseContainerInterface;
 import com.android.quickstep.OverviewComponentObserver;
 import com.android.quickstep.sysuiconnection.SysUIConnectionTracker;
 import com.android.quickstep.views.RecentsViewContainer;
-import com.android.quickstep.window.RecentsWindowManager;
+import com.android.quickstep.window.RecentsSurfaceManager;
+
+import dagger.Lazy;
 
 import javax.inject.Inject;
 
@@ -57,22 +63,23 @@ public final class SecondaryDisplayQuickstepDelegateImpl extends SecondaryDispla
     private final Context mContext;
     private final SysUIConnectionTracker mSysUIConnectionTracker;
     private final OverviewComponentObserver mOverviewComponentObserver;
+    private final Lazy<ActivityTracker<SecondaryDisplayLauncher>> mSecondaryDisplayLauncherTracker;
     private final OnBackAnimationCallback mOnBackInvokedCallback = new OnBackAnimationCallback() {
         @Override
         public void onBackInvoked() {
             Log.d(TAG, "onBackInvoked, displayId=" + mContext.getDisplayId());
-            RecentsWindowManager recentsWindowManager = getVisibleRecentsWindowManager();
-            if (recentsWindowManager != null) {
-                recentsWindowManager.getOnBackInvokedCallback().onBackInvoked();
+            RecentsSurfaceManager recentsSurfaceManager = getVisibleRecentsSurfaceManager();
+            if (recentsSurfaceManager != null) {
+                recentsSurfaceManager.getOnBackInvokedCallback().onBackInvoked();
             }
         }
 
         @Override
         public void onBackStarted(@NonNull BackEvent event) {
             Log.d(TAG, "onBackStarted, displayId=" + mContext.getDisplayId());
-            RecentsWindowManager recentsWindowManager = getVisibleRecentsWindowManager();
-            if (recentsWindowManager != null) {
-                if (recentsWindowManager.getOnBackInvokedCallback()
+            RecentsSurfaceManager recentsSurfaceManager = getVisibleRecentsSurfaceManager();
+            if (recentsSurfaceManager != null) {
+                if (recentsSurfaceManager.getOnBackInvokedCallback()
                         instanceof OnBackAnimationCallback onBackAnimationCallback) {
                     onBackAnimationCallback.onBackStarted(event);
                 }
@@ -82,9 +89,9 @@ public final class SecondaryDisplayQuickstepDelegateImpl extends SecondaryDispla
         @Override
         public void onBackProgressed(@NonNull BackEvent event) {
             Log.d(TAG, "onBackProgressed, displayId=" + mContext.getDisplayId());
-            RecentsWindowManager recentsWindowManager = getVisibleRecentsWindowManager();
-            if (recentsWindowManager != null) {
-                if (recentsWindowManager.getOnBackInvokedCallback()
+            RecentsSurfaceManager recentsSurfaceManager = getVisibleRecentsSurfaceManager();
+            if (recentsSurfaceManager != null) {
+                if (recentsSurfaceManager.getOnBackInvokedCallback()
                         instanceof OnBackAnimationCallback onBackAnimationCallback) {
                     onBackAnimationCallback.onBackProgressed(event);
                 }
@@ -93,9 +100,9 @@ public final class SecondaryDisplayQuickstepDelegateImpl extends SecondaryDispla
         @Override
         public void onBackCancelled() {
             Log.d(TAG, "onBackCancelled, displayId=" + mContext.getDisplayId());
-            RecentsWindowManager recentsWindowManager = getVisibleRecentsWindowManager();
-            if (recentsWindowManager != null) {
-                if (recentsWindowManager.getOnBackInvokedCallback()
+            RecentsSurfaceManager recentsSurfaceManager = getVisibleRecentsSurfaceManager();
+            if (recentsSurfaceManager != null) {
+                if (recentsSurfaceManager.getOnBackInvokedCallback()
                         instanceof OnBackAnimationCallback onBackAnimationCallback) {
                     onBackAnimationCallback.onBackCancelled();
                 }
@@ -106,19 +113,14 @@ public final class SecondaryDisplayQuickstepDelegateImpl extends SecondaryDispla
 
     @Inject
     public SecondaryDisplayQuickstepDelegateImpl(ActivityContext activityContext,
-            OverviewComponentObserver overviewComponentObserver) {
+            OverviewComponentObserver overviewComponentObserver,
+            Lazy<ActivityTracker<SecondaryDisplayLauncher>> secondaryDisplayLauncherTracker) {
         mContext = activityContext.asContext();
         mActivityContext = activityContext;
         mSysUIConnectionTracker = SysUIConnectionTracker.get(activityContext.asContext());
         mOverviewComponentObserver = overviewComponentObserver;
+        mSecondaryDisplayLauncherTracker = secondaryDisplayLauncherTracker;
         mSysUIConnectionTracker.onConnected(activityContext, c -> onTISConnected());
-    }
-
-    void onDestroy() {
-        if (mActivityContext instanceof Activity activity) {
-            activity.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
-                    mOnBackInvokedCallback);
-        }
     }
 
     @Override
@@ -148,7 +150,7 @@ public final class SecondaryDisplayQuickstepDelegateImpl extends SecondaryDispla
         TaskbarActivityContext currentDisplayTaskbarContext =
                 conn.getTaskbarManager().getTaskbarForDisplay(displayId);
         if (currentDisplayTaskbarContext != null) {
-            currentDisplayTaskbarContext.openTaskbarAllApps();
+            getTaskbarUiThread().execute(currentDisplayTaskbarContext::openTaskbarAllApps);
         }
     }
 
@@ -165,35 +167,47 @@ public final class SecondaryDisplayQuickstepDelegateImpl extends SecondaryDispla
 
     @Override
     boolean dispatchKeyEvent(KeyEvent event) {
-        if (useInputReportedFocusForAccessibility()) {
+        if (useLauncherInputTokenInRecentsWindow() && delegateEmbeddedWindowFocusToHost()) {
             return false;
         }
-        RecentsWindowManager recentsWindowManager = getVisibleRecentsWindowManager();
-        if (recentsWindowManager != null) {
-            return recentsWindowManager.dispatchKeyEvent(event);
+        RecentsSurfaceManager recentsSurfaceManager = getVisibleRecentsSurfaceManager();
+        if (recentsSurfaceManager != null) {
+            return recentsSurfaceManager.dispatchKeyEvent(event);
         }
         return false;
     }
 
     @Nullable
-    RecentsWindowManager getVisibleRecentsWindowManager() {
+    RecentsSurfaceManager getVisibleRecentsSurfaceManager() {
         BaseContainerInterface<?, ?> baseContainerInterface =
                 mOverviewComponentObserver.getContainerInterface(mContext.getDisplayId());
         if (baseContainerInterface != null) {
             RecentsViewContainer container = baseContainerInterface.getCreatedContainer();
-            if (container instanceof RecentsWindowManager recentsWindowManager
-                    && recentsWindowManager.isRecentsViewVisible()) {
-                return recentsWindowManager;
+            if (container instanceof RecentsSurfaceManager recentsSurfaceManager
+                    && recentsSurfaceManager.isRecentsViewVisible()) {
+                return recentsSurfaceManager;
             }
         }
         return null;
     }
 
     @Override
-    void onCreate() {
+    void onCreate(SecondaryDisplayLauncher secondaryDisplayLauncher) {
+        mSecondaryDisplayLauncherTracker.get().handleCreate(secondaryDisplayLauncher);
+        if (useLauncherInputTokenInRecentsWindow() && delegateEmbeddedWindowFocusToHost()) return;
         if (mActivityContext instanceof Activity activity) {
             activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    mOnBackInvokedCallback);
+        }
+    }
+
+    @Override
+    void onDestroy(SecondaryDisplayLauncher secondaryDisplayLauncher) {
+        mSecondaryDisplayLauncherTracker.get().onContextDestroyed(secondaryDisplayLauncher);
+        if (useLauncherInputTokenInRecentsWindow() && delegateEmbeddedWindowFocusToHost()) return;
+        if (mActivityContext instanceof Activity activity) {
+            activity.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
                     mOnBackInvokedCallback);
         }
     }

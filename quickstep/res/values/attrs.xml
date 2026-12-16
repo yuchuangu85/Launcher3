@@ -63,9 +63,21 @@
         <attr name="surfaceContainer" format="color" />
         <attr name="onContainerHome" format="color" />
         <attr name="containerHome" format="color" />
+        <attr name="onSurfaceHome" format="color" />
+        <attr name="onPrimaryHome" format="color" />
+        <attr name="primaryHome" format="color" />
+        <attr name="primaryContainerHome" format="color" />
         <attr name="onContainerBack" format="color" />
         <attr name="containerBack" format="color" />
+        <attr name="onSurfaceBack" format="color" />
+        <attr name="onPrimaryBack" format="color" />
+        <attr name="primaryBack" format="color" />
+        <attr name="primaryContainerBack" format="color" />
         <attr name="onContainerOverview" format="color" />
         <attr name="containerOverview" format="color" />
+        <attr name="onSurfaceOverview" format="color" />
+        <attr name="onPrimaryOverview" format="color" />
+        <attr name="primaryOverview" format="color" />
+        <attr name="primaryContainerOverview" format="color" />
     </declare-styleable>
 </resources>

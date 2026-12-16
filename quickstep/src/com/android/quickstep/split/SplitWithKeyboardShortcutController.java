@@ -75,7 +75,7 @@ public class SplitWithKeyboardShortcutController {
 
     @BinderThread
     public void enterStageSplit(boolean leftOrTop, int displayId) {
-        if (TopTaskTracker.INSTANCE.get(mLauncher).getRunningSplitTaskIds().length == 2) {
+        if (TopTaskTracker.INSTANCE.get(mLauncher).getRunningSplitTaskIds(displayId).length == 2) {
             // Do not enter stage split from keyboard shortcuts if the user is already in split
             return;
         }

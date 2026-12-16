@@ -37,10 +37,12 @@ import android.os.Looper;
 import android.util.AttributeSet;
 import android.view.ContextThemeWrapper;
 import android.view.Display;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.LinearLayout;
 import android.widget.TextClock;
 
 import androidx.annotation.NonNull;
@@ -49,6 +51,7 @@ import androidx.annotation.UiThread;
 import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
 
+import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.CellLayout;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Hotseat;
@@ -56,13 +59,16 @@ import com.android.launcher3.InsettableFrameLayout;
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherModel;
 import com.android.launcher3.LauncherPrefs;
+import com.android.launcher3.LauncherSettings;
 import com.android.launcher3.R;
 import com.android.launcher3.Workspace;
 import com.android.launcher3.WorkspaceLayoutManager;
 import com.android.launcher3.celllayout.CellPosMapper;
 import com.android.launcher3.dagger.LauncherComponentProvider;
+import com.android.launcher3.deviceprofile.DeviceProfileBuilder;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.dragndrop.SimpleDragLayer;
+import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.graphics.FragmentWithPreview;
 import com.android.launcher3.model.BgDataModel;
 import com.android.launcher3.model.data.ItemInfo;
@@ -108,6 +114,8 @@ public class LauncherPreviewRenderer extends BaseContext
     private final Map<Integer, CellLayout> mWorkspaceScreens = new HashMap<>();
     private final ItemInflater<LauncherPreviewRenderer> mItemInflater;
     private final LauncherWidgetHolder mWidgetHolder;
+    private LinearLayout mFakeTaskbar;
+    private LinearLayout mFakeHotseatContainer;
 
     public LauncherPreviewRenderer(Context context,
             int workspaceScreenId,
@@ -119,7 +127,7 @@ public class LauncherPreviewRenderer extends BaseContext
         mUiHandler = new Handler(Looper.getMainLooper());
         mIdp = InvariantDeviceProfile.INSTANCE.get(context);
 
-        DeviceProfile.Builder dpBuilder = getDeviceProfileForPreview(context)
+        DeviceProfileBuilder dpBuilder = getDeviceProfileForPreview(context)
                 .toBuilder();
         if (com.android.systemui.shared.Flags.workspaceItemsLabelHidden()) {
             dpBuilder.setIsWorkspaceItemsLabelHidden(
@@ -151,6 +159,10 @@ public class LauncherPreviewRenderer extends BaseContext
 
         mHotseat = mRootView.findViewById(R.id.hotseat);
         mHotseat.resetLayout(false);
+
+        if (mIdp.deviceType == InvariantDeviceProfile.TYPE_DESKTOP) {
+            setupFakeTaskbar();
+        }
 
         CellLayout firstScreen = mRootView.findViewById(R.id.workspace);
         firstScreen.setPadding(
@@ -226,6 +238,66 @@ public class LauncherPreviewRenderer extends BaseContext
                 bindCompleteUI(state.getValue());
             }
         }
+    }
+
+    private void setupFakeTaskbar() {
+        mFakeTaskbar = (LinearLayout) mHomeElementInflater.inflate(
+                R.layout.preview_desktop_taskbar, mRootView, false);
+        mFakeHotseatContainer = mFakeTaskbar.findViewById(R.id.preview_desktop_hotseat_container);
+
+        BaseDragLayer.LayoutParams lp = new BaseDragLayer.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                mDp.getTaskbarProfile().getHeight());
+        lp.gravity = Gravity.BOTTOM;
+        mRootView.addView(mFakeTaskbar, mRootView.indexOfChild(mHotseat), lp);
+
+        mHotseat.setVisibility(View.GONE);
+        configureAllAppsIcon();
+    }
+
+    private void configureAllAppsIcon() {
+        if (com.android.wm.shell.Flags.enableGsf()) {
+            mFakeTaskbar.findViewById(R.id.preview_desktop_all_apps_button)
+                    .setVisibility(View.GONE);
+            mFakeTaskbar.findViewById(R.id.preview_desktop_all_apps_button_gsf)
+                    .setVisibility(View.VISIBLE);
+        }
+    }
+
+    @Override
+    public void addInScreen(
+            View child, int container, int screenId, int x, int y, int spanX, int spanY) {
+        boolean isHotseatContainer = container == LauncherSettings.Favorites.CONTAINER_HOTSEAT;
+        if (mFakeTaskbar == null || !isHotseatContainer) {
+            WorkspaceLayoutManager.super.addInScreen(
+                    child, container, screenId, x, y, spanX, spanY);
+            return;
+        }
+
+        int taskbarIconSize = mDp.getTaskbarProfile().getIconSize();
+        int workspaceIconSize = mDp.getWorkspaceProfile().getIconSizePx();
+        float scale = (float) taskbarIconSize / workspaceIconSize;
+        child.setScaleX(scale);
+        child.setScaleY(scale);
+
+        // Follow the actual desktop style taskbar margin calculation
+        int extraPadding = (workspaceIconSize - taskbarIconSize) / 2;
+        int spacing = child.getResources().getDimensionPixelSize(R.dimen.taskbar_icon_spacing);
+        int adjustedSpacing = spacing - extraPadding;
+        boolean isFirstIcon = mFakeHotseatContainer.getChildCount() == 0;
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                workspaceIconSize, workspaceIconSize);
+        lp.setMarginStart(isFirstIcon ? -extraPadding : adjustedSpacing);
+        lp.setMarginEnd(adjustedSpacing);
+        child.setLayoutParams(lp);
+
+        if (child instanceof BubbleTextView btv) {
+            btv.setContainerTextVisibility(false);
+        } else if (child instanceof FolderIcon fi) {
+            fi.setTextVisible(false);
+        }
+
+        mFakeHotseatContainer.addView(child);
     }
 
     @Nullable
@@ -314,6 +386,9 @@ public class LauncherPreviewRenderer extends BaseContext
      */
     @UiThread
     public void hideBottomRow(boolean hide) {
+        if (mFakeTaskbar != null) {
+            mFakeTaskbar.setVisibility(hide ? View.GONE : View.VISIBLE);
+        }
         if (mDp.getDeviceProperties().getTaskbarConfiguration().isTaskbarPresent()) {
             // hotseat icons on bottom
             mHotseat.setIconsAlpha(hide ? 0 : 1, ALPHA_CHANNEL_PREVIEW_RENDERER);
@@ -344,7 +419,21 @@ public class LauncherPreviewRenderer extends BaseContext
     @Nullable
     @Override
     public View mapOverItems(@NonNull ItemOperator op) {
-        return Workspace.mapOverCellLayouts(getAllLayouts().toArray(new CellLayout[0]), op);
+        View view = Workspace.mapOverCellLayouts(getAllLayouts().toArray(new CellLayout[0]), op);
+        if (view != null) {
+            return view;
+        }
+        if (mFakeHotseatContainer != null) {
+            int count = mFakeHotseatContainer.getChildCount();
+            for (int i = 0; i < count; i++) {
+                View child = mFakeHotseatContainer.getChildAt(i);
+                ItemInfo info = (ItemInfo) child.getTag();
+                if (op.evaluate(info, child)) {
+                    return child;
+                }
+            }
+        }
+        return null;
     }
 
     private void dispatchVisibilityAggregated(View view, boolean isVisible) {
@@ -366,6 +455,9 @@ public class LauncherPreviewRenderer extends BaseContext
 
     private void bindCompleteUI(@NonNull WorkspaceData itemIdMap) {
         getAllLayouts().forEach(CellLayout::removeAllViews);
+        if (mFakeHotseatContainer != null) {
+            mFakeHotseatContainer.removeAllViews();
+        }
 
         // Separate the items that are on the current screen, and the other remaining items.
         itemIdMap.stream()
@@ -395,6 +487,7 @@ public class LauncherPreviewRenderer extends BaseContext
     }
 
     private void populateHotseatPredictions(WorkspaceData itemIdMap) {
+        if (mIdp.deviceType == InvariantDeviceProfile.TYPE_DESKTOP) return;
         List<ItemInfo> predictions = itemIdMap.getPredictedContents(CONTAINER_HOTSEAT_PREDICTION);
         int predictionIndex = 0;
         for (int rank = 0; rank < mDp.getHotseatProfile().getNumShownIcons(); rank++) {

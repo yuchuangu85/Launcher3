@@ -19,20 +19,28 @@ package com.android.launcher3
 import androidx.annotation.AnyThread
 import com.android.launcher3.Flags.enableUnfoldStateAnimation
 import com.android.launcher3.statemanager.StatefulActivity
+import com.android.launcher3.taskbar.RecentsViewContainerInteractor
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.SafeCloseable
 import com.android.quickstep.SystemUiProxy
-import com.android.quickstep.views.RecentsViewContainerInteractor
+import com.android.quickstep.views.RecentsViewContainer
 import com.android.systemui.unfold.UnfoldTransitionProgressProvider
 import java.util.concurrent.Executor
 import javax.annotation.concurrent.ThreadSafe
 
 /** Expose [StatefulActivity] APIs to taskbar rendered on per-window UI thread. */
 @ThreadSafe
-open class ActivityInteractor(private val statefulActivity: StatefulActivity<*>) {
+open class ActivityInteractor(
+    private val statefulActivity: StatefulActivity<*>,
+    private val interactorFactory: RecentsViewContainerInteractor.Factory,
+) {
 
     @get:AnyThread
-    val recentsViewContainerInteractor = statefulActivity as? RecentsViewContainerInteractor
+    open val recentsViewContainerInteractor: RecentsViewContainerInteractor? by lazy {
+        (statefulActivity as? RecentsViewContainer)?.let { container ->
+            interactorFactory.create(displayId = null, container)
+        }
+    }
 
     @AnyThread
     fun isActivitySameObj(obj: Any?): Boolean {

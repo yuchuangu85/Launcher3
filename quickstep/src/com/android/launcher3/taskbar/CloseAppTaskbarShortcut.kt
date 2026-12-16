@@ -27,13 +27,18 @@ import com.android.quickstep.RecentsModel
 import com.android.quickstep.util.DesktopTask
 import com.android.systemui.shared.recents.model.Task
 import com.android.systemui.shared.system.ActivityManagerWrapper
+import com.android.window.flags.Flags.enableDesktopTaskbarInFullscreenMode
 
 /** A single menu item shortcut to close a task in Desktop Mode. */
-class CloseAppTaskbarShortcut<T>(
+class CloseAppTaskbarShortcut<T>
+@JvmOverloads
+constructor(
     target: T,
     private val itemInfo: ItemInfo?,
     originalView: View?,
     controllers: TaskbarControllers,
+    private val activityManagerWrapper: ActivityManagerWrapper =
+        ActivityManagerWrapper.getInstance(),
 ) :
     SystemShortcut<T>(
         R.drawable.ic_gm_close_24,
@@ -43,7 +48,6 @@ class CloseAppTaskbarShortcut<T>(
         originalView,
     ) where T : Context?, T : ActivityContext? {
     private val recentsModel = RecentsModel.INSTANCE[controllers.taskbarActivityContext]
-    private val activityManagerWrapper = ActivityManagerWrapper.getInstance()
 
     override fun onClick(v: View?) {
         findAndCloseAppInstances(itemInfo)
@@ -62,8 +66,10 @@ class CloseAppTaskbarShortcut<T>(
             task.key?.packageName == targetPackage && task.key?.userId == targetUserId
         }
         recentsModel.getTasks { tasks ->
-            val allUniqueTasks =
-                tasks.filterIsInstance<DesktopTask>().flatMap { it.tasks }.distinctBy { it.key.id }
+            val allTasks =
+                if (enableDesktopTaskbarInFullscreenMode()) tasks
+                else tasks.filterIsInstance<DesktopTask>()
+            val allUniqueTasks = allTasks.flatMap { it.tasks }.distinctBy { it.key.id }
             val taskIdsToClose =
                 allUniqueTasks.filter(isTargetPackageTask).mapNotNull { it.key?.id }
 

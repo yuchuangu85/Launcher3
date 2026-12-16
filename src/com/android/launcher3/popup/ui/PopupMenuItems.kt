@@ -18,6 +18,7 @@ package com.android.launcher3.popup.ui
 
 import android.graphics.Rect
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Indication
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -49,23 +50,27 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.android.launcher3.R
+import com.android.launcher3.composelib.components.detectDragGesturesByPointerType
 import com.android.launcher3.model.data.ItemInfoWithIcon
 import com.android.launcher3.popup.SystemShortcut
 import com.android.launcher3.popup.ui.PopupMenuItemDimens.deepShortcutAddButtonSize
@@ -91,6 +96,9 @@ import com.android.launcher3.util.compose.textStyleFromResource
  * @param onLongClick An optional long click listener for the main item area.
  * @param trailingContent An optional Composable function for content aligned to the end of the
  *   item.
+ * @param isSingleTouchableTarget If true, the entire menu item act as a single touchable target.
+ * @param pressIndication Optional [Indication] to draw on interaction (e.g. ripple). Defaults to
+ *   null.
  */
 @Composable
 fun PopupMenuItem(
@@ -99,23 +107,73 @@ fun PopupMenuItem(
     title: String,
     itemContentDescription: String,
     onClick: () -> Unit,
-    onLongClick: ((Offset) -> Unit)? = null,
+    onLongClick: ((DeepShortcutPressEvent) -> Unit)? = null,
     trailingContent: @Composable (() -> Unit)? = null,
+    isSingleTouchableTarget: Boolean = false,
+    pressIndication: Indication? = null,
 ) {
     val rowInteractionSource = remember { MutableInteractionSource() }
     val isRowHovered by rowInteractionSource.collectIsHoveredAsState()
     val isRowFocused by rowInteractionSource.collectIsFocusedAsState()
 
     var layoutCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var lastTouchOffset by remember { mutableStateOf(Offset.Zero) }
+    var lastPointerType by remember { mutableStateOf(PointerType.Touch) }
+    val haptic = LocalHapticFeedback.current
+
+    // If isSingleTouchableTarget, the clickableModifier will be added to the whole Row.
+    // Otherwise, it will only be added to the leading clickable Box.
+    val clickableModifier =
+        Modifier.onGloballyPositioned { layoutCoordinates = it }
+            .hoverable(rowInteractionSource)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull()
+                        if (change != null && change.pressed) {
+                            lastTouchOffset = change.position
+                            lastPointerType = change.type
+                        }
+                    }
+                }
+            }
+            .combinedClickable(
+                interactionSource = rowInteractionSource,
+                indication = pressIndication,
+                onClick = onClick,
+                onLongClick = null,
+            )
+            .semantics { role = Role.Button }
+            .then(
+                if (onLongClick != null) {
+                    Modifier.pointerInput(Unit) {
+                        detectDragGesturesByPointerType(
+                            onDragStart = { offset, isMouseDrag ->
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val position = layoutCoordinates?.positionInWindow() ?: Offset.Zero
+                                onLongClick.invoke(
+                                    DeepShortcutPressEvent(
+                                        iconPosition = position,
+                                        touchPosition = offset,
+                                        isMouseDrag,
+                                    )
+                                )
+                            },
+                            shouldConsumeEvents = false,
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
 
     Surface(
         modifier = modifier.size(popupMenuItemWidth, popupMenuItemHeight),
-        shape = RoundedCornerShape(ComposePopupDimens.popupCornerRadius),
+        shape = RoundedCornerShape(ComposePopupStyles.popupCornerRadius),
         color =
-            colorResource(
-                if (isRowHovered) R.color.materialColorSurfaceVariant
-                else R.color.materialColorSurfaceContainer
-            ),
+            if (!isRowHovered) Color.Transparent
+            else colorResource(R.color.materialColorSurfaceVariant),
         border =
             if (isRowFocused) {
                 BorderStroke(3.dp, colorResource(R.color.materialColorSecondary))
@@ -123,29 +181,17 @@ fun PopupMenuItem(
                 null
             },
     ) {
-        Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier =
+                Modifier.fillMaxSize()
+                    .then(if (isSingleTouchableTarget) clickableModifier else Modifier),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Box(
                 modifier =
                     Modifier.weight(1f)
                         .fillMaxHeight()
-                        .onGloballyPositioned { layoutCoordinates = it }
-                        .hoverable(rowInteractionSource)
-                        .combinedClickable(
-                            interactionSource = rowInteractionSource,
-                            indication = null,
-                            onClick = onClick,
-                            onLongClick =
-                                onLongClick?.let {
-                                    {
-                                        val position =
-                                            layoutCoordinates?.positionInWindow() ?: Offset.Zero
-                                        val size = layoutCoordinates?.size ?: IntSize.Zero
-                                        onLongClick.invoke(
-                                            position + Offset(size.width / 2f, size.height / 2f)
-                                        )
-                                    }
-                                },
-                        )
+                        .then(if (!isSingleTouchableTarget) clickableModifier else Modifier)
             ) {
                 Row(
                     modifier =
@@ -198,8 +244,9 @@ fun SystemShortcutMenuItem(
     shortcut: PopupItem,
     onClick: (PopupClickEvent) -> Unit,
     isIconOnly: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
-    val title = stringResource(id = shortcut.labelResId)
+    val title = shortcut.label.getText()
     val painter: Painter = painterResource(id = shortcut.iconResId)
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
@@ -209,14 +256,12 @@ fun SystemShortcutMenuItem(
         Surface(
             onClick = { onClick(SystemShortcutClickEvent(shortcut)) },
             modifier =
-                Modifier.size(iconOnlyButtonSize).clearAndSetSemantics {
-                    contentDescription = title
-                    role = Role.Button
-                    onClick {
-                        onClick(SystemShortcutClickEvent(shortcut))
-                        true
+                Modifier.size(iconOnlyButtonSize)
+                    .semantics {
+                        contentDescription = title
+                        role = Role.Button
                     }
-                },
+                    .then(modifier),
             shape = CircleShape,
             color =
                 colorResource(
@@ -239,6 +284,7 @@ fun SystemShortcutMenuItem(
                     painter = painter,
                     contentDescription = null,
                     tint = colorResource(R.color.materialColorOnSurface),
+                    modifier = Modifier.size(dimensionResource(R.dimen.system_shortcut_icon_size)),
                 )
             }
         }
@@ -249,11 +295,12 @@ fun SystemShortcutMenuItem(
                 painter = painter,
                 contentDescription = null,
                 tint = colorResource(R.color.materialColorOnSurface),
+                modifier = Modifier.size(dimensionResource(R.dimen.system_shortcut_icon_size)),
             )
         }
 
         PopupMenuItem(
-            modifier = Modifier.testTag(title),
+            modifier = modifier.testTag(title),
             icon = iconComposable,
             title = title,
             itemContentDescription = title,
@@ -283,13 +330,14 @@ fun DeepShortcutMenuItem(
     shortcut: ItemInfoWithIcon?,
     onClick: (PopupClickEvent) -> Unit,
     onAddButtonClick: ((ItemInfoWithIcon) -> Unit)?,
-    onLongClick: (ItemInfoWithIcon, Offset) -> Unit,
+    onLongClick: (ItemInfoWithIcon, DeepShortcutPressEvent) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val iconComposable: @Composable () -> Unit
     val itemTitle: String
     val itemContentDescription: String
     val itemOnClick: () -> Unit
-    val itemOnLongClick: ((Offset) -> Unit)?
+    val itemOnLongClick: ((DeepShortcutPressEvent) -> Unit)?
     val itemTrailingContent: @Composable (() -> Unit)?
     var iconWindowBounds by remember { mutableStateOf(Rect()) }
 
@@ -320,15 +368,24 @@ fun DeepShortcutMenuItem(
             )
         }
         itemOnClick = { onClick(DeepShortcutClickEvent(shortcut, iconWindowBounds)) }
-        itemOnLongClick = { screenOffset -> onLongClick(shortcut, screenOffset) }
+        itemOnLongClick = { event -> onLongClick(shortcut, event) }
         itemTrailingContent =
             if (onAddButtonClick != null && addInteractionSource != null) {
                 {
                     val isAddHovered by addInteractionSource.collectIsHoveredAsState()
                     val isAddFocused by addInteractionSource.collectIsFocusedAsState()
+                    val addButtonContentDesc =
+                        stringResource(
+                            R.string.action_add_shortcut_to_workspace,
+                            shortcut.title.toString(),
+                        )
                     Surface(
                         onClick = { onAddButtonClick(shortcut) },
-                        modifier = Modifier.size(deepShortcutAddButtonSize),
+                        modifier =
+                            Modifier.size(deepShortcutAddButtonSize).semantics {
+                                contentDescription = addButtonContentDesc
+                                role = Role.Button
+                            },
                         shape = CircleShape,
                         color =
                             if (isAddHovered) colorResource(R.color.materialColorSurfaceVariant)
@@ -345,8 +402,7 @@ fun DeepShortcutMenuItem(
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_add_circle_filled),
                                 tint = colorResource(R.color.materialColorSecondary),
-                                contentDescription =
-                                    stringResource(R.string.action_add_to_workspace),
+                                contentDescription = null,
                             )
                         }
                     }
@@ -365,6 +421,7 @@ fun DeepShortcutMenuItem(
     }
 
     PopupMenuItem(
+        modifier = modifier,
         icon = iconComposable,
         title = itemTitle,
         itemContentDescription = itemContentDescription,

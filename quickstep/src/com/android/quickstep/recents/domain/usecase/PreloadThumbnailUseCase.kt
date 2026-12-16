@@ -18,7 +18,6 @@ package com.android.quickstep.recents.domain.usecase
 
 import android.content.Context
 import android.util.Log
-import com.android.launcher3.Flags.enableLowResThumbnailPreloading
 import com.android.launcher3.R
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.quickstep.recents.data.RecentTasksKeysDataSource
@@ -43,9 +42,6 @@ constructor(
      * being used. It can evict high resolution thumbnails from cache.
      */
     suspend fun preloadThumbnails() {
-        // Skip if flag is off
-        if (!enableLowResThumbnailPreloading()) return
-
         // Skip if we aren't preloading.
         if (!enableTaskSnapshotPreloading) return
 

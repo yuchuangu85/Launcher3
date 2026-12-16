@@ -36,5 +36,7 @@ interface MSDLHistoryLogger {
 
         const val HISTORY_SIZE = 50
         val DATE_FORMAT = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
+
+        fun createLogger(): MSDLHistoryLogger = MSDLHistoryLoggerImpl(HISTORY_SIZE)
     }
 }

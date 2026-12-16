@@ -39,6 +39,13 @@ private val TEST_HASHSET_ITEM = LauncherPrefs.nonRestorableItem("7", hashSetOf<S
 private val TEST_CONTEXTUAL_ITEM =
     ContextualItem("4", true, { true }, EncryptionType.ENCRYPTED, Boolean::class.java)
 
+private enum class TestEnum {
+    VALUE1,
+    VALUE2,
+}
+
+private val TEST_ENUM_ITEM = LauncherPrefs.nonRestorableItem("enum_key", TestEnum.VALUE1)
+
 private const val TEST_DEFAULT_VALUE = "default"
 private const val TEST_PREF_KEY = "test_pref_key"
 
@@ -171,6 +178,7 @@ class LauncherPrefsTest {
                 TEST_LONG_ITEM.to(TEST_LONG_ITEM.defaultValue),
                 TEST_SET_ITEM.to(TEST_SET_ITEM.defaultValue),
                 TEST_HASHSET_ITEM.to(TEST_HASHSET_ITEM.defaultValue),
+                TEST_ENUM_ITEM.to(TestEnum.VALUE2),
             )
             assertThat(
                     has(
@@ -181,9 +189,12 @@ class LauncherPrefsTest {
                         TEST_LONG_ITEM,
                         TEST_SET_ITEM,
                         TEST_HASHSET_ITEM,
+                        TEST_ENUM_ITEM,
                     )
                 )
                 .isTrue()
+            assertThat(get(TEST_ENUM_ITEM)).isEqualTo(TestEnum.VALUE2)
+
             remove(
                 TEST_STRING_ITEM,
                 TEST_INT_ITEM,
@@ -192,6 +203,7 @@ class LauncherPrefsTest {
                 TEST_LONG_ITEM,
                 TEST_SET_ITEM,
                 TEST_HASHSET_ITEM,
+                TEST_ENUM_ITEM,
             )
         }
     }
@@ -210,6 +222,37 @@ class LauncherPrefsTest {
     @Test
     fun get_contextualItem_returnsCorrectDefault() {
         assertThat(launcherPrefs.get(TEST_CONTEXTUAL_ITEM)).isTrue()
+    }
+
+    @Test
+    fun get_contextualItem_returnsUpdatedValue() {
+        launcherPrefs.putSync(TEST_CONTEXTUAL_ITEM.to(false))
+        assertThat(launcherPrefs.get(TEST_CONTEXTUAL_ITEM)).isFalse()
+        launcherPrefs.removeSync(TEST_CONTEXTUAL_ITEM)
+    }
+
+    @Test
+    fun get_enumItem_returnsDefaultValue() {
+        assertThat(launcherPrefs.get(TEST_ENUM_ITEM)).isEqualTo(TestEnum.VALUE1)
+    }
+
+    @Test
+    fun put_enumItem_storesCorrectValue() {
+        launcherPrefs.putSync(TEST_ENUM_ITEM.to(TestEnum.VALUE2))
+        assertThat(launcherPrefs.get(TEST_ENUM_ITEM)).isEqualTo(TestEnum.VALUE2)
+        launcherPrefs.removeSync(TEST_ENUM_ITEM)
+    }
+
+    @Test
+    fun get_enumItemFromLauncherPrefs_returnsCorrectItem() {
+        launcherPrefs.putSync(
+            LauncherPrefs.EXPANDED_POPUP_MENU_SECTION.to(
+                com.android.launcher3.popup.ui.ExpandedSection.DEEP
+            )
+        )
+        assertThat(launcherPrefs.get(LauncherPrefs.EXPANDED_POPUP_MENU_SECTION))
+            .isEqualTo(com.android.launcher3.popup.ui.ExpandedSection.DEEP)
+        launcherPrefs.removeSync(LauncherPrefs.EXPANDED_POPUP_MENU_SECTION)
     }
 
     @Test

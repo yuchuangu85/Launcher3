@@ -71,42 +71,4 @@ object DeviceTypedMap {
         ) { indexPair, v ->
             parsePoint(indexPair.first, v.x, indexPair.second, v.y)
         }
-
-    fun TypedArray.parsePointMapFromDefaults(
-        defaults: Array<Float>,
-        indexDefaultX: Int,
-        indexDefaultY: Int,
-        indexLandscapeX: Int,
-        indexLandscapeY: Int,
-        indexTwoPanelPortraitX: Int,
-        indexTwoPanelPortraitY: Int,
-        indexTwoPanelLandscapeX: Int,
-        indexTwoPanelLandscapeY: Int,
-    ) =
-        arrayOf(
-            parsePoint(
-                indexDefaultX,
-                defaults[INDEX_DEFAULT],
-                indexDefaultY,
-                defaults[INDEX_DEFAULT],
-            ),
-            parsePoint(
-                indexLandscapeX,
-                defaults[INDEX_LANDSCAPE],
-                indexLandscapeY,
-                defaults[INDEX_LANDSCAPE],
-            ),
-            parsePoint(
-                indexTwoPanelPortraitX,
-                defaults[INDEX_TWO_PANEL_PORTRAIT],
-                indexTwoPanelPortraitY,
-                defaults[INDEX_TWO_PANEL_PORTRAIT],
-            ),
-            parsePoint(
-                indexTwoPanelLandscapeX,
-                defaults[INDEX_TWO_PANEL_LANDSCAPE],
-                indexTwoPanelLandscapeY,
-                defaults[INDEX_TWO_PANEL_LANDSCAPE],
-            ),
-        )
 }

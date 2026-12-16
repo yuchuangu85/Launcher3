@@ -28,7 +28,6 @@ import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.taskbar.TaskbarActivityContext
 import com.android.launcher3.taskbar.bubbles.BubbleBarController.BubbleBarLocationListener
 import com.android.launcher3.taskbar.bubbles.BubbleBarLocationDropTarget.BubbleBarDropTargetController
-import com.android.wm.shell.shared.bubbles.BubbleFlagHelper
 import com.android.wm.shell.shared.bubbles.BubbleBarLocation
 import com.android.wm.shell.shared.bubbles.ContextUtils.isRtl
 import com.android.wm.shell.shared.bubbles.DeviceConfig
@@ -58,7 +57,7 @@ class DragToBubbleController(
     private val context: Context,
     private val bubbleBarContainer: FrameLayout,
     private val taskbarActivityContext: TaskbarActivityContext,
-) : DragController.DragListener {
+) : DragController.DragSessionListener {
 
     // Two DropTargetManagers are needed because the drag call chain has
     // conflicting states that require showing different targets:
@@ -104,14 +103,14 @@ class DragToBubbleController(
         if (!taskbarActivityContext.areAppBubblesSupported()) {
             return
         }
-        dragController.addDragListener(this)
+        dragController.addDragSessionListener(this)
         dragController.addDropTarget(bubbleBarLeftDropTarget)
         dragController.addDropTarget(bubbleBarRightDropTarget)
     }
 
     /** Removes bubble bar locations drop zones to the drag controller. */
     fun removeBubbleBarDropTargets(dragController: DragController) {
-        dragController.removeDragListener(this)
+        dragController.removeDragSessionListener(this)
         dragController.removeDropTarget(bubbleBarLeftDropTarget)
         dragController.removeDropTarget(bubbleBarRightDropTarget)
     }
@@ -166,7 +165,7 @@ class DragToBubbleController(
         shellDropTargetManager.onDragUpdated(dropRect.centerX(), dropRect.centerY())
     }
 
-    override fun onDragStart(dragObject: DragObject, options: DragOptions) {
+    override fun onDragSessionStart(dragObject: DragObject, options: DragOptions) {
         isLauncherDragInProgress = true
         isItemDropHandled = false
         val isDropCanBeAccepted = canAcceptDrop(dragObject)
@@ -177,7 +176,7 @@ class DragToBubbleController(
         }
     }
 
-    override fun onDragEnd() {
+    override fun onDragSessionEnd() {
         isLauncherDragInProgress = false
         launcherDropTargetManager.onDragEnded()
     }

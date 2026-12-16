@@ -340,15 +340,13 @@ open class LandscapePagedViewHandler : RecentsPagedOrientationHandler {
 
     override fun getDistanceToBottomOfRect(dp: DeviceProfile, rect: Rect): Int = rect.left
 
-    override fun getSplitPositionOptions(dp: DeviceProfile): List<SplitPositionOption> =
+    override fun getSplitPositionOption(dp: DeviceProfile): SplitPositionOption =
         // Add "left" side of phone which is actually the top
-        listOf(
-            SplitPositionOption(
-                R.drawable.ic_split_horizontal,
-                R.string.recent_task_option_split_screen,
-                STAGE_POSITION_TOP_OR_LEFT,
-                STAGE_TYPE_MAIN,
-            )
+        SplitPositionOption(
+            R.drawable.ic_split_horizontal,
+            R.string.recent_task_option_split_screen,
+            STAGE_POSITION_TOP_OR_LEFT,
+            STAGE_TYPE_MAIN,
         )
 
     override fun getInitialSplitPlaceholderBounds(

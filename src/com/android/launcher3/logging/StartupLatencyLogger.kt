@@ -44,10 +44,13 @@ sealed interface StartupLatencyLogger {
     /** Notes the start of an event. Final logs are pushed on [finishLogs] */
     fun logEnd(event: LauncherLatencyEvent) {}
 
+    /** Notes that the workspace load is complete. */
+    fun logWorkspaceLoadStopTime(workspaceCount: Int, isBindSync: Boolean) {}
+
     /**
      * Finishes the current logging session and returns a new logger to be used for the next session
      */
-    fun finishLogs(workspaceCount: Int, isBindSync: Boolean): StartupLatencyLogger = this
+    fun finishLogs(): StartupLatencyLogger = this
 
     object NoOpLogger : StartupLatencyLogger
 
@@ -76,12 +79,14 @@ sealed interface StartupLatencyLogger {
         override fun logEnd(event: LauncherLatencyEvent) =
             endTimeByEvent.put(event.id, timeProvider.invoke())
 
-        override fun finishLogs(workspaceCount: Int, isBindSync: Boolean): StartupLatencyLogger {
+        override fun logWorkspaceLoadStopTime(workspaceCount: Int, isBindSync: Boolean) {
             if (!isBindSync) {
                 cardinality = workspaceCount
                 logEnd(LAUNCHER_LATENCY_STARTUP_WORKSPACE_LOADER_ASYNC)
             }
+        }
 
+        override fun finishLogs(): StartupLatencyLogger {
             Executors.MAIN_EXECUTOR.handler.postAtFrontOfQueue {
                 Log.i(
                     "Launcher",

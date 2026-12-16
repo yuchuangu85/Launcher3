@@ -26,6 +26,7 @@
     <string name="recent_task_option_external_display" msgid="4533840664313389484">"Hamishia programu kwenye skrini ya nje"</string>
     <string name="recent_task_option_remove_task" msgid="803559928027541555">"Futa"</string>
     <string name="recent_task_desktop" msgid="8081113562549637334">"Kompyuta ya Mezani"</string>
+    <string name="desktop_move_task_failed" msgid="3604872113388427313">"Imeshindwa kuhamisha Jukumu"</string>
     <string name="recents_empty_message" msgid="7040467240571714191">"Hakuna vipengee vya hivi karibuni"</string>
     <string name="accessibility_app_usage_settings" msgid="6312864233673544149">"Mipangilio ya matumizi ya programu"</string>
     <string name="recents_clear_all" msgid="5328176793634888831">"Ondoa zote"</string>
@@ -98,6 +99,7 @@
     <string name="allset_hint_expressive" msgid="756856423510976261">"Telezesha kidole juu"</string>
     <string name="allset_button_hint_expressive" msgid="667643693410494225">"Gusa kitufe cha ukurasa wa mwanzo"</string>
     <string name="allset_device_type_tablet" msgid="2173392009787325894">"kishikwambi"</string>
+    <string name="allset_device_type_other" msgid="4056566500902646563">"kifaa"</string>
     <string name="allset_device_type_phone" msgid="6842334562074507337">"simu"</string>
     <string name="action_share" msgid="2648470652637092375">"Shiriki"</string>
     <string name="action_screenshot" msgid="8171125848358142917">"Picha ya skrini"</string>
@@ -109,6 +111,8 @@
     <string name="toast_split_select_cont_desc" msgid="2119685056059607602">"Ondoka kwenye hali ya skrini iliyogawanywa"</string>
     <string name="toast_split_app_unsupported" msgid="2360229567007828914">"Chagua programu nyingine ili utumie hali ya kugawa skrini"</string>
     <string name="blocked_by_policy" msgid="2071401072261365546">"Kitendo hiki hakiruhusiwi na programu au shirika lako"</string>
+    <string name="blocked_by_app_lock" msgid="8123990905378474461">"Imezimwa na kipengele cha kufunga programu"</string>
+    <string name="app_screenshot_unavailable" msgid="8508161790303378800">"Picha ya skrini ya programu haipatikani"</string>
     <string name="split_widgets_not_supported" msgid="1355743038053053866">"Wijeti hazitumiwi kwa sasa, tafadhali chagua programu nyingine"</string>
     <string name="action_image_copy" msgid="6877540054727709339">"Nakili"</string>
     <string name="action_image_save" msgid="6205538612408306742">"Hifadhi"</string>
@@ -117,13 +121,13 @@
     <string name="taskbar_edu_pinning_animation_description" msgid="8148601093590683880">"Uhuishaji unaoonyesha jinsi ya kubandika upauzana wako kwa kutumia kipengele cha kuwasha/kuzima, ili upauzana uendelee kuonekana sehemu ya chini kabisa ya skrini"</string>
     <string name="taskbar_edu_bubbles_animation_description" msgid="421866726938396813">"Uhuishaji unaoonyesha jinsi ya kuunda kiputo kutoka kwenye upauzana ukitumia mguso wa kuburuta"</string>
     <string name="taskbar_edu_split_screen_animation_description" msgid="371796444988899166">"Uhuishaji unaoonyesha jinsi ya kuweka skrini iliyogawanywa, kwa kuburuta na kudondosha programu kutoka kwenye upauzana ulio juu ya programu iliyofunguliwa"</string>
-    <string name="taskbar_edu_suggested_app_animation_description" msgid="3443453246478079085">"Uhuishaji unaoonyesha jinsi ya kufikia programu zinazopendekezwa kwenye kifaa chako"</string>
+    <string name="taskbar_edu_recent_apps_animation_description" msgid="2013985270979564024">"Uhuishaji unaoonyesha jinsi ya kufikia programu za hivi majuzi kwenye kifaa chako"</string>
     <string name="taskbar_edu_suggested_search_animation_description" msgid="1874284242557104818">"Uhuishaji unaoonyesha jinsi ya kutafuta bidhaa kwenye skrini, kwa kugusa na kushikilia kitufe cha vitendo kisha kuchagua eneo liliko bidhaa"</string>
     <string name="taskbar_edu_a11y_title" msgid="5417986057866415355">"Elimu ya Upauzana"</string>
     <string name="taskbar_edu_splitscreen" msgid="5605512479258053350">"Buruta programu pembeni ili utumie programu 2 kwa wakati mmoja"</string>
     <string name="taskbar_edu_bubbles" msgid="5179266214319135127">"Buruta hadi kona za chini ili kufanya ielee"</string>
     <string name="taskbar_edu_stashing" msgid="911857479758694381">"Telezesha kidole juu polepole ili uonyeshe Upauzana"</string>
-    <string name="taskbar_edu_suggestions" msgid="8215044496435527982">"Pata mapendekezo ya programu kulingana na ratiba yako"</string>
+    <string name="taskbar_edu_recents" msgid="273999183482480932">"Fungua kwa haraka programu ulizotumia hivi majuzi"</string>
     <string name="taskbar_edu_pinning" msgid="6708550858580071558">"Bonyeza kwa muda mrefu kigawaji ili ubandike Upauzana"</string>
     <string name="taskbar_edu_features" msgid="3320337287472848162">"Kamilisha mengi kwa kutumia Upauzana huu"</string>
     <string name="taskbar_edu_pinning_title" msgid="210102174154211712">"Onyesha Upauzana kila wakati"</string>
@@ -145,12 +149,12 @@
     <string name="taskbar_a11y_title" msgid="6432169809852243110">"Upauzana"</string>
     <string name="bubble_bar_a11y_title" msgid="7743340801055597168">"Upau wa viputo"</string>
     <string name="taskbar_phone_a11y_title" msgid="4933360237131229395">"Sehemu ya viungo muhimu"</string>
-    <string name="always_show_taskbar" msgid="3608801276107751229">"Onyesha Zana kila wakati"</string>
     <string name="change_navigation_mode" msgid="9088393078736808968">"Badilisha hali ya usogezaji"</string>
     <string name="taskbar_divider_a11y_title" msgid="6608690309720242080">"Kitenganishi cha Upauzana"</string>
     <string name="taskbar_recents_overflow_a11y_title" msgid="8005941062446304304">"Programu nyingine za hivi majuzi"</string>
     <string name="taskbar_pinned_overflow_a11y_title" msgid="2314810718333302626">"Programu nyinginezo"</string>
     <string name="taskbar_drag_to_unpin_title" msgid="7652941692376783721">"Ondoa"</string>
+    <string name="taskbar_app_pair_split_selection_error_toast" msgid="4798342802006531737">"Imeshindwa kugawa skrini kwa kutumia jozi ya programu. Teua programu nyingine."</string>
     <string name="move_drop_target_top_or_left" msgid="2988702185049595807">"Sogeza juu/kushoto"</string>
     <string name="move_drop_target_bottom_or_right" msgid="5431393418797620162">"Sogeza chini/kulia"</string>
     <string name="open_app_as_a_bubble" msgid="6642626287247807473">"Fungua programu kama kiputo"</string>
@@ -158,8 +162,6 @@
     <string name="action_move_item_right" msgid="682950193875586183">"Sogeza kipengee kulia"</string>
     <string name="quick_switch_pane_title" msgid="4677158207760585812">"Programu ulizofungua hivi majuzi"</string>
     <string name="quick_switch_content_description" msgid="2851244536728720005">"Orodha ya programu ulizofungua hivi majuzi"</string>
-    <string name="quick_switch_overflow" msgid="3679780650881041632">"{count,plural, =1{programu nyingine}other{programu zingine}}"</string>
-    <string name="quick_switch_desktop" msgid="8393802056024499749">"Kompyuta ya Mezani"</string>
     <string name="quick_switch_split_task" msgid="5598194724255333896">"<xliff:g id="APP_NAME_1">%1$s</xliff:g> na <xliff:g id="APP_NAME_2">%2$s</xliff:g>"</string>
     <string name="quick_switch_task_with_position_in_parent" msgid="9082434281522648105">"<xliff:g id="TASK_DESCRIPTION">%1$s</xliff:g>, kipengee cha <xliff:g id="INDEX_IN_PARENT">%2$d</xliff:g> kati ya <xliff:g id="TOTAL_TASKS">%3$d</xliff:g>, achilia vitufe ulivyobonyeza ili uchague"</string>
     <string name="quick_switch_scroll_arrow_left" msgid="6527033155534184309">"Sogeza kushoto"</string>
@@ -171,7 +173,10 @@
     <string name="bubble_bar_action_move_left" msgid="3306922475737714758">"Sogeza kushoto"</string>
     <string name="bubble_bar_action_move_right" msgid="3455099638571411251">"Sogeza kulia"</string>
     <string name="bubble_bar_action_dismiss_all" msgid="3290722022983403060">"Ondoa vyote"</string>
+    <string name="bubble_bar_action_move_to_fullscreen" msgid="8399608430372421663">"Tumia skrini nzima"</string>
     <string name="search_gesture_feature_title" msgid="1294044108313175306">"Chora Mviringo ili Kutafuta"</string>
+    <string name="ose_pkg_suspended_toast_hint" msgid="4025972702179287797">"Programu ya <xliff:g id="APP_NAME">%1$s</xliff:g> imesitishwa"</string>
+    <string name="scroll_to_minus_one_action" msgid="5747889343646649247">"Sogeza ili uonyeshe programu ya <xliff:g id="APP_NAME">%1$s</xliff:g>"</string>
     <string name="header_app_icon_description" msgid="2184625881433608027">"Aikoni ya programu"</string>
     <string name="header_default_app_title" msgid="8308052350689531566">"Kichwa cha programu"</string>
     <string name="header_close_icon_description" msgid="9216416109255777643">"Funga"</string>
@@ -179,12 +184,4 @@
     <string name="nudge_a11y_close" msgid="4513937143817625570">"Funga"</string>
     <string name="nudge_a11y_image" msgid="117910310515857252">"Picha ya dokezo"</string>
     <string name="running_app_description" msgid="1309281047289078871">"<xliff:g id="RUNNING_STATE">%2$s</xliff:g> <xliff:g id="APP_TITLE">%1$s</xliff:g>"</string>
-    <string name="ambientcue_first_time_edu_icon_description" msgid="899917821554299010">"Aikoni"</string>
-    <string name="ambientcue_first_time_edu_title" msgid="2018548669156363447">"Kupata mapendekezo muhimu"</string>
-    <string name="ambientcue_first_time_edu_text" msgid="4645551981871066999">"Tunatumia AI kukupendekezea kwa hima maelezo na vitendo vinavyofaa kile unachofanya kwenye skrini"</string>
-    <string name="underlay_close_button_content_description" msgid="5386282762373529057">"Funga"</string>
-    <string name="ambient_cue_expand_action" msgid="3718141784327417087">"panua"</string>
-    <string name="ambient_cue_icon_content_description" msgid="6470228671884918485">"Aikoni ya Mapendekezo ya Hali Tulivu"</string>
-    <string name="ambientcue_long_press_edu_text" msgid="2399090372677751105">"Gusa na ushikilie ili uone mapendekezo yanavyotayarishwa"</string>
-    <string name="ambient_cue_autofill_action" msgid="5880997492149716614">"jaza kiotomatiki"</string>
 </resources>

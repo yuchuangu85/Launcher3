@@ -118,7 +118,9 @@ public class GoOverviewActionsView extends OverviewActionsView<OverlayUICallback
     /**
      * Called when device orientation is changed
      */
+    @Override
     public void updateOrientationState(RecentsOrientedState orientedState) {
+        super.updateOrientationState(orientedState);
         // dismiss tooltip
         boolean canLauncherRotate = orientedState.isRecentsActivityRotationAllowed();
         if (mArrowTipView != null && !canLauncherRotate) {

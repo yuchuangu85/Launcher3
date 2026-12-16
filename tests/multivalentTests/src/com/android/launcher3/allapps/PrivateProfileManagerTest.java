@@ -22,6 +22,7 @@ import static androidx.test.core.app.ApplicationProvider.getApplicationContext;
 
 import static com.android.launcher3.allapps.UserProfileManager.STATE_DISABLED;
 import static com.android.launcher3.allapps.UserProfileManager.STATE_ENABLED;
+import static com.android.launcher3.allapps.UserProfileManager.STATE_UNKNOWN;
 import static com.android.launcher3.model.data.AppsListData.FLAG_PRIVATE_PROFILE_QUIET_MODE_ENABLED;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
@@ -32,6 +33,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
@@ -179,6 +181,21 @@ public class PrivateProfileManagerTest {
 
         awaitTasksCompleted();
         Mockito.verify(mPrivateProfileManager).executeLock();
+    }
+
+    @Test
+    public void initialStateUnknown_unlocked_resetsToEnabledWithoutUnlockAnimation()
+            throws Exception {
+        doNothing().when(mPrivateProfileManager).addPrivateSpaceDecorator();
+        context.getActivityComponent().getAppsStore().setApps(AppInfo.EMPTY_ARRAY, 0, null);
+        when(mPrivateProfileManager.getCurrentState()).thenReturn(STATE_UNKNOWN);
+
+        mPrivateProfileManager.reset();
+
+        awaitTasksCompleted();
+        Mockito.verify(mPrivateProfileManager).setCurrentState(STATE_ENABLED);
+        Mockito.verify(mPrivateProfileManager, never()).postUnlock();
+        Mockito.verify(mPrivateProfileManager, never()).executeLock();
     }
 
     private static void awaitTasksCompleted() throws Exception {

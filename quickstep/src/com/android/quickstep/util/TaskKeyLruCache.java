@@ -23,6 +23,7 @@ import com.android.systemui.shared.recents.model.Task.TaskKey;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Predicate;
 
 /**
@@ -65,8 +66,14 @@ public class TaskKeyLruCache<V> implements TaskKeyCache<V> {
     public synchronized V getAndInvalidateIfModified(TaskKey key) {
         Entry<V> entry = mMap.get(key.id);
 
+        boolean iconEquals = entry != null
+                && (entry.mKey.taskDescriptionIcon == key.taskDescriptionIcon
+                || (entry.mKey.taskDescriptionIcon != null && key.taskDescriptionIcon != null
+                        && entry.mKey.taskDescriptionIcon.sameAs(key.taskDescriptionIcon)));
         if (entry != null && entry.mKey.windowingMode == key.windowingMode
-                && entry.mKey.lastActiveTime == key.lastActiveTime) {
+                && entry.mKey.lastActiveTime == key.lastActiveTime
+                && iconEquals
+                && Objects.equals(entry.mKey.taskDescriptionLabel, key.taskDescriptionLabel)) {
             return entry.mValue;
         } else {
             remove(key);

@@ -17,6 +17,7 @@ package com.android.launcher3.secondarydisplay;
 
 import static com.android.launcher3.LauncherModel.useModelRepositoryBinding;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS_PREDICTION;
+import static com.android.launcher3.deviceprofile.DeviceProfileBuilder.copyAllAppsProfile;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.WallpaperThemeManager.setWallpaperDependentTheme;
 
@@ -54,6 +55,7 @@ import com.android.launcher3.allapps.AllAppsStore;
 import com.android.launcher3.dagger.LauncherComponentProvider;
 import com.android.launcher3.deviceprofile.AllAppsProfile;
 import com.android.launcher3.dragndrop.DragController;
+import com.android.launcher3.dragndrop.DragOnLongClickListener;
 import com.android.launcher3.dragndrop.DragOptions;
 import com.android.launcher3.dragndrop.DraggableView;
 import com.android.launcher3.graphics.DragPreviewProvider;
@@ -110,12 +112,10 @@ public class SecondaryDisplayLauncher extends BaseActivity implements BgDataMode
         mDragController = new SecondaryDragController(this);
         mSecondaryDisplayDelegate = getActivityComponent().getSecondaryDisplayDelegate();
 
-        mDeviceProfile = InvariantDeviceProfile.INSTANCE.get(this)
+        var dp = InvariantDeviceProfile.INSTANCE.get(this)
                 .createDeviceProfileForSecondaryDisplay(this);
-        // TODO(b/420948290) Remove this!
-        mDeviceProfile.setAllAppsProfile(AllAppsProfile
-                .Factory
-                .autoResizeAllAppsCells(mDeviceProfile.getAllAppsProfile()));
+        mDeviceProfile = copyAllAppsProfile(
+                dp, AllAppsProfile.Factory.autoResizeAllAppsCells(dp.getAllAppsProfile()));
 
         setContentView(R.layout.secondary_launcher);
         mDragLayer = findViewById(R.id.drag_layer);
@@ -150,7 +150,7 @@ public class SecondaryDisplayLauncher extends BaseActivity implements BgDataMode
                 mWallpaperManager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
         );
 
-        mSecondaryDisplayDelegate.onCreate();
+        mSecondaryDisplayDelegate.onCreate(this);
     }
 
     /** Set the status bar icon colours depending on wallpaper hint. */
@@ -220,7 +220,7 @@ public class SecondaryDisplayLauncher extends BaseActivity implements BgDataMode
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        mSecondaryDisplayDelegate.onDestroy();
+        mSecondaryDisplayDelegate.onDestroy(this);
         mModel.removeCallbacks(this);
         mWallpaperManager.removeOnColorsChangedListener(mWallpaperColorsListener);
     }
@@ -343,8 +343,8 @@ public class SecondaryDisplayLauncher extends BaseActivity implements BgDataMode
     }
 
     @Override
-    public View.OnLongClickListener getAllAppsItemLongClickListener() {
-        return v -> mDragLayer.onIconLongClicked(v);
+    public DragOnLongClickListener getAllAppsItemLongClickListener() {
+        return (v, o) -> mDragLayer.onIconLongClicked(v, o);
     }
 
     private void onIconClicked(View v) {
@@ -434,14 +434,8 @@ public class SecondaryDisplayLauncher extends BaseActivity implements BgDataMode
             dragLayerY += dragRect.top;
         }
 
-        if (options.preDragCondition != null) {
-            int xOffSet = options.preDragCondition.getDragOffset().x;
-            int yOffSet = options.preDragCondition.getDragOffset().y;
-            if (xOffSet != 0 && yOffSet != 0) {
-                dragLayerX += xOffSet;
-                dragLayerY += yOffSet;
-            }
-        }
+        dragLayerX += (int) options.startDragOffset.x;
+        dragLayerY += (int) options.startDragOffset.y;
 
         if (contentView != null) {
             mDragController.startDrag(

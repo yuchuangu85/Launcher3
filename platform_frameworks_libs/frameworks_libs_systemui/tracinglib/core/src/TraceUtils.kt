@@ -19,75 +19,13 @@ package com.android.app.tracing
 import android.annotation.SuppressLint
 import android.os.Trace
 import com.android.app.tracing.TraceUtils.traceAsync
-import com.android.app.tracing.TrackGroupUtils.trackGroup
-import com.android.app.tracing.coroutines.traceCoroutine
+import com.android.internal.dev.perfetto.sdk.PerfettoTrace
+import com.android.internal.dev.perfetto.sdk.PerfettoTrack
+import com.google.errorprone.annotations.CompileTimeConstant
 import java.util.concurrent.ThreadLocalRandom
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
-
-/**
- * Writes a trace message to indicate that a given section of code has begun running __on the
- * current thread__. This must be followed by a corresponding call to [endSlice] in a reasonably
- * short amount of time __on the same thread__ (i.e. _before_ the thread becomes idle again and
- * starts running other, unrelated work).
- *
- * Calls to [beginSlice] and [endSlice] may be nested, and they will render in Perfetto as follows:
- * ```
- * Thread #1 | [==========================]
- *           |       [==============]
- *           |           [====]
- * ```
- *
- * This function is provided for convenience to wrap a call to [Trace.traceBegin], which is more
- * verbose to call than [Trace.beginSection], but has the added benefit of not throwing an
- * [IllegalArgumentException] if the provided string is longer than 127 characters. We use the term
- * "slice" instead of "section" to be consistent with Perfetto.
- *
- * # Avoiding malformed traces
- *
- * Improper usage of this API will lead to malformed traces with long slices that sometimes never
- * end. This will look like the following:
- * ```
- * Thread #1 | [===================================================================== ...
- *           |       [==============]         [====================================== ...
- *           |           [=======]              [======]       [===================== ...
- *           |                                                       [=======]
- * ```
- *
- * To avoid this, [beginSlice] and [endSlice] should never be called from `suspend` blocks (instead,
- * use [traceCoroutine] for tracing suspending functions). While it would be technically okay to
- * call from a suspending function if that function were to only wrap non-suspending blocks with
- * [beginSlice] and [endSlice], doing so is risky because suspend calls could be mistakenly added to
- * that block as the code is refactored.
- *
- * Additionally, it is _not_ okay to call [beginSlice] when registering a callback and match it with
- * a call to [endSlice] inside that callback, even if the callback runs on the same thread. Doing so
- * would cause malformed traces because the [beginSlice] wasn't closed before the thread became idle
- * and started running unrelated work.
- *
- * @param name The name of the code section to appear in the trace
- * @see endSlice
- * @see traceCoroutine
- */
-@SuppressLint("UnclosedTrace")
-@PublishedApi
-internal fun beginSlice(traceTag: Long = Trace.TRACE_TAG_APP, name: String) {
-    Trace.traceBegin(traceTag, name)
-}
-
-/**
- * Writes a trace message to indicate that a given section of code has ended. This call must be
- * preceded by a corresponding call to [beginSlice]. See [beginSlice] for important information
- * regarding usage.
- *
- * @see beginSlice
- * @see traceCoroutine
- */
-@PublishedApi
-internal fun endSlice(traceTag: Long = Trace.TRACE_TAG_APP) {
-    Trace.traceEnd(traceTag)
-}
 
 /**
  * Run a block within a [Trace] section. Calls [Trace.beginSection] before and [Trace.endSection]
@@ -138,13 +76,13 @@ public inline fun <T> traceSection(
     }
     val sliceName = if (Trace.isTagEnabled(traceTag)) name() else null
     val tracingEnabled = sliceName != null
-    if (tracingEnabled) beginSlice(traceTag, sliceName)
+    @SuppressLint("UnclosedTrace") if (tracingEnabled) Trace.traceBegin(traceTag, sliceName)
     return try {
         // Note that as this is inline, the block section would be duplicated if it is called
         // several times. For this reason, we're using the try/finally even if tracing is disabled.
         block()
     } finally {
-        if (tracingEnabled) endSlice(traceTag)
+        if (tracingEnabled) Trace.traceEnd(traceTag)
     }
 }
 
@@ -167,6 +105,33 @@ internal inline fun <T> traceBlocking(sectionName: String, crossinline block: ()
 @OptIn(ExperimentalContracts::class)
 public object TraceUtils {
     public const val TAG: String = "TraceUtils"
+
+    @JvmField
+    public val DEFAULT_CATEGORY: PerfettoTrace.Category =
+        android.os.PerfettoCategories.SYSUI_TRACK_GROUPS_CATEGORY
+
+    @JvmStatic
+    @Deprecated("Use Perfetto native track grouping instead")
+    public fun trackGroup(groupName: String, trackName: String): String =
+        TrackGroupUtils.getLegacyTrackName(trackName, groupName)
+
+    private val trackCache =
+        java.util.concurrent.ConcurrentHashMap<Pair<String, String?>, PerfettoTrack>()
+
+    @JvmStatic
+    public fun createPerfettoTrack(
+        @CompileTimeConstant trackName: String,
+        @CompileTimeConstant trackGroup: String? = null,
+    ): PerfettoTrack {
+        return trackCache.getOrPut(trackName to trackGroup) {
+            if (trackGroup != null) {
+                PerfettoTrack.process(trackGroup).child(trackName)
+            } else {
+                PerfettoTrack.process(trackName)
+            }
+        }
+    }
+
     public const val DEFAULT_TRACK_NAME: String = "AsyncTraces"
 
     @JvmStatic
@@ -293,11 +258,18 @@ public object TraceUtils {
 
     /** Starts an async slice, and returns a runnable that stops the slice. */
     @JvmStatic
+    @JvmOverloads
     public fun traceAsyncClosable(
         traceTag: Long = Trace.TRACE_TAG_APP,
-        trackName: String,
+        @CompileTimeConstant trackName: String,
         sliceName: String,
+        category: PerfettoTrace.Category? = DEFAULT_CATEGORY,
     ): () -> Unit {
+        if (category != null && category.isEnabled) {
+            val track = createPerfettoTrack(trackName)
+            PerfettoTrace.begin(category, sliceName).usingTrack(track).emit()
+            return { PerfettoTrace.end(category).usingTrack(track).emit() }
+        }
         val cookie = ThreadLocalRandom.current().nextInt()
         Trace.asyncTraceForTrackBegin(traceTag, trackName, sliceName, cookie)
         return { Trace.asyncTraceForTrackEnd(traceTag, trackName, cookie) }
@@ -308,13 +280,36 @@ public object TraceUtils {
     @JvmOverloads
     public fun traceAsyncClosable(
         traceTag: Long = Trace.TRACE_TAG_APP,
-        trackGroupName: String,
-        trackName: String,
+        @CompileTimeConstant trackGroupName: String,
+        @CompileTimeConstant trackName: String,
         sliceName: String,
+        category: PerfettoTrace.Category? = DEFAULT_CATEGORY,
     ): () -> Unit {
-        val groupedTrackName = trackGroup(trackGroupName, trackName)
+        if (category != null && category.isEnabled) {
+            val track = createPerfettoTrack(trackName, trackGroupName)
+            PerfettoTrace.begin(category, sliceName).usingTrack(track).emit()
+            return { PerfettoTrace.end(category).usingTrack(track).emit() }
+        }
+        val groupedTrackName = TrackGroupUtils.getLegacyTrackName(trackName, trackGroupName)
         val cookie = ThreadLocalRandom.current().nextInt()
         Trace.asyncTraceForTrackBegin(traceTag, groupedTrackName, sliceName, cookie)
         return { Trace.asyncTraceForTrackEnd(traceTag, groupedTrackName, cookie) }
+    }
+
+    /** Emits an instant event on a track. */
+    @JvmStatic
+    @JvmOverloads
+    public fun instantForTrack(
+        traceTag: Long,
+        @CompileTimeConstant trackName: String,
+        sliceName: String,
+        category: PerfettoTrace.Category? = DEFAULT_CATEGORY,
+    ) {
+        if (category != null && category.isEnabled) {
+            val track = createPerfettoTrack(trackName)
+            PerfettoTrace.instant(category, sliceName).usingTrack(track).emit()
+            return
+        }
+        Trace.instantForTrack(traceTag, trackName, sliceName)
     }
 }

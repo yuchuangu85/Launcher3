@@ -32,9 +32,18 @@ import static com.android.app.animation.Interpolators.clampToProgress;
 import static com.android.internal.jank.Cuj.CUJ_LAUNCHER_RECENTS_TO_HOME;
 import static com.android.launcher3.AbstractFloatingView.TYPE_REBIND_SAFE;
 import static com.android.launcher3.BaseActivity.STATE_HANDLER_INVISIBILITY_FLAGS;
-import static com.android.launcher3.Flags.enableLowResThumbnailPreloading;
+import static com.android.launcher3.Flags.enableHomeTaskDismissHandling;
+import static com.android.launcher3.Flags.enableImprovedRecentsLifecycle;
+import static com.android.launcher3.Flags.gesturePapercutsPart1;
+import static com.android.launcher3.Flags.updateTrackpadGestureOverviewTransition;
 import static com.android.launcher3.LauncherAnimUtils.SUCCESS_TRANSITION_PROGRESS;
 import static com.android.launcher3.LauncherAnimUtils.VIEW_BACKGROUND_COLOR;
+import static com.android.launcher3.OverviewFlags.delayHandoffRecentsTargets;
+import static com.android.launcher3.OverviewFlags.enableHomeAsDefaultDeskForRecents;
+import static com.android.launcher3.OverviewFlags.enableOverviewPagination;
+import static com.android.launcher3.OverviewFlags.enableRecentsTransitionTuning;
+import static com.android.launcher3.OverviewFlags.enableTasksDragAndDropInOverview;
+import static com.android.launcher3.OverviewFlags.finishSyntheticTransitionInOverview;
 import static com.android.launcher3.QuickstepTransitionManager.RECENTS_LAUNCH_DURATION;
 import static com.android.launcher3.Utilities.EDGE_NAV_BAR;
 import static com.android.launcher3.Utilities.debugLog;
@@ -42,7 +51,6 @@ import static com.android.launcher3.Utilities.getTrimmedStackTrace;
 import static com.android.launcher3.Utilities.mapToRange;
 import static com.android.launcher3.Utilities.squaredHypot;
 import static com.android.launcher3.Utilities.squaredTouchSlop;
-import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_OVERVIEW_ACTIONS_SPLIT;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_OVERVIEW_ORIENTATION_CHANGED;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_TASK_CLEAR_ALL;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_TASK_LAUNCH_SWIPE_DOWN;
@@ -52,10 +60,11 @@ import static com.android.launcher3.touch.PagedOrientationHandler.CANVAS_TRANSLA
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
 import static com.android.launcher3.util.MultiPropertyFactory.MULTI_PROPERTY_VALUE;
-import static com.android.launcher3.util.OverviewReleaseFlags.enableOverviewPagination;
 import static com.android.launcher3.util.SystemUiController.UI_STATE_FULLSCREEN_TASK;
 import static com.android.quickstep.BaseContainerInterface.getTaskDimension;
+import static com.android.quickstep.GestureState.GestureEndTarget.RECENTS;
 import static com.android.quickstep.TaskUtils.checkCurrentOrManagedUserId;
+import static com.android.quickstep.TopTaskTracker.isHomeTask;
 import static com.android.quickstep.fallback.RecentsStateUtilsKt.toRecentsState;
 import static com.android.quickstep.util.ExternalDisplaysKt.isExternalDisplay;
 import static com.android.quickstep.util.LogUtils.splitFailureMessage;
@@ -65,9 +74,14 @@ import static com.android.quickstep.views.OverviewActionsView.HIDDEN_NON_ZERO_RO
 import static com.android.quickstep.views.OverviewActionsView.HIDDEN_NO_RECENTS;
 import static com.android.quickstep.views.OverviewActionsView.HIDDEN_NO_TASKS;
 import static com.android.quickstep.views.OverviewActionsView.HIDDEN_SPLIT_SELECT_ACTIVE;
+import static com.android.quickstep.views.RecentsViewUtils.DESKTOP_BACKGROUND_ALPHA;
+import static com.android.quickstep.views.RecentsViewUtils.DESKTOP_HEADER_ALPHA;
 import static com.android.quickstep.views.RecentsViewUtils.DESK_EXPLODE_PROGRESS;
+import static com.android.quickstep.views.RecentsViewUtils.ICON_SETTLED_PROGRESS_GESTURE;
 import static com.android.quickstep.views.TaskView.SPLIT_ALPHA;
-import static com.android.wm.shell.Flags.enableCreateAnyBubble;
+import static com.android.wm.shell.Flags.enableDeskLm;
+import static com.android.wm.shell.Flags.enablePipOnAnyAppSwitch;
+import static com.android.wm.shell.shared.GroupedTaskInfo.TYPE_DESK;
 
 import static java.util.Objects.requireNonNull;
 
@@ -79,16 +93,15 @@ import android.animation.PropertyValuesHolder;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.app.ActivityManager;
+import android.app.TaskInfo;
 import android.content.Context;
 import android.content.Intent;
 import android.content.LocusId;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
-import android.graphics.BlendMode;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
-import android.graphics.Point;
 import android.graphics.PointF;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -98,9 +111,6 @@ import android.os.SystemClock;
 import android.os.Trace;
 import android.os.UserHandle;
 import android.os.VibrationEffect;
-import android.text.Layout;
-import android.text.StaticLayout;
-import android.text.TextPaint;
 import android.util.ArraySet;
 import android.util.AttributeSet;
 import android.util.FloatProperty;
@@ -131,13 +141,11 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.UiThread;
 import androidx.annotation.VisibleForTesting;
-import androidx.core.graphics.ColorUtils;
 import androidx.core.view.ViewKt;
 import androidx.dynamicanimation.animation.SpringAnimation;
 
 import com.android.internal.jank.Cuj;
 import com.android.launcher3.AbstractFloatingView;
-import com.android.launcher3.BuildConfig;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Insettable;
 import com.android.launcher3.MotionEventsUtils;
@@ -149,10 +157,8 @@ import com.android.launcher3.anim.AnimatorListeners;
 import com.android.launcher3.anim.PendingAnimation;
 import com.android.launcher3.anim.SpringProperty;
 import com.android.launcher3.compat.AccessibilityManagerCompat;
-import com.android.launcher3.config.FeatureFlags;
 import com.android.launcher3.dagger.LauncherComponentProvider;
 import com.android.launcher3.desktop.DesktopRecentsTransitionController;
-import com.android.launcher3.deviceprofile.OverviewProfile;
 import com.android.launcher3.logger.LauncherAtom;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.model.data.ItemInfo;
@@ -178,7 +184,6 @@ import com.android.launcher3.util.ViewEx;
 import com.android.launcher3.util.ViewPool;
 import com.android.quickstep.BaseContainerInterface;
 import com.android.quickstep.GestureState;
-import com.android.quickstep.HighResLoadingState;
 import com.android.quickstep.OverviewCommandHelper;
 import com.android.quickstep.OverviewComponentObserver;
 import com.android.quickstep.RecentsAnimationController;
@@ -194,8 +199,10 @@ import com.android.quickstep.SystemUiProxy;
 import com.android.quickstep.TaskOverlayFactory;
 import com.android.quickstep.TaskViewUtils;
 import com.android.quickstep.TopTaskTracker;
+import com.android.quickstep.dragdrop.TaskViewDragController;
 import com.android.quickstep.fallback.RecentsState;
 import com.android.quickstep.orientation.RecentsPagedOrientationHandler;
+import com.android.quickstep.recents.ui.viewmodel.RecentsViewRenderableUpdater;
 import com.android.quickstep.recents.viewmodel.RecentsViewModel;
 import com.android.quickstep.split.SplitAnimationController.Companion.SplitAnimInitProps;
 import com.android.quickstep.split.SplitAnimationTimings;
@@ -204,7 +211,6 @@ import com.android.quickstep.util.ActiveGestureLog;
 import com.android.quickstep.util.ActiveGestureProtoLogProxy;
 import com.android.quickstep.util.AnimUtils;
 import com.android.quickstep.util.DesktopTask;
-import com.android.quickstep.util.FontUtils;
 import com.android.quickstep.util.GroupTask;
 import com.android.quickstep.util.LayoutUtils;
 import com.android.quickstep.util.RecentsOrientedState;
@@ -217,7 +223,7 @@ import com.android.quickstep.util.TaskViewSimulator;
 import com.android.quickstep.util.TaskVisualsChangeListener;
 import com.android.quickstep.util.TransformParams;
 import com.android.quickstep.util.VibrationConstants;
-import com.android.quickstep.window.RecentsWindowManager;
+import com.android.quickstep.window.RecentsSurfaceManager;
 import com.android.systemui.shared.recents.model.Task;
 import com.android.systemui.shared.recents.model.Task.TaskKey;
 import com.android.systemui.shared.recents.model.ThumbnailData;
@@ -228,6 +234,7 @@ import com.android.systemui.shared.system.TaskStackChangeListener;
 import com.android.systemui.shared.system.TaskStackChangeListeners;
 import com.android.wm.shell.common.pip.IPipAnimationListener;
 import com.android.wm.shell.common.pip.IPipAnimationListener.PipResources;
+import com.android.wm.shell.desktopmode.MoveToDeskResult;
 import com.android.wm.shell.shared.GroupedTaskInfo;
 import com.android.wm.shell.shared.desktopmode.DesktopModeTransitionSource;
 import com.android.wm.shell.shared.desktopmode.DesktopState;
@@ -236,6 +243,7 @@ import com.android.wm.shell.shared.split.SplitBounds;
 
 import kotlin.Unit;
 import kotlin.collections.CollectionsKt;
+import kotlin.sequences.Sequence;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -261,7 +269,6 @@ import javax.inject.Inject;
 public abstract class RecentsView<
         CONTAINER_TYPE extends Context & RecentsViewContainer & StatefulContainer<STATE_TYPE>,
         STATE_TYPE extends BaseState<STATE_TYPE>> extends PagedView implements Insettable,
-        HighResLoadingState.HighResLoadingStateChangedCallback,
         TaskVisualsChangeListener {
 
     protected static final String TAG = "RecentsView";
@@ -342,23 +349,6 @@ public abstract class RecentsView<
     public static final VibrationEffect SCROLL_VIBRATION_FALLBACK =
             VibrationConstants.EFFECT_TEXTURE_TICK;
     public static final int UNBOUND_TASK_VIEW_ID = -1;
-
-    /**
-     * Can be used to tint the color of the RecentsView to simulate a scrim that can views
-     * excluded from. Really should be a proper scrim.
-     */
-    private static final FloatProperty<RecentsView<?, ?>> COLOR_TINT =
-            new FloatProperty<>("colorTint") {
-                @Override
-                public void setValue(RecentsView recentsView, float v) {
-                    recentsView.setColorTint(v);
-                }
-
-                @Override
-                public Float get(RecentsView recentsView) {
-                    return recentsView.getColorTint();
-                }
-            };
 
     /**
      * Even though {@link TaskView} has distinct offsetTranslationX/Y and resistance property, they
@@ -492,8 +482,6 @@ public abstract class RecentsView<
 
     private static final float SIGNIFICANT_MOVE_SCREEN_WIDTH_PERCENTAGE = 0.15f;
 
-    private static final float FOREGROUND_SCRIM_TINT = 0.32f;
-
     protected final BaseContainerInterface<STATE_TYPE, ?> mContainerInterface;
     @Nullable
     protected RecentsAnimationController mRecentsAnimationController;
@@ -531,6 +519,7 @@ public abstract class RecentsView<
 
     protected final CONTAINER_TYPE mContainer;
     private final float mFastFlingVelocity;
+    private final float mFlingThresholdToShrinkTaskView;
     private final int mScrollHapticMinGapMillis;
     private final int mSplitPlaceholderSize;
     private final int mSplitPlaceholderInset;
@@ -583,16 +572,8 @@ public abstract class RecentsView<
     // The GestureEndTarget that is still in progress.
     @Nullable
     protected GestureState.GestureEndTarget mCurrentGestureEndTarget;
-
-    private float mColorTint;
-    private final int mTintingColor;
-    @Nullable
-    private ObjectAnimator mTintingAnimator;
-
     private int mOverScrollShift = 0;
     private long mScrollLastHapticTimestamp;
-
-    private int mKeyboardTaskFocusSnapAnimationDuration;
 
     protected Map<TaskView, Integer> mTaskViewsDismissPrimaryTranslations = new HashMap<>();
 
@@ -614,6 +595,9 @@ public abstract class RecentsView<
             TaskView taskView = getTaskViewByTaskId(taskId);
             if (taskView != null) {
                 removeView(taskView);
+                if (enableImprovedRecentsLifecycle()) {
+                    clearAndRecycleTaskView(taskView);
+                }
             }
         }
 
@@ -663,11 +647,9 @@ public abstract class RecentsView<
         @Override
         public void onActivityRestartAttempt(ActivityManager.RunningTaskInfo task,
                 boolean homeTaskVisible, boolean clearedTask, boolean wasVisible) {
-            if (enableCreateAnyBubble()) {
-                if (BubbleHelper.isAppBubbleTask(task) && mHandleTaskStackChanges) {
-                    // Remove task from recents if it moved to a bubble, but keep it running
-                    dismissTask(task.taskId, /* removeTask= */ false);
-                }
+            if (BubbleHelper.isAppBubbleTask(task) && mHandleTaskStackChanges) {
+                // Remove task from recents if it moved to a bubble, but keep it running
+                dismissTask(task.taskId, /* removeTask= */ false);
             }
         }
 
@@ -694,6 +676,10 @@ public abstract class RecentsView<
      * {@link #mTaskViewIdCount}.
      */
     protected int mRunningTaskViewId = -1;
+
+    // The top task when entering Overview. Used for returning to the entry point.
+    @Nullable
+    private GroupedTaskInfo mEntryTaskInfo = null;
     private int mTaskViewIdCount;
     protected boolean mRunningTaskTileHidden;
 
@@ -701,7 +687,7 @@ public abstract class RecentsView<
     private boolean mRunningTaskShowScreenshot = false;
     private float mRunningTaskAttachAlpha;
 
-    private boolean mOverviewStateEnabled;
+    protected boolean mOverviewStateEnabled;
     private boolean mHandleTaskStackChanges;
     private boolean mTouchDownToStartHome;
     private final float mSquaredTouchSlop;
@@ -727,23 +713,16 @@ public abstract class RecentsView<
     protected boolean mLoadPlanEverApplied;
 
     // Variables for empty state
-    @Nullable private ViewGroup mEmptyRecentsMessageView;
-    private Drawable mEmptyIcon;
-    private CharSequence mEmptyMessage;
-    private TextPaint mEmptyMessagePaint;
-    private Point mLastMeasureSize = new Point();
-    private int mEmptyMessagePadding;
+    private EmptyRecentsMessageView mEmptyRecentsMessageView;
     private boolean mShowEmptyMessage;
     @Nullable
     private OnEmptyMessageUpdatedListener mOnEmptyMessageUpdatedListener;
-    @Nullable
-    private Layout mEmptyTextLayout;
 
     /**
      * Placeholder view indicating where the first split screen selected app will be placed
      */
     @Nullable
-    protected SplitSelectStateController mSplitSelectStateController;
+    private SplitSelectStateController mSplitSelectStateController;
 
     /**
      * The first task that split screen selection was initiated with. When split select state is
@@ -838,17 +817,23 @@ public abstract class RecentsView<
     @Inject TopTaskTracker mTopTaskTracker;
     @Inject VibratorWrapper mVibratorWrapper;
     @Inject RecentsOrientedState mOrientationState;
+    @Inject TaskViewUtils mTaskViewUtils;
 
     // Package-private for Dagger only, should not use directly
     @VisibleForTesting
     @Inject RecentsViewUtils.Factory mUtilsFactory;
     @VisibleForTesting
     @Inject RecentsDismissUtils.Factory mDismissUtilsFactory;
+    @VisibleForTesting
+    @Inject TaskViewDragController.Factory mTaskViewDragControllerFactory;
+    @VisibleForTesting
+    @Inject RecentsViewRenderableUpdater.Factory mRenderableUpdaterFactory;
+    protected final RecentsViewScrollEffects mScrollEffects;
 
-    protected final RecentsViewUtils mUtils;
+    protected RecentsViewUtils mUtils;
     protected final RecentsDismissUtils mDismissUtils;
-
-    private final boolean mIsMultipleDesktopFrontendEnabled;
+    protected final RecentsViewRenderableUpdater mRenderableUpdater;
+    @Nullable private TaskViewDragController mTaskViewDragController;
 
     private final Matrix mTmpMatrix = new Matrix();
 
@@ -870,8 +855,13 @@ public abstract class RecentsView<
         mContainerInterface = mContainer.getContainerInterface();
 
         initialiseInjectables();
+        mScrollEffects = new RecentsViewScrollEffects(this);
         mUtils = mUtilsFactory.create(this);
         mDismissUtils = mDismissUtilsFactory.create(this);
+        mRenderableUpdater = mRenderableUpdaterFactory.create(this, mUtils);
+        if (enableTasksDragAndDropInOverview()) {
+            mTaskViewDragController = mTaskViewDragControllerFactory.create(this);
+        }
 
         mOrientationState.setRotationChangeListener(this::animateRecentsRotationInPlace);
         final int rotation = mContainer.getDisplay().getRotation();
@@ -881,14 +871,13 @@ public abstract class RecentsView<
                 .getInteger(R.integer.recentsScrollHapticMinGapMillis);
         mFastFlingVelocity = getResources()
                 .getDimensionPixelSize(R.dimen.recents_fast_fling_velocity);
-
+        mFlingThresholdToShrinkTaskView = getResources()
+                .getDimensionPixelSize(R.dimen.recents_min_speed_to_reduce_highlight);
         mClearAllButton = (ClearAllButton) LayoutInflater.from(context)
                 .inflate(R.layout.overview_clear_all_button, this, false);
         mClearAllButton.setOnClickListener(this::dismissAllTasks);
 
-        mIsMultipleDesktopFrontendEnabled = mDesktopState.isDesktopModeSupportedOnDisplay(
-                mContainer.getDisplay());
-        if (mIsMultipleDesktopFrontendEnabled) {
+        if (mUtils.isDesktopModeSupported()) {
             mAddDesktopButton = (AddDesktopButton) LayoutInflater.from(context).inflate(
                     R.layout.overview_add_desktop_button, this, false);
             mAddDesktopButton.setOnClickListener(view -> {
@@ -898,6 +887,13 @@ public abstract class RecentsView<
                     button.setContentVisibility(/* toVisible= */ true, /* animate= */ true);
                 });
             });
+            if (enableDeskLm()) {
+                // TODO: b/534241712 - Integrate Create AI Desk in Carousel
+                mAddDesktopButton.setOnLongClickListener(view -> {
+                    Toast.makeText(getContext(), "DeskLM Long Click", Toast.LENGTH_SHORT).show();
+                    return true;
+                });
+            }
 
             // Update its visibility based on whether we can create a desk or not.
             mUtils.onCanCreateDesksChanged(
@@ -931,11 +927,6 @@ public abstract class RecentsView<
                 R.dimen.transient_taskbar_clamped_offset_bound);
 
         mTaskOverlayFactory = LauncherComponentProvider.get(context).getTaskOverlayFactory();
-
-        // Initialize quickstep specific cache params here, as this is constructed only once
-        mContainer.getViewCache().setCacheSize(R.layout.digital_wellbeing_toast, 5);
-
-        mTintingColor = getForegroundScrimDimColor(context);
     }
 
     protected abstract void initialiseInjectables();
@@ -964,9 +955,14 @@ public abstract class RecentsView<
         // Draw overscroll
         if (mAllowOverScroll && (!mEdgeGlowRight.isFinished() || !mEdgeGlowLeft.isFinished())) {
             final int restoreCount = canvas.save();
-
             int primarySize = getPagedOrientationHandler().getPrimaryValue(getWidth(), getHeight());
-            int scroll = OverScroll.dampedScroll(getUndampedOverScrollShift(), primarySize);
+            int scroll = gesturePapercutsPart1()
+                    // Only damp the scroll if we have an ongoing quick switch gesture animation
+                    && isGestureAnimationOngoing()
+                    && !(mCurrentGestureEndTarget != null
+                    && mCurrentGestureEndTarget.isForQuickSwitch)
+                            ? Math.round(getUndampedOverScrollShift())
+                            : OverScroll.dampedScroll(getUndampedOverScrollShift(), primarySize);
             getPagedOrientationHandler().setPrimary(canvas, CANVAS_TRANSLATE, scroll);
 
             if (mOverScrollShift != scroll) {
@@ -1034,16 +1030,15 @@ public abstract class RecentsView<
         updateTaskStackListenerState();
     }
 
-    public void init(OverviewActionsView actionsView, SplitSelectStateController splitController,
+    public void init(OverviewActionsView actionsView,
+            SplitSelectStateController splitController,
             @Nullable DesktopRecentsTransitionController desktopRecentsTransitionController,
             SurfaceTransactionApplier surfaceTransactionApplier,
-            @Nullable ViewGroup emptyRecentsMessageView) {
+            @NonNull EmptyRecentsMessageView emptyRecentsMessageView) {
         // OverviewActionsView related.
         mIs3PLauncher = !mOverviewComponentObserver.isHomeAndOverviewSame();
         mActionsView = actionsView;
         mActionsView.updateHiddenFlags(HIDDEN_NO_TASKS, !hasTaskViews());
-        // Update flags for 1p/3p launchers
-        mActionsView.updateFor3pLauncher(mIs3PLauncher);
 
         // RecentsViewContainer provided dependencies.
         mSplitSelectStateController = splitController;
@@ -1054,26 +1049,14 @@ public abstract class RecentsView<
 
         // Empty Recents related.
         mEmptyRecentsMessageView = emptyRecentsMessageView;
-        if (mEmptyRecentsMessageView != null) {
-            updateEmptyMessageConfiguration();
-        } else {
-            mEmptyIcon = mContext.getDrawable(R.drawable.ic_view_carousel);
-            mEmptyIcon.setCallback(this);
-            mEmptyMessage = mContext.getText(R.string.recents_empty_message);
-            mEmptyMessagePaint = new TextPaint();
-            mEmptyMessagePadding = getResources().getDimensionPixelSize(
-                    R.dimen.recents_empty_message_text_padding);
-            mEmptyMessagePaint.setColor(
-                    getResources().getColor(R.color.materialColorOnSurface, mContext.getTheme()));
-            mEmptyMessagePaint.setTextSize(getResources()
-                    .getDimension(R.dimen.recents_empty_message_text_size));
-            mEmptyMessagePaint.setTypeface(FontUtils.getTypeFace(getResources()));
-            mEmptyMessagePaint.setAntiAlias(true);
-            setWillNotDraw(false);
-        }
+        updateEmptyMessageConfiguration();
         ViewEx.registerLifecycleTask(this,
                 () -> mSystemUiProxy.getPipAnimationListeners().register(mIPipAnimationListener));
         updateEmptyMessage();
+    }
+
+    public EmptyRecentsMessageView getEmptyRecentsMessageView() {
+        return mEmptyRecentsMessageView;
     }
 
     public SplitSelectStateController getSplitSelectController() {
@@ -1099,9 +1082,6 @@ public abstract class RecentsView<
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         updateTaskStackListenerState();
-        if (!enableLowResThumbnailPreloading()) {
-            mRecentsModel.getThumbnailCache().getHighResLoadingState().addCallback(this);
-        }
         TaskStackChangeListeners.getInstance().registerTaskStackListener(mTaskStackListener);
         runActionOnRemoteHandles(remoteTargetHandle -> remoteTargetHandle.getTransformParams()
                 .setSyncTransactionApplier(mSyncTransactionApplier));
@@ -1113,7 +1093,7 @@ public abstract class RecentsView<
         mOrientationState.initListeners();
         mTaskOverlayFactory.initListeners();
         mSplitSelectStateController.registerSplitListener(mSplitSelectionListener);
-        if (mIsMultipleDesktopFrontendEnabled) {
+        if (mUtils.isDesktopModeSupported()) {
             mDesktopVisibilityController.registerDesktopVisibilityListener(mUtils);
         }
     }
@@ -1123,9 +1103,6 @@ public abstract class RecentsView<
         super.onDetachedFromWindow();
 
         updateTaskStackListenerState();
-        if (!enableLowResThumbnailPreloading()) {
-            mRecentsModel.getThumbnailCache().getHighResLoadingState().removeCallback(this);
-        }
         TaskStackChangeListeners.getInstance().unregisterTaskStackListener(mTaskStackListener);
         mSyncTransactionApplier = null;
         runActionOnRemoteHandles(remoteTargetHandle -> remoteTargetHandle.getTransformParams()
@@ -1137,7 +1114,7 @@ public abstract class RecentsView<
         mOrientationState.destroyListeners();
         mTaskOverlayFactory.removeListeners();
         mSplitSelectStateController.unregisterSplitListener(mSplitSelectionListener);
-        if (mIsMultipleDesktopFrontendEnabled) {
+        if (mUtils.isDesktopModeSupported()) {
             mDesktopVisibilityController.unregisterDesktopVisibilityListener(mUtils);
         }
         mTaskLaunchListener = null;
@@ -1162,20 +1139,23 @@ public abstract class RecentsView<
     public void onViewRemoved(View child) {
         traceBegin(Trace.TRACE_TAG_APP, "RecentsView.onViewRemoved");
         super.onViewRemoved(child);
-        // Clear the task data for the removed child if it was visible unless:
-        // - It's the initial taskview for entering split screen, we only pretend to dismiss the
-        // task
-        // - It's the running task to be moved to the front, we immediately re-add the task
         if (child instanceof TaskView) {
             mTaskViewCount = Math.max(0, --mTaskViewCount);
-            if (child != mSplitHiddenTaskView && child != mMovingTaskView) {
+            if (!enableImprovedRecentsLifecycle()
+                    && child != mSplitHiddenTaskView && child != mMovingTaskView) {
+                // Clear the task data for the removed child if it was visible unless:
+                // - It's the initial taskview for entering split screen, we only pretend to dismiss
+                // the task
+                // - It's the running task to be moved to the front, we immediately re-add the task
                 clearAndRecycleTaskView((TaskView) child);
             }
         }
+        mRecentsViewModel.updateCanDismissDesktopTask(mUtils.canDismissDesktopTaskViews());
         traceEnd(Trace.TRACE_TAG_APP);
     }
 
-    private void clearAndRecycleTaskView(TaskView taskView) {
+    /** Recycles any type of TaskView */
+    public void clearAndRecycleTaskView(TaskView taskView) {
         if (taskView instanceof GroupedTaskView) {
             mGroupedTaskViewPool.recycle((GroupedTaskView) taskView);
         } else if (taskView instanceof DesktopTaskView) {
@@ -1204,16 +1184,8 @@ public abstract class RecentsView<
         // child direction back to match system settings.
         child.setLayoutDirection(mIsRtl ? View.LAYOUT_DIRECTION_LTR : View.LAYOUT_DIRECTION_RTL);
         mActionsView.updateHiddenFlags(HIDDEN_NO_TASKS, !hasTaskViews());
-        if (mEmptyRecentsMessageView == null) {
-            updateEmptyMessage();
-        }
+        mRecentsViewModel.updateCanDismissDesktopTask(mUtils.canDismissDesktopTaskViews());
         traceEnd(Trace.TRACE_TAG_APP);
-    }
-
-    @Override
-    public void draw(Canvas canvas) {
-        maybeDrawEmptyMessage(canvas);
-        super.draw(canvas);
     }
 
     @Override
@@ -1245,9 +1217,13 @@ public abstract class RecentsView<
         mTaskLaunchListener = taskLaunchListener;
     }
 
-    public void onTaskLaunchedInLiveTileMode() {
+    /**
+     * Called when a task from RecentsView gets launched in live tile mode.
+     * @param task The launched task.
+     */
+    public void onTaskLaunchedInLiveTileMode(GroupTask task) {
         if (mTaskLaunchListener != null) {
-            mTaskLaunchListener.onTaskLaunched();
+            mTaskLaunchListener.onTaskLaunched(task);
             mTaskLaunchListener = null;
         }
     }
@@ -1297,6 +1273,7 @@ public abstract class RecentsView<
     public void launchSideTaskInLiveTileMode(int taskId, RemoteAnimationTarget[] apps,
             RemoteAnimationTarget[] wallpaper, RemoteAnimationTarget[] nonApps,
             @Nullable TransitionInfo transitionInfo) {
+        Log.d(TAG, "launchSideTaskInLiveTileMode - taskId: " + taskId);
         AnimatorSet anim = new AnimatorSet();
         TaskView taskView = getTaskViewByTaskId(taskId);
         if (taskView == null
@@ -1345,20 +1322,24 @@ public abstract class RecentsView<
                 @Override
                 public void onAnimationEnd(Animator animation) {
                     finishRecentsAnimation(false /* toRecents */, true /*shouldPip*/, () -> {
-                        if (mContainer instanceof RecentsWindowManager recentsWindowManager) {
-                            recentsWindowManager.getStateManager().moveToRestState();
+                        if (mContainer instanceof RecentsSurfaceManager recentsSurfaceManager) {
+                            recentsSurfaceManager.getStateManager().moveToRestState();
                         }
                     });
                 }
             });
-            if (mUtils.isTaskLaunchingInFreeFromWindow(taskId, apps)) {
+            if (mUtils.isTaskLaunchingInFreeFromWindow(taskId, apps)
+                    && getRunningTaskView() instanceof DesktopTaskView desktopTaskView) {
                 Log.d(TAG,
-                        "launchSideTaskInLiveTileMode - return to desktop due to freeform task "
-                                + "launching");
-                returnToDesktop();
+                        "launchSideTaskInLiveTileMode - taskId: " + taskId
+                                + " return to desktop due to freeform task launching");
+                if (!isTaskViewVisible(desktopTaskView)) {
+                    snapToPageImmediately(indexOfChild(desktopTaskView));
+                }
+                desktopTaskView.launchWithAnimation();
             }
         } else {
-            TaskViewUtils.composeRecentsLaunchAnimator(anim, taskView, apps, wallpaper, nonApps,
+            mTaskViewUtils.composeRecentsLaunchAnimator(anim, taskView, apps, wallpaper, nonApps,
                     true /* launcherClosing */, getStateManager(), this,
                     getDepthController(), transitionInfo, /* appearedTaskId= */ taskId);
         }
@@ -1649,9 +1630,10 @@ public abstract class RecentsView<
                 }
                 break;
             case MotionEvent.ACTION_DOWN:
-                // Touch down anywhere but the deadzone around the visible clear all button and
-                // between the task views will start home on touch up
-                if (!isHandlingTouch() && !isModal()) {
+                // If RecentsView is interactive, touch down anywhere but the deadzone around
+                // the visible clear all button and between the task views will start home on
+                // touch up
+                if (isInteractive() && !isHandlingTouch()) {
                     if (mShowEmptyMessage) {
                         mTouchDownToStartHome = true;
                     } else {
@@ -1871,9 +1853,11 @@ public abstract class RecentsView<
         // TaskIds will no longer be valid after remove and re-add, clearing mTopRowIdSet.
         mAnyTaskHasBeenDismissed = false;
         mTopRowIdSet.clear();
-        traceBegin(Trace.TRACE_TAG_APP, "RecentsView.applyLoadPlan.removeAllViews");
-        removeAllViews();
-        traceEnd(Trace.TRACE_TAG_APP);
+        if (!enableImprovedRecentsLifecycle()) {
+            traceBegin(Trace.TRACE_TAG_APP, "RecentsView.applyLoadPlan.removeAllViews");
+            removeAllViews();
+            traceEnd(Trace.TRACE_TAG_APP);
+        }
         // If we are entering Overview as a result of initiating a split from somewhere else
         // (e.g. split from Home), we need to make sure the staged app is not drawn as a thumbnail.
         int stagedTaskIdToBeRemoved;
@@ -1884,62 +1868,69 @@ public abstract class RecentsView<
             stagedTaskIdToBeRemoved = INVALID_TASK_ID;
         }
 
-        // Clear out desktop view if it is set
+        if (enableImprovedRecentsLifecycle()) {
+            traceBegin(Trace.TRACE_TAG_APP, "RecentsView.applyLoadPlan.updateRenderables");
+            mRenderableUpdater.update(taskGroups, stagedTaskIdToBeRemoved);
+            traceEnd(Trace.TRACE_TAG_APP);
+        } else {
+            // Clear out desktop view if it is set
 
-        // Move Desktop Tasks to the end of the list
-        taskGroups = mUtils.sortDesktopTasksToFront(taskGroups);
+            // Move Desktop Tasks to the end of the list
+            taskGroups = mUtils.sortDesktopTasksToFront(taskGroups);
 
-        if (mAddDesktopButton != null) {
-            // Add `mAddDesktopButton` as the first child.
-            addView(mAddDesktopButton);
-        }
-        traceBegin(Trace.TRACE_TAG_APP, "RecentsView.applyLoadPlan.forLoop");
-
-        // Add views as children based on whether it's grouped or single task. Looping through
-        // taskGroups backwards populates the thumbnail grid from least recent to most recent.
-        for (int i = taskGroups.size() - 1; i >= 0; i--) {
-            GroupTask groupTask = taskGroups.get(i);
-            boolean containsStagedTask = stagedTaskIdToBeRemoved != INVALID_TASK_ID
-                    && groupTask.containsTask(stagedTaskIdToBeRemoved);
-            boolean shouldSkipGroupTask = containsStagedTask && groupTask instanceof SingleTask;
-
-            if ((isSplitSelectionActive() && groupTask.taskViewType == TaskViewType.DESKTOP)
-                    || shouldSkipGroupTask) {
-                // To avoid these tasks from being chosen as the app pair, the creation of a
-                // TaskView is bypassed. The staged task is already selected for the app pair,
-                // and the Desktop task should be hidden when selecting a pair.
-                continue;
+            if (mAddDesktopButton != null) {
+                // Add `mAddDesktopButton` as the first child.
+                addView(mAddDesktopButton);
             }
+            traceBegin(Trace.TRACE_TAG_APP, "RecentsView.applyLoadPlan.forLoop");
 
-            // If we need to remove half of a pair of tasks, force a TaskView with Type.SINGLE
-            // to be a temporary container for the remaining task.
-            traceBegin(Trace.TRACE_TAG_APP, "RecentsView.applyLoadPlan.forLoop.createTaskView");
-            TaskView taskView = getTaskViewFromPool(
-                    containsStagedTask ? TaskViewType.SINGLE : groupTask.taskViewType);
-            traceEnd(Trace.TRACE_TAG_APP);
-            traceBegin(Trace.TRACE_TAG_APP, "RecentsView.applyLoadPlan.forLoop.bind");
-            if (taskView instanceof GroupedTaskView groupedTaskView) {
-                groupedTaskView.bind((SplitTask) groupTask, mOrientationState, mTaskOverlayFactory);
-            } else if (taskView instanceof DesktopTaskView desktopTaskView) {
-                desktopTaskView.bind((DesktopTask) groupTask, mOrientationState,
-                        mTaskOverlayFactory);
-            } else if (groupTask instanceof SplitTask splitTask) {
-                Task task = splitTask.getTopLeftTask().key.id == stagedTaskIdToBeRemoved
-                        ? splitTask.getBottomRightTask()
-                        : splitTask.getTopLeftTask();
-                taskView.bind(new SingleTask(task), mOrientationState, mTaskOverlayFactory);
-            } else {
-                taskView.bind((SingleTask) groupTask, mOrientationState, mTaskOverlayFactory);
+            // Add views as children based on whether it's grouped or single task. Looping through
+            // taskGroups backwards populates the thumbnail grid from least recent to most recent.
+            for (int i = taskGroups.size() - 1; i >= 0; i--) {
+                GroupTask groupTask = taskGroups.get(i);
+                boolean containsStagedTask = stagedTaskIdToBeRemoved != INVALID_TASK_ID
+                        && groupTask.containsTask(stagedTaskIdToBeRemoved);
+                boolean shouldSkipGroupTask = containsStagedTask && groupTask instanceof SingleTask;
+
+                if ((isSplitSelectionActive() && groupTask.taskViewType == TaskViewType.DESKTOP)
+                        || shouldSkipGroupTask) {
+                    // To avoid these tasks from being chosen as the app pair, the creation of a
+                    // TaskView is bypassed. The staged task is already selected for the app pair,
+                    // and the Desktop task should be hidden when selecting a pair.
+                    continue;
+                }
+
+                // If we need to remove half of a pair of tasks, force a TaskView with Type.SINGLE
+                // to be a temporary container for the remaining task.
+                traceBegin(Trace.TRACE_TAG_APP, "RecentsView.applyLoadPlan.forLoop.createTaskView");
+                TaskView taskView = getTaskViewFromPool(
+                        containsStagedTask ? TaskViewType.SINGLE : groupTask.taskViewType);
+                traceEnd(Trace.TRACE_TAG_APP);
+                traceBegin(Trace.TRACE_TAG_APP, "RecentsView.applyLoadPlan.forLoop.bind");
+                if (taskView instanceof GroupedTaskView groupedTaskView) {
+                    groupedTaskView
+                            .bind((SplitTask) groupTask, mOrientationState, mTaskOverlayFactory);
+                } else if (taskView instanceof DesktopTaskView desktopTaskView) {
+                    desktopTaskView.bind((DesktopTask) groupTask, mOrientationState,
+                            mTaskOverlayFactory);
+                } else if (groupTask instanceof SplitTask splitTask) {
+                    Task task = splitTask.getTopLeftTask().key.id == stagedTaskIdToBeRemoved
+                            ? splitTask.getBottomRightTask()
+                            : splitTask.getTopLeftTask();
+                    taskView.bind(new SingleTask(task), mOrientationState, mTaskOverlayFactory);
+                } else {
+                    taskView.bind((SingleTask) groupTask, mOrientationState, mTaskOverlayFactory);
+                }
+                traceEnd(Trace.TRACE_TAG_APP);
+                traceBegin(Trace.TRACE_TAG_APP, "RecentsView.applyLoadPlan.forLoop.addTaskView");
+                addView(taskView);
+                traceEnd(Trace.TRACE_TAG_APP);
             }
+            // For loop end trace
             traceEnd(Trace.TRACE_TAG_APP);
-            traceBegin(Trace.TRACE_TAG_APP, "RecentsView.applyLoadPlan.forLoop.addTaskView");
-            addView(taskView);
-            traceEnd(Trace.TRACE_TAG_APP);
-        }
-        // For loop end trace
-        traceEnd(Trace.TRACE_TAG_APP);
 
-        addView(mClearAllButton);
+            addView(mClearAllButton);
+        }
 
         traceBegin(Trace.TRACE_TAG_APP, "RecentsView.applyLoadPlan.layouts");
         updateTaskSize();
@@ -2014,12 +2005,23 @@ public abstract class RecentsView<
         return mTaskModalness > 0;
     }
 
+    /**
+     * Returns true if the RecentsView is interactive.
+     */
+    public boolean isInteractive() {
+        return mUtils.isInteractive();
+    }
+
     protected void removeAllTaskViews() {
         // This handles an edge case where applyLoadPlan happens during a gesture when the only
         // Task is one with excludeFromRecents, in which case we should not remove it.
-        CollectionsKt
-                .filter(getTaskViews(), taskView -> !isGestureActive() || !taskView.isRunningTask())
-                .forEach(this::removeView);
+        List<TaskView> toRemove = CollectionsKt
+                .filter(getTaskViews(),
+                        taskView -> !isGestureAnimationOngoing() || !taskView.isRunningTask());
+        toRemove.forEach(this::removeView);
+        if (enableImprovedRecentsLifecycle()) {
+            toRemove.forEach(this::clearAndRecycleTaskView);
+        }
         if (!hasTaskViews()) {
             removeView(mAddDesktopButton);
             removeView(mClearAllButton);
@@ -2059,6 +2061,14 @@ public abstract class RecentsView<
         return getTaskViewCount() - mTopRowIdSet.size();
     }
 
+    public int getTaskWidth() {
+        return mTaskWidth;
+    }
+
+    public int getTaskHeight() {
+        return mTaskHeight;
+    }
+
     protected void onTaskStackUpdated() {
         // Lazily update the empty message only when the task stack is reapplied
         updateEmptyMessage();
@@ -2072,9 +2082,21 @@ public abstract class RecentsView<
         taskView.setModalness(mTaskModalness);
         taskView.setTaskThumbnailSplashAlpha(mTaskThumbnailSplashAlpha);
         taskView.setBorderEnabled(mBorderEnabled);
+        taskView.getPrimarySplitTranslationProperty().set(
+                taskView, mTaskViewsPrimarySplitTranslation);
+        if (taskView != mSplitHiddenTaskView || taskView.containsMultipleTasks()) {
+            taskView.getSecondarySplitTranslationProperty().set(
+                    taskView, mTaskViewsSecondarySplitTranslation);
+        }
 
         if (taskView instanceof DesktopTaskView desktopTaskView) {
             desktopTaskView.setExplodeProgress(mUtils.getDeskExplodeProgress());
+            if (enableRecentsTransitionTuning()) {
+                desktopTaskView.setDesktopBackgroundAlpha(mUtils.getDesktopBackgroundAlpha());
+            }
+            if (updateTrackpadGestureOverviewTransition()) {
+                desktopTaskView.setHeaderAlpha(mUtils.getDesktopHeaderAlpha());
+            }
         }
     }
 
@@ -2104,7 +2126,6 @@ public abstract class RecentsView<
         // Update the set of visible task's data
         loadVisibleTaskData();
         setTaskModalness(0);
-        setColorTint(0);
     }
 
     public void setFullscreenProgress(float fullscreenProgress) {
@@ -2115,7 +2136,7 @@ public abstract class RecentsView<
         mClearAllButton.setFullscreenProgress(fullscreenProgress);
 
         // Fade out the actions view quickly (0.1 range)
-        mActionsView.getFullscreenAlpha().updateValue(
+        mActionsView.getFullscreenAlpha().setValue(
                 mapToRange(fullscreenProgress, 0, 0.1f, 1f, 0f, LINEAR));
     }
 
@@ -2189,6 +2210,7 @@ public abstract class RecentsView<
                 HIDDEN_NON_ZERO_ROTATION,
                 mOrientationState.shouldHideActionButtons()
         );
+        mActionsView.updateOrientationState(mOrientationState);
 
         // Recalculate DeviceProfile dependent layout.
         updateSizeAndPadding();
@@ -2324,6 +2346,13 @@ public abstract class RecentsView<
                 outRect, getPagedOrientationHandler());
     }
 
+    /**
+     * Returns a sequence of visible task views with their corresponding index.
+     */
+    public Sequence<kotlin.Pair<Integer, TaskView>> getVisibleTaskViewsWithIndex() {
+        return mUtils.getVisibleTaskViewsWithIndex();
+    }
+
     @Override
     protected boolean computeScrollHelper() {
         boolean scrolling = super.computeScrollHelper();
@@ -2331,23 +2360,25 @@ public abstract class RecentsView<
         updateCurveProperties();
         if (scrolling || isHandlingTouch()) {
             if (scrolling) {
+                float currScrollerVelocity = mScroller.getCurrVelocity();
                 // Check if we are flinging quickly to disable high res thumbnail loading
-                isFlingingFast = mScroller.getCurrVelocity() > mFastFlingVelocity;
+                isFlingingFast = currScrollerVelocity > mFastFlingVelocity;
+                mScrollEffects.setFlingingFastToShrinkTaskView(
+                        currScrollerVelocity > mFlingThresholdToShrinkTaskView);
+            } else {
+                mScrollEffects.setFlingingFastToShrinkTaskView(false);
             }
 
             // After scrolling, update the visible task's data
             loadVisibleTaskData();
 
             recalculateTaskViewScreenEdgeIntersections();
+        } else {
+            mScrollEffects.setFlingingFastToShrinkTaskView(false);
         }
 
         // Update the high res thumbnail loader state
-        if (enableLowResThumbnailPreloading()) {
-            mRecentsViewModel.setHighResThumbnailsRequired(!isFlingingFast);
-        } else {
-            mRecentsModel.getThumbnailCache().getHighResLoadingState().setFlingingFast(
-                    isFlingingFast);
-        }
+        mRecentsViewModel.setHighResThumbnailsRequired(!isFlingingFast);
         return scrolling;
     }
 
@@ -2359,7 +2390,7 @@ public abstract class RecentsView<
         final boolean showAsGrid = showAsGrid();
         final boolean showAsFullscreen = showAsFullscreen();
 
-        getTaskViews().forEachWithIndexInParent((index, taskView) -> {
+        mUtils.forEachTaskViewsWithIndexInParent((index, taskView) -> {
             float taskSize = pagedOrientationHandler.getMeasuredSize(taskView)
                     * taskView.getSizeAdjustment(showAsFullscreen);
             float taskStart = (pagedOrientationHandler.getChildStart(taskView)
@@ -2388,13 +2419,23 @@ public abstract class RecentsView<
         mClearAllButton.onRecentsViewScroll(scroll, mOverviewGridEnabled);
 
         // Clear all button alpha was set by the previous line.
-        mActionsView.getIndexScrollAlpha().updateValue(1 - mClearAllButton.getScrollAlpha());
+        mActionsView.getIndexScrollAlpha().setValue(1 - mClearAllButton.getScrollAlpha());
+        mUtils.updateCurvedPropertiesForHandheld();
     }
+
 
     @Override
     protected int getDestinationPage(int scaledScroll) {
         if (!mContainer.getDeviceProfile().getDeviceProperties().isLargeScreen()) {
-            return super.getDestinationPage(scaledScroll);
+            int destinationPage = super.getDestinationPage(scaledScroll);
+            int homeTaskIndex = getHomeTaskIndex();
+            if (enableHomeTaskDismissHandling()
+                    && homeTaskIndex != INVALID_PAGE
+                    && destinationPage == homeTaskIndex) {
+                // Use the next task since it will take the home task's spot
+                return getTaskViewAt(homeTaskIndex + 1) != null ? homeTaskIndex + 1 : INVALID_PAGE;
+            }
+            return destinationPage;
         }
         if (!isPageScrollsInitialized()) {
             Log.e(TAG,
@@ -2434,16 +2475,6 @@ public abstract class RecentsView<
             return;
         }
         mRecentsViewModel.updateVisibleTasks(mUtils.getVisibleTaskIds());
-    }
-
-    @Override
-    public void onHighResLoadingStateChanged(boolean enabled) {
-        if (enableLowResThumbnailPreloading()) return;
-
-        // Preload cache so when user goes to overview, the task thumbnails appear without delay
-        if (mRecentsViewModel.getVisibleTaskIds().isEmpty()) {
-            mRecentsModel.preloadCacheIfNeeded();
-        }
     }
 
     public void startHome() {
@@ -2501,10 +2532,14 @@ public abstract class RecentsView<
         mIgnoreResetTaskId = -1;
         mAppliedTaskListChangeId = -1;
         mAnyTaskHasBeenDismissed = false;
+        mEntryTaskInfo = null;
         setTaskIconVisible(true);
         setActiveGestureGroupedTaskInfo(null);
         if (mAddDesktopButton != null) {
             mAddDesktopButton.setGestureAlpha(1f);
+        }
+        if (mTaskViewDragController != null) {
+            mTaskViewDragController.reset();
         }
         setKeyboardFocusTask(KeyboardFocusTask.Unfocused.INSTANCE);
 
@@ -2525,12 +2560,18 @@ public abstract class RecentsView<
         setEnableDrawingLiveTile(false);
         mBlurUtils.setDrawLiveTileBelowRecents(false);
         mClearAllButton.setSplitSelectionActive(false);
+        if (!enableImprovedRecentsLifecycle()) {
+            // TODO(b/391842220): This should not need to be explicitly called from here. When TVs
+            //  are added and removed with the RecentsView lifecycle, this can be removed.
+            //  This is was added because without it cancelling jobs was happening after work was
+            //  scheduled for those jobs resulting in delays.
+            mUtils.getTaskViews().forEach(TaskView::cancelJobs);
+        }
 
-        // TODO(b/391842220): This should not need to be explicitly called from here. When TVs
-        //  are added and removed with the RecentsView lifecycle, this can be removed.
-        //  This is was added because without it cancelling jobs was happening after work was
-        //  scheduled for those jobs resulting in delays.
-        mUtils.getTaskViews().forEach(TaskView::cancelJobs);
+        mUtils.setLaunchingTaskView(null);
+        if (mDesktopRecentsTransitionController != null) {
+            mDesktopRecentsTransitionController.reset();
+        }
 
         // These are relatively expensive and don't need to be done this frame (RecentsView isn't
         // visible anyway), so defer by a frame to get off the critical path, e.g. app to home.
@@ -2571,6 +2612,14 @@ public abstract class RecentsView<
         return getTaskViewFromTaskViewId(mRunningTaskViewId);
     }
 
+    /** where Overview is entered from **/
+    public @Nullable TaskView getEntryTaskView() {
+        if (mEntryTaskInfo == null) {
+            return null;
+        }
+        return mUtils.getRunningTaskViewFromGroupTaskInfo(mEntryTaskInfo);
+    }
+
     @Nullable
     TaskView getTaskViewFromTaskViewId(int taskViewId) {
         if (taskViewId == -1) {
@@ -2594,11 +2643,16 @@ public abstract class RecentsView<
         return null;
     }
 
+    public int getHomeTaskIndex() {
+        TaskView homeTask = getHomeTaskView();
+        return homeTask == null ? INVALID_PAGE : indexOfChild(homeTask);
+    }
+
     /**
      * Handle the edge case where Recents could increment task count very high over long
      * period of device usage. Probably will never happen, but meh.
      */
-    protected TaskView getTaskViewFromPool(TaskViewType type) {
+    public TaskView getTaskViewFromPool(TaskViewType type) {
         TaskView taskView = switch (type) {
             case GROUPED -> mGroupedTaskViewPool.getView();
             case DESKTOP -> mDesktopTaskViewPool.getView();
@@ -2664,6 +2718,7 @@ public abstract class RecentsView<
             updateSizeAndPadding();
         }
 
+        mEntryTaskInfo = groupedTaskInfo;
         showCurrentTask(groupedTaskInfo, "onGestureAnimationStart");
         setEnableFreeScroll(false);
         setEnableDrawingLiveTile(false);
@@ -2675,6 +2730,18 @@ public abstract class RecentsView<
     }
 
     /**
+     * Returns whether the current active gesture if any is a swipe up gesture from a desk that has
+     * home as the topmost task, e.g. empty desk, or home as default desk.
+     */
+    public boolean isActiveGestureFromDeskWithHomeOnTop() {
+        if (!enableHomeAsDefaultDeskForRecents()) return false;
+        GroupedTaskInfo activeGestureTask = mActiveGestureGroupedTaskInfo;
+        if (activeGestureTask == null || !activeGestureTask.isBaseType(TYPE_DESK)) return false;
+        TaskInfo topTask = activeGestureTask.getTaskInfo1();
+        return isHomeTask(topTask);
+    }
+
+    /**
      * Returns whether the running task's attach alpha should be updated during the attach animation
      */
     public boolean shouldUpdateRunningTaskAlpha() {
@@ -2682,15 +2749,15 @@ public abstract class RecentsView<
     }
 
     /**
-     * Returns if a gesture is currently active.
+     * Returns if a gesture animation is currently ongoing.
      */
-    public boolean isGestureActive() {
+    public boolean isGestureAnimationOngoing() {
         return mActiveGestureGroupedTaskInfo != null;
     }
 
     /**
      * Called only when a swipe-up gesture from an app has completed. Only called after
-     * {@link #onGestureAnimationStart} and {@link #onGestureAnimationEnd()}.
+     * {@link #onGestureAnimationStart} and {@link #onGestureAnimationEnd} ()}.
      */
     public void onSwipeUpAnimationSuccess() {
         startIconFadeInOnGestureComplete();
@@ -2745,14 +2812,30 @@ public abstract class RecentsView<
     /**
      * Called when a gesture from an app has finished, and the animation to the target has ended.
      */
-    public void onGestureAnimationEnd() {
+    public void onGestureAnimationEnd(RecentsAnimationController recentsAnimationController,
+            RecentsAnimationTargets recentsAnimationTargets, boolean isSyntheticTransition) {
+        if (delayHandoffRecentsTargets()) {
+            setRecentsAnimationTargets(recentsAnimationController, recentsAnimationTargets);
+        }
         setActiveGestureGroupedTaskInfo(null);
         if (mOrientationState.setGestureActive(false)) {
             updateOrientationHandler(/* forceRecreateDragLayerControllers = */ false);
         }
 
         setEnableFreeScroll(true);
-        setEnableDrawingLiveTile(mCurrentGestureEndTarget == GestureState.GestureEndTarget.RECENTS);
+
+        boolean enableDrawingLiveTile;
+        if (mCurrentGestureEndTarget == RECENTS) {
+            if (finishSyntheticTransitionInOverview() && isSyntheticTransition) {
+                finishRecentsAnimation(/* toHome= */ true, /* onFinishComplete= */ null);
+                enableDrawingLiveTile = false;
+            } else {
+                enableDrawingLiveTile = true;
+            }
+        } else {
+            enableDrawingLiveTile = false;
+        }
+        setEnableDrawingLiveTile(enableDrawingLiveTile);
         Log.d(TAG, "onGestureAnimationEnd - mEnableDrawingLiveTile: " + mEnableDrawingLiveTile);
         if (mEnableDrawingLiveTile) {
             mBlurUtils.setDrawLiveTileBelowRecents(true);
@@ -2816,7 +2899,7 @@ public abstract class RecentsView<
             boolean wasEmpty = getChildCount() == 0;
             // Add an empty view for now until the task plan is loaded and applied
             final TaskView taskView;
-            if (groupedTaskInfo.isBaseType(GroupedTaskInfo.TYPE_DESK)) {
+            if (groupedTaskInfo.isBaseType(TYPE_DESK)) {
                 taskView = mUtils.createDesktopTaskViewForActiveDesk(groupedTaskInfo);
             } else if (groupedTaskInfo.isBaseType(GroupedTaskInfo.TYPE_SPLIT)) {
                 taskView = getTaskViewFromPool(TaskViewType.GROUPED);
@@ -2854,7 +2937,7 @@ public abstract class RecentsView<
         setCurrentTask(runningTaskViewId);
 
         runOnPageScrollsInitialized(() -> setCurrentPage(getRunningTaskIndex()));
-        setRunningTaskViewShowScreenshot(false);
+        setRunningTaskViewShowScreenshot(isActiveGestureFromDeskWithHomeOnTop());
         setRunningTaskHidden(runningTaskTileHidden);
         // Update task size after setting current task.
         updateTaskSize();
@@ -2943,7 +3026,7 @@ public abstract class RecentsView<
         if (!showAsGrid()) {
             ObjectAnimator actionsViewAlphaAnimator = ObjectAnimator.ofFloat(
                     mActionsView.getVisibilityAlpha(),
-                    AnimatedFloat.VALUE, 1);
+                    MULTI_PROPERTY_VALUE, 1);
             actionsViewAlphaAnimator.setDuration(TaskView.FADE_IN_ICON_DURATION);
             // Set autocancel to prevent race-conditiony setting of alpha from other animations
             actionsViewAlphaAnimator.setAutoCancel(true);
@@ -3000,8 +3083,7 @@ public abstract class RecentsView<
         int largeTaskWidthAndSpacing = 0;
         int snappedTaskRowWidth = 0;
         int expectedSnapReferenceTaskRowWidth = 0;
-        TaskView snappedTaskView = isKeyboardTaskFocusPending()
-                ? getKeyboardFocusTaskView() : getNextPageTaskView();
+        TaskView snappedTaskView = mUtils.getSnappedTaskView();
         TaskView homeTaskView = getHomeTaskView();
         boolean encounteredHomeTaskView = false;
         // Determine the first grid task, or the last desktop task when there are no grid tasks, and
@@ -3381,13 +3463,7 @@ public abstract class RecentsView<
         GroupedTaskView groupedTaskView = isCurrentSplit ? (GroupedTaskView) taskView : null;
         // Update flags to see if entire actions bar should be hidden.
         mActionsView.updateHiddenFlags(HIDDEN_SPLIT_SELECT_ACTIVE, isSplitSelectionActive());
-        // Update flags to see if actions bar should show buttons for a single task or a pair of
-        // tasks.
-        boolean canSaveAppPair = isCurrentSplit
-                && !mIs3PLauncher
-                && getSplitSelectController().getAppPairsController().canSaveAppPair(
-                        groupedTaskView);
-        mActionsView.updateForGroupedTask(isCurrentSplit, canSaveAppPair);
+        mActionsView.updateForGroupedTask(isCurrentSplit);
 
         boolean isCurrentDesktop = taskView instanceof DesktopTaskView;
         mActionsView.updateHiddenFlags(HIDDEN_DESKTOP, isCurrentDesktop);
@@ -3633,14 +3709,8 @@ public abstract class RecentsView<
         if (mAddDesktopButton != null) {
             mAddDesktopButton.setContentAlpha(mContentAlpha);
         }
-        if (mEmptyRecentsMessageView != null) {
-            mEmptyRecentsMessageView.setAlpha(alpha);
-        } else {
-            int alphaInt = Math.round(alpha * 255);
-            mEmptyMessagePaint.setAlpha(alphaInt);
-            mEmptyIcon.setAlpha(alphaInt);
-        }
-        mActionsView.getContentAlpha().updateValue(mContentAlpha);
+        mEmptyRecentsMessageView.setContentAlpha(alpha);
+        mActionsView.getContentAlpha().setValue(mContentAlpha);
 
         if (alpha > 0) {
             setVisibility(VISIBLE);
@@ -3680,9 +3750,7 @@ public abstract class RecentsView<
         updateRecentsRotation();
         onOrientationChanged();
         updateEmptyMessageConfiguration();
-        if (enableLowResThumbnailPreloading()) {
-            mHelper.updateCacheSizeAndPreload(/* shouldPreloadIfNeeded= */ !mOverviewStateEnabled);
-        }
+        mHelper.updateCacheSizeAndPreload(/* shouldPreloadIfNeeded= */ !mOverviewStateEnabled);
     }
 
     /**
@@ -3806,20 +3874,11 @@ public abstract class RecentsView<
 
     public void updateEmptyMessage() {
         boolean isEmpty = !hasTaskViews() && !isSplitSelectionActive();
-        boolean hasSizeChanged = mLastMeasureSize.x != getWidth()
-                || mLastMeasureSize.y != getHeight();
-        if (isEmpty == mShowEmptyMessage && (mEmptyRecentsMessageView != null || !hasSizeChanged)) {
+        if (isEmpty == mShowEmptyMessage) {
             return;
         }
         mShowEmptyMessage = isEmpty;
-        if (mEmptyRecentsMessageView != null) {
-            ViewKt.setVisible(mEmptyRecentsMessageView, isEmpty);
-        } else {
-            setContentDescription(isEmpty ? mEmptyMessage : "");
-            setFocusable(isEmpty);
-            updateEmptyStateUi(hasSizeChanged);
-            invalidate();
-        }
+        ViewKt.setVisible(mEmptyRecentsMessageView, isEmpty);
 
         if (mOnEmptyMessageUpdatedListener != null) {
             mOnEmptyMessageUpdatedListener.onEmptyMessageUpdated(mShowEmptyMessage);
@@ -3827,9 +3886,6 @@ public abstract class RecentsView<
     }
 
     private void updateEmptyMessageConfiguration() {
-        if (mEmptyRecentsMessageView == null) {
-            return;
-        }
         ViewGroup.MarginLayoutParams layoutParams =
                 (MarginLayoutParams) mEmptyRecentsMessageView.getLayoutParams();
         layoutParams.bottomMargin =
@@ -3848,8 +3904,6 @@ public abstract class RecentsView<
         mShowAsGridLastOnLayout = showAsGrid();
 
         super.onLayout(changed, left, top, right, bottom);
-
-        updateEmptyStateUi(changed);
 
         setTaskModalness(mTaskModalness);
         mLastComputedTaskStartPushOutDistance = null;
@@ -4181,16 +4235,6 @@ public abstract class RecentsView<
         mUtils.resetShareUIState();
     }
 
-    /**
-     * Primarily used by overview actions to initiate split from TaskView, logs the source
-     * of split invocation as such.
-     */
-    public void initiateSplitSelect(TaskContainer taskContainer) {
-        int defaultSplitPosition = getPagedOrientationHandler()
-                .getDefaultSplitPosition(mContainer.getDeviceProfile());
-        initiateSplitSelect(taskContainer, defaultSplitPosition, LAUNCHER_OVERVIEW_ACTIONS_SPLIT);
-    }
-
     public void initiateSplitSelect(TaskContainer taskContainer,
             @StagePosition int stagePosition,
             StatsLogManager.EventEnum splitEvent) {
@@ -4238,7 +4282,7 @@ public abstract class RecentsView<
         }
         SplitAnimationTimings timings = AnimUtils.getDeviceOverviewToSplitTimings(
                 mContainer.getDeviceProfile().getDeviceProperties().isLargeScreen());
-        getTaskViews().forEachWithIndexInParent((index, taskView) -> {
+        mUtils.forEachTaskViewsWithIndexInParent((index, taskView) -> {
             if (taskView instanceof DesktopTaskView) {
                 // Setting pivot to scale down from screen centre.
                 if (isTaskViewVisible(taskView)) {
@@ -4514,7 +4558,7 @@ public abstract class RecentsView<
         }
 
         // Recents doesn't receive activity callback, so we cleanup manually
-        if (mContainer instanceof RecentsWindowManager manager) {
+        if (mContainer instanceof RecentsSurfaceManager manager) {
             manager.getStateManager().moveToRestState();
         }
     }
@@ -4593,58 +4637,6 @@ public abstract class RecentsView<
                 mBottomRowDeadZoneRect);
     }
 
-    private void updateEmptyStateUi(boolean sizeChanged) {
-        if (mEmptyRecentsMessageView != null) {
-            return;
-        }
-        boolean hasValidSize = getWidth() > 0 && getHeight() > 0;
-        if (sizeChanged && hasValidSize) {
-            mEmptyTextLayout = null;
-            mLastMeasureSize.set(getWidth(), getHeight());
-        }
-
-        if (mShowEmptyMessage && hasValidSize && mEmptyTextLayout == null) {
-            int availableWidth = mLastMeasureSize.x - mEmptyMessagePadding - mEmptyMessagePadding;
-            mEmptyTextLayout = StaticLayout.Builder.obtain(mEmptyMessage, 0, mEmptyMessage.length(),
-                            mEmptyMessagePaint, availableWidth)
-                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                    .build();
-            int totalHeight = mEmptyTextLayout.getHeight()
-                    + mEmptyMessagePadding + mEmptyIcon.getIntrinsicHeight();
-
-            int top = (mLastMeasureSize.y - totalHeight) / 2;
-            int left = (mLastMeasureSize.x - mEmptyIcon.getIntrinsicWidth()) / 2;
-            mEmptyIcon.setBounds(left, top, left + mEmptyIcon.getIntrinsicWidth(),
-                    top + mEmptyIcon.getIntrinsicHeight());
-        }
-    }
-
-    @Override
-    protected boolean verifyDrawable(@NonNull Drawable who) {
-        return super.verifyDrawable(who) || (mEmptyRecentsMessageView == null && (
-                mShowEmptyMessage && who == mEmptyIcon));
-    }
-
-    protected void maybeDrawEmptyMessage(Canvas canvas) {
-        if (mEmptyRecentsMessageView != null) {
-            return;
-        }
-        if (mShowEmptyMessage && mEmptyTextLayout != null) {
-            // Offsets icon and text up so that the vertical center of screen (accounting for
-            // insets) is between icon and text.
-            int offset = (mEmptyIcon.getIntrinsicHeight() + mEmptyMessagePadding) / 2;
-
-            canvas.save();
-            canvas.translate(getScrollX() + (mInsets.left - mInsets.right) / 2f,
-                    (mInsets.top - mInsets.bottom) / 2f - offset);
-            mEmptyIcon.draw(canvas);
-            canvas.translate(mEmptyMessagePadding,
-                    mEmptyIcon.getBounds().bottom + mEmptyMessagePadding);
-            mEmptyTextLayout.draw(canvas);
-            canvas.restore();
-        }
-    }
-
     /**
      * Animate adjacent tasks off screen while scaling up.
      *
@@ -4652,7 +4644,8 @@ public abstract class RecentsView<
      * to the right.
      */
     @SuppressLint("Recycle")
-    public AnimatorSet createAdjacentPageAnimForTaskLaunch(TaskView taskView) {
+    public AnimatorSet createAdjacentPageAnimForTaskLaunch(TaskView taskView,
+            Interpolator interpolator) {
         AnimatorSet anim = new AnimatorSet();
 
         int taskIndex = indexOfChild(taskView);
@@ -4667,6 +4660,7 @@ public abstract class RecentsView<
             anim.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationStart(@NonNull Animator animation) {
+                    setTaskBorderEnabled(false);
                     taskView.getThumbnailBounds(mTempRect, /*relativeToDragLayer=*/true);
                     getTaskDimension(mContainer.getDeviceProfile(), mTempPointF);
                     Rect fullscreenBounds = new Rect(0, 0, (int) mTempPointF.x,
@@ -4729,10 +4723,30 @@ public abstract class RecentsView<
             }
         }
         anim.play(ObjectAnimator.ofFloat(this, TASK_THUMBNAIL_SPLASH_ALPHA, 0, 1));
-        if (taskView instanceof DesktopTaskView) {
+        ObjectAnimator desktopBgAlphaAnim = null;
+        ObjectAnimator desktopHeaderAlphaAnim = null;
+        ObjectAnimator iconSettledProgressGestureAnim = null;
+        boolean isDesktopTask = taskView instanceof DesktopTaskView;
+
+        if (isDesktopTask) {
             anim.play(ObjectAnimator.ofArgb(mContainer.getScrimView(), VIEW_BACKGROUND_COLOR,
                     Color.TRANSPARENT));
             anim.play(ObjectAnimator.ofFloat(this, DESK_EXPLODE_PROGRESS, 1f, 0f));
+            if (updateTrackpadGestureOverviewTransition()) {
+                desktopHeaderAlphaAnim = ObjectAnimator.ofFloat(this, DESKTOP_HEADER_ALPHA, 1f, 0f);
+                desktopHeaderAlphaAnim.setInterpolator(clampToProgress(interpolator, 0f, 0.1f));
+
+                iconSettledProgressGestureAnim =
+                        ObjectAnimator.ofFloat(this, ICON_SETTLED_PROGRESS_GESTURE, 1f, 0f);
+                iconSettledProgressGestureAnim.setInterpolator(
+                        clampToProgress(interpolator, 0f, 0.1f));
+            }
+
+            if (enableRecentsTransitionTuning()) {
+                // The background needs a customized interpolator
+                desktopBgAlphaAnim = ObjectAnimator.ofFloat(this, DESKTOP_BACKGROUND_ALPHA, 1f, 0f);
+                desktopBgAlphaAnim.setInterpolator(clampToProgress(interpolator, 0f, 0.2f));
+            }
         }
         DepthController<?, ?> depthController = getDepthController();
         if (depthController != null) {
@@ -4741,7 +4755,28 @@ public abstract class RecentsView<
             anim.play(ObjectAnimator.ofFloat(depthController.stateDepth, MULTI_PROPERTY_VALUE,
                     targetDepth));
         }
-        return anim;
+        anim.setInterpolator(interpolator);
+
+        if (desktopBgAlphaAnim != null || desktopHeaderAlphaAnim != null
+                || iconSettledProgressGestureAnim != null) {
+            // Play them together in a combined set to preserve different interpolators
+            AnimatorSet combinedAnim = new AnimatorSet();
+            List<Animator> animatorList = new ArrayList<>();
+            animatorList.add(anim);
+            if (desktopBgAlphaAnim != null) {
+                animatorList.add(desktopBgAlphaAnim);
+            }
+            if (desktopHeaderAlphaAnim != null) {
+                animatorList.add(desktopHeaderAlphaAnim);
+            }
+            if (iconSettledProgressGestureAnim != null) {
+                animatorList.add(iconSettledProgressGestureAnim);
+            }
+            combinedAnim.playTogether(animatorList);
+            return combinedAnim;
+        } else {
+            return anim;
+        }
     }
 
     /**
@@ -4765,10 +4800,6 @@ public abstract class RecentsView<
 
     public PendingAnimation createTaskLaunchAnimation(
             TaskView taskView, long duration, Interpolator interpolator) {
-        if (FeatureFlags.IS_STUDIO_BUILD && mPendingAnimation != null) {
-            throw new IllegalStateException("Another pending animation is still running");
-        }
-
         if (!hasTaskViews()) {
             return new PendingAnimation(duration);
         }
@@ -4780,7 +4811,7 @@ public abstract class RecentsView<
 
         int targetSysUiFlags = taskView.getSysUiStatusNavFlags();
         final boolean[] passedOverviewThreshold = new boolean[]{false};
-        AnimatorSet anim = createAdjacentPageAnimForTaskLaunch(taskView);
+        AnimatorSet anim = createAdjacentPageAnimForTaskLaunch(taskView, interpolator);
         anim.play(new AnimatedFloat(v -> {
             // Once we pass a certain threshold, update the sysui flags to match the target
             // tasks' flags
@@ -4803,7 +4834,6 @@ public abstract class RecentsView<
                 }
             }
         }).animateToValue(0f, 1f));
-        anim.setInterpolator(interpolator);
 
         mPendingAnimation = new PendingAnimation(duration);
         mPendingAnimation.add(anim);
@@ -4817,6 +4847,7 @@ public abstract class RecentsView<
             @Override
             public void onAnimationStart(Animator animation) {
                 mBlurUtils.setDrawLiveTileBelowRecents(false);
+                mUtils.setLaunchingTaskView(taskView);
             }
         });
         mPendingAnimation.addEndListener(isSuccess -> {
@@ -4856,6 +4887,7 @@ public abstract class RecentsView<
             mBlurUtils.setDrawLiveTileBelowRecents(true);
             redrawLiveTile();
         }
+        mUtils.setLaunchingTaskView(null);
         return Unit.INSTANCE;
     }
 
@@ -4938,12 +4970,12 @@ public abstract class RecentsView<
         }
 
         boolean forDesktop = mActiveGestureGroupedTaskInfo != null
-                && mActiveGestureGroupedTaskInfo.isBaseType(GroupedTaskInfo.TYPE_DESK);
+                && mActiveGestureGroupedTaskInfo.isBaseType(TYPE_DESK);
         RemoteTargetGluer gluer = new RemoteTargetGluer(getContext(), getContainerInterface(),
                 recentsAnimationTargets, forDesktop);
         if (forDesktop) {
             mRemoteTargetHandles = gluer.assignTargetsForDesktop(
-                    recentsAnimationTargets, /* transitionInfo = */ null);
+                    recentsAnimationTargets, /* transitionInfo = */ null, /* desktopTask = */ null);
         } else {
             mRemoteTargetHandles = gluer.assignTargetsForSplitScreen(recentsAnimationTargets);
         }
@@ -4954,11 +4986,11 @@ public abstract class RecentsView<
         // mSyncTransactionApplier doesn't get transferred over
         runActionOnRemoteHandles(remoteTargetHandle -> {
             final TransformParams params = remoteTargetHandle.getTransformParams();
-            if (mContainer instanceof RecentsWindowManager) {
+            if (mContainer instanceof RecentsSurfaceManager) {
                 params.setHomeBuilderProxy((builder, app, transformParams) -> {
                     mTmpMatrix.setScale(
                             1f, 1f, app.localBounds.exactCenterX(), app.localBounds.exactCenterY());
-                    builder.setMatrix(mTmpMatrix).setAlpha(1f).setShow();
+                    builder.setMatrix(mTmpMatrix).setAlpha(0f).setShow();
                 });
             }
 
@@ -5023,7 +5055,12 @@ public abstract class RecentsView<
             return;
         }
 
-        final boolean sendUserLeaveHint = toHome && shouldPip;
+        final boolean sendUserLeaveHint;
+        if (enablePipOnAnyAppSwitch()) {
+            sendUserLeaveHint = shouldPip;
+        } else {
+            sendUserLeaveHint = toHome && shouldPip;
+        }
         if (sendUserLeaveHint && !PipFlags.isPip2ExperimentEnabled()) {
             // Notify the SysUI to use fade-in animation when entering PiP from live tile.
             // Note: PiP2 handles entering differently, so skip if enable_pip2=true.
@@ -5037,7 +5074,7 @@ public abstract class RecentsView<
                             .setAlpha(0f)
                             .build();
             tx.setShouldDisableCanAffectSystemUiFlags(false);
-            int[] taskIds = mTopTaskTracker.getRunningSplitTaskIds();
+            int[] taskIds = mTopTaskTracker.getRunningSplitTaskIds(mContainer.getDisplayId());
             for (int taskId : taskIds) {
                 mRecentsAnimationController.setFinishTaskTransaction(taskId,
                         tx, null /* overlay */);
@@ -5106,9 +5143,10 @@ public abstract class RecentsView<
     }
 
     protected int getClearAllExtraPageSpacing() {
-        OverviewProfile overviewProfile = mContainer.getDeviceProfile().getOverviewProfile();
-        return showAsGrid()
-                ? Math.max(overviewProfile.getGridSideMargin() - mPageSpacing, 0) : 0;
+        DeviceProfile deviceProfile = mContainer.getDeviceProfile();
+        return deviceProfile.getDeviceProperties().isLargeScreen()
+                ? Math.max(deviceProfile.getOverviewProfile().getGridSideMargin() - mPageSpacing, 0)
+                : 0;
     }
 
     @Override
@@ -5209,7 +5247,7 @@ public abstract class RecentsView<
         }
 
         int lastTaskScroll = getLastTaskScroll(clearAllScroll, clearAllWidth);
-        getTaskViews().forEachWithIndexInParent((index, taskView) -> {
+        mUtils.forEachTaskViewsWithIndexInParent((index, taskView) -> {
             float scrollDiff = taskView.getScrollAdjustment(showAsGrid);
             int pageScroll = newPageScrolls[index] + Math.round(scrollDiff);
             if ((mIsRtl && pageScroll < lastTaskScroll)
@@ -5274,19 +5312,6 @@ public abstract class RecentsView<
     }
 
     /**
-     * Returns how many pixels the running task is offset on the currently laid out dominant axis
-     * specifically during a Keyboard task focus.
-     */
-    public int getScrollOffsetForKeyboardTaskFocus() {
-        if (!isKeyboardTaskFocusPending()) {
-            return getScrollOffset(getRunningTaskIndex());
-        }
-        return getPagedOrientationHandler().getPrimaryScroll(this)
-                - getScrollForPage(indexOfChild(getKeyboardFocusTaskView()))
-                + getScrollOffset(getRunningTaskIndex());
-    }
-
-    /**
      * Sets whether or not we should clamp the scroll offset.
      * This is used to avoid x-axis movement when swiping up transient taskbar.
      * Should only be set at the beginning and end of the gesture, otherwise a jump may occur.
@@ -5320,16 +5345,23 @@ public abstract class RecentsView<
         if (pageIndex == INVALID_PAGE) {
             return 0;
         }
-        // Don't dampen the scroll (due to overscroll) if the adjacent tasks are offscreen, so that
-        // the page can move freely given there's no visual indication why it shouldn't.
-        int overScrollShift = mAdjacentPageHorizontalOffset > 0
-                ? (int) Utilities.mapRange(
-                mAdjacentPageHorizontalOffset,
-                getOverScrollShift(),
-                getUndampedOverScrollShift())
-                : getOverScrollShift();
-        return getScrollForPage(pageIndex) - getPagedOrientationHandler().getPrimaryScroll(this)
-                + overScrollShift + getOffsetFromScrollPosition(pageIndex);
+        int overScrollShift;
+        if (gesturePapercutsPart1() && isGestureAnimationOngoing()) {
+            overScrollShift = Math.round(getUndampedOverScrollShift());
+        } else if (mAdjacentPageHorizontalOffset > 0) {
+            // Don't dampen the scroll (due to overscroll) if the adjacent tasks are offscreen, so
+            // that the page can move freely given there's no visual indication why it shouldn't.
+            overScrollShift = (int) Utilities.mapRange(
+                    mAdjacentPageHorizontalOffset,
+                    getOverScrollShift(),
+                    getUndampedOverScrollShift());
+        } else {
+            overScrollShift = getOverScrollShift();
+        }
+        return getScrollForPage(pageIndex)
+                - getPagedOrientationHandler().getPrimaryScroll(this)
+                + overScrollShift
+                + getOffsetFromScrollPosition(pageIndex);
     }
 
     /**
@@ -5562,6 +5594,35 @@ public abstract class RecentsView<
         return mDesktopRecentsTransitionController;
     }
 
+    @Nullable
+    protected SplitSelectStateController getSplitSelectStateController() {
+        return mSplitSelectStateController;
+    }
+
+    @Nullable
+    protected RunnableList getSideTaskLaunchCallback() {
+        return mSideTaskLaunchCallback;
+    }
+
+
+    public TaskViewDragController getTaskViewDragController() {
+        return mTaskViewDragController;
+    }
+
+    /**
+     * Starts dragging a task from Overview with source view.
+     */
+    public void startTaskDrag(@NonNull Task task, @NonNull View taskContentView,
+            @NonNull TaskViewDragController.DragSource sourceView) {
+        mUtils.startTaskDrag(task, taskContentView, sourceView);
+    }
+
+    /** Returns the last initial touch down position in RecentsView coordinates. */
+    @NonNull
+    public PointF getLastTouchDownPos() {
+        return new PointF(getDownMotionX(), getDownMotionY());
+    }
+
     /** Enables or disables modal state for RecentsView */
     public abstract void setModalStateEnabled(int taskId, boolean animate);
 
@@ -5577,47 +5638,8 @@ public abstract class RecentsView<
         return mContainer;
     }
 
-    /**
-     * Set all the task views to color tint scrim mode, dimming or tinting them all. Allows the
-     * tasks to be dimmed while other elements in the recents view are left alone.
-     */
-    public void showForegroundScrim(boolean show) {
-        if (!show && mColorTint == 0) {
-            if (mTintingAnimator != null) {
-                mTintingAnimator.cancel();
-                mTintingAnimator = null;
-            }
-            return;
-        }
-
-        mTintingAnimator = ObjectAnimator.ofFloat(this, COLOR_TINT,
-                show ? FOREGROUND_SCRIM_TINT : 0f);
-        mTintingAnimator.setAutoCancel(true);
-        mTintingAnimator.start();
-    }
-
-    /** Tint the RecentsView and TaskViews in to simulate a scrim. */
-    private void setColorTint(float tintAmount) {
-        mColorTint = tintAmount;
-
-        for (TaskView taskView : getTaskViews()) {
-            taskView.setColorTint(mColorTint, mTintingColor);
-        }
-
-        Drawable scrimBg = mContainer.getScrimView().getBackground();
-        if (scrimBg != null) {
-            if (tintAmount == 0f) {
-                scrimBg.setTintList(null);
-            } else {
-                scrimBg.setTintBlendMode(BlendMode.SRC_OVER);
-                scrimBg.setTint(
-                        ColorUtils.setAlphaComponent(mTintingColor, (int) (255 * tintAmount)));
-            }
-        }
-    }
-
-    private float getColorTint() {
-        return mColorTint;
+    public RecentsViewScrollEffects getScrollEffects() {
+        return mScrollEffects;
     }
 
     /** Returns {@code true} if the overview tasks are displayed as a grid. */
@@ -5629,7 +5651,7 @@ public abstract class RecentsView<
 
     protected boolean showAsFullscreen() {
         return mOverviewFullscreenEnabled
-                && mCurrentGestureEndTarget != GestureState.GestureEndTarget.RECENTS;
+                && mCurrentGestureEndTarget != RECENTS;
     }
 
     public void cleanupRemoteTargets() {
@@ -5657,12 +5679,7 @@ public abstract class RecentsView<
      */
     public void addOnScrollChangedListener(OnScrollChangedListener listener) {
         if (mScrollListeners.contains(listener)) {
-            if (BuildConfig.IS_STUDIO_BUILD) {
-                throw new IllegalStateException(
-                        "Should not add duplicated OnScrollChangedListener");
-            } else {
-                mScrollListeners.remove(listener);
-            }
+            mScrollListeners.remove(listener);
         }
         mScrollListeners.add(listener);
     }
@@ -5757,42 +5774,10 @@ public abstract class RecentsView<
         return mUtils.getKeyboardFocusTaskView();
     }
 
-    /** Returns whether this RecentsView will be scrolling to a child view for a focus request */
-    public boolean isKeyboardTaskFocusPending() {
-        return mUtils.isKeyboardTaskFocusPending();
-    }
-
-    private boolean isKeyboardTaskFocusPendingForChild(View child) {
-        return isKeyboardTaskFocusPending() && getKeyboardFocusTaskView() == child;
-    }
-
-    @Override
-    protected int getSnapAnimationDuration() {
-        return isKeyboardTaskFocusPending()
-                ? mKeyboardTaskFocusSnapAnimationDuration : super.getSnapAnimationDuration();
-    }
-
-    @Override
-    protected void onVelocityValuesUpdated() {
-        super.onVelocityValuesUpdated();
-        mKeyboardTaskFocusSnapAnimationDuration =
-                getResources().getInteger(R.integer.config_keyboardTaskFocusSnapAnimationDuration);
-    }
-
     @Override
     protected boolean shouldHandleRequestChildFocus(View child) {
-        // If we are already scrolling to a task view and we aren't focusing to this child from
-        // keyboard quick switch, then the focus request has already been handled
-        return mScroller.isFinished() || isKeyboardTaskFocusPendingForChild(child);
-    }
-
-    @Override
-    public void requestChildFocus(View child, View focused) {
-        if (isKeyboardTaskFocusPendingForChild(child)) {
-            updateGridProperties();
-            updateScrollSynchronously();
-        }
-        super.requestChildFocus(child, focused);
+        // If we are already scrolling to a task view, the focus request has already been handled.
+        return mScroller.isFinished();
     }
 
     protected void dispatchScrollChanged() {
@@ -5898,10 +5883,24 @@ public abstract class RecentsView<
 
         mDesktopRecentsTransitionController.moveToDesktop(taskContainer, transitionSource, () -> {
             successCallback.run();
-            if (mContainer instanceof RecentsWindowManager recentsWindowManager) {
-                post(() -> recentsWindowManager.getStateManager().moveToRestState());
+            if (mContainer instanceof RecentsSurfaceManager recentsSurfaceManager) {
+                post(() -> recentsSurfaceManager.getStateManager().moveToRestState());
             }
         });
+    }
+
+    /**
+     * Moves the provided task to a specific desk without leaving recents UI, and invokes
+     * {@code resultCallback} upon transition completion with the result.
+     */
+    public void moveTaskToDesk(int taskId, int deskId,
+            DesktopModeTransitionSource transitionSource,
+            Consumer<MoveToDeskResult> resultCallback) {
+        if (mDesktopRecentsTransitionController == null) {
+            return;
+        }
+        mDesktopRecentsTransitionController.moveTaskToDesk(taskId, deskId, transitionSource,
+                resultCallback);
     }
 
     /**
@@ -5976,7 +5975,10 @@ public abstract class RecentsView<
     }
 
     public interface TaskLaunchListener {
-        void onTaskLaunched();
+        /**
+         * @param task The launched task.
+         */
+        void onTaskLaunched(GroupTask task);
     }
 
     /**
@@ -5990,5 +5992,18 @@ public abstract class RecentsView<
 
     public Map<TaskView, Integer> getTaskViewsDismissPrimaryTranslations() {
         return mTaskViewsDismissPrimaryTranslations;
+    }
+
+    protected void setLaunchingTaskView(@Nullable TaskView taskView) {
+        mUtils.setLaunchingTaskView(taskView);
+    }
+    /** Returns true if a task launch is currently ongoing in RecentsView. */
+    public boolean hasOngoingTaskViewLaunch() {
+        return mUtils.hasOngoingTaskViewLaunch();
+    }
+
+    /** Returns true if RecentsView expects a task to appear matching the provided ID. */
+    public boolean isExpectingTaskAppear(int taskId) {
+        return mUtils.isExpectingTaskAppear(taskId);
     }
 }

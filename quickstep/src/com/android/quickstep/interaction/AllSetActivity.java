@@ -23,6 +23,7 @@ import static android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
 import static com.android.app.animation.Interpolators.FAST_OUT_SLOW_IN;
 import static com.android.app.animation.Interpolators.LINEAR;
 import static com.android.app.animation.Interpolators.clampToProgress;
+import static com.android.launcher3.InvariantDeviceProfile.TYPE_DESKTOP;
 import static com.android.launcher3.Utilities.mapBoundToRange;
 import static com.android.launcher3.Utilities.mapRange;
 import static com.android.launcher3.Utilities.mapToRange;
@@ -150,6 +151,7 @@ public class AllSetActivity extends Activity {
             "background_animation_toggled_on";
 
     private boolean mIsLargeScreen;
+    private boolean mIsDesktop;
 
     @VisibleForTesting
     final AnimatedFloat mSwipeProgress = new AnimatedFloat(this::onSwipeProgressUpdate);
@@ -192,6 +194,7 @@ public class AllSetActivity extends Activity {
         super.onCreate(savedInstanceState);
         mIsLargeScreen = getDP().getDeviceProperties().isLargeScreen()
                     && !getDP().getDeviceProperties().isTwoPanels();
+        mIsDesktop = getDP().inv.deviceType == TYPE_DESKTOP;
         boolean isDarkTheme =
                 (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                         == Configuration.UI_MODE_NIGHT_YES;
@@ -210,7 +213,7 @@ public class AllSetActivity extends Activity {
         getIDP().addOnChangeListener(mOnIDPChangeListener);
         OverviewComponentObserver.INSTANCE.get(this)
                 .addOverviewChangeListener(mOverviewChangeListener);
-        ActivityPreloadUtil.preloadOverviewForSUWAllSet(this);
+        ActivityPreloadUtil.INSTANCE.get(this).preloadOverviewForSUWAllSet(this);
     }
 
     private void configureSystemUI(boolean isDarkTheme) {
@@ -459,9 +462,11 @@ public class AllSetActivity extends Activity {
             hintTextResId = isGestureMode
                     ? R.string.allset_hint_expressive
                     : R.string.allset_button_hint_expressive;
-            String deviceName = getString(mIsLargeScreen
-                    ? R.string.allset_device_type_tablet
-                    : R.string.allset_device_type_phone);
+            String deviceName = getString(mIsDesktop
+                    ? R.string.allset_device_type_other
+                    : mIsLargeScreen
+                            ? R.string.allset_device_type_tablet
+                            : R.string.allset_device_type_phone);
             int subtitleFormatResId = isGestureMode
                     ? R.string.allset_subtitle_expressive_gesture_navigation
                     : R.string.allset_subtitle_expressive_button_navigation;
@@ -582,7 +587,7 @@ public class AllSetActivity extends Activity {
     }
 
     private void onOverviewTargetChange(boolean isHomeAndOverviewSame) {
-        ActivityPreloadUtil.preloadOverviewForSUWAllSet(this);
+        ActivityPreloadUtil.INSTANCE.get(this).preloadOverviewForSUWAllSet(this);
     }
 
     @Override

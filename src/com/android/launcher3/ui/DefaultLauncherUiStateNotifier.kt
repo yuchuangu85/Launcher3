@@ -19,9 +19,7 @@ import com.android.launcher3.LauncherModel
 import com.android.launcher3.model.BgDataModel
 import com.android.launcher3.model.BgDataModel.Callbacks
 import com.android.launcher3.model.IModelWriter
-import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.util.ItemInfoMatcher
-import java.util.Collections
 import java.util.concurrent.Executor
 
 /**
@@ -44,14 +42,6 @@ class DefaultLauncherUiStateNotifier(
 
     override fun removeCallback(callback: Callbacks) {
         callbacks.remove(callback)
-    }
-
-    override fun notifyItemModifiedOptimistically(item: ItemInfo) {
-        uiExecutor.execute {
-            for (cb in callbacks) {
-                cb.bindItemsUpdated(Collections.singleton(item))
-            }
-        }
     }
 
     override fun notifyModelChanged(changeLog: IModelWriter.ChangeLog, owner: Callbacks?) {

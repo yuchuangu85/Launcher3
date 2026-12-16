@@ -116,7 +116,7 @@ class LuminanceComputer(
             return targetColor
         }
 
-        var localLuminanceDelta =
+        val localLuminanceDelta =
             if (useAbsoluteLuminanceDelta) {
                 // get the absolute value of the luminance delta
                 abs(luminanceDelta).coerceAtLeast(DEFAULT_ABSOLUTE_LUMINANCE_DELTA)

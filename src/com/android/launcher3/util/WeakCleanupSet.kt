@@ -17,6 +17,7 @@
 package com.android.launcher3.util
 
 import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import java.util.Collections
 import java.util.WeakHashMap
@@ -32,15 +33,19 @@ class WeakCleanupSet(owner: LifecycleOwner, uiExecutor: LooperExecutor) {
 
     init {
         uiExecutor.execute {
-            owner.lifecycle.addObserver(
-                object : DefaultLifecycleObserver {
-
-                    override fun onDestroy(owner: LifecycleOwner) {
-                        destroyed = true
-                        callbacks.forEach { it.onOwnerDestroyed() }
+            if (owner.lifecycle.currentState == Lifecycle.State.DESTROYED) {
+                destroyed = true
+                callbacks.forEach { it.onOwnerDestroyed() }
+            } else {
+                owner.lifecycle.addObserver(
+                    object : DefaultLifecycleObserver {
+                        override fun onDestroy(owner: LifecycleOwner) {
+                            destroyed = true
+                            callbacks.forEach { it.onOwnerDestroyed() }
+                        }
                     }
-                }
-            )
+                )
+            }
         }
     }
 

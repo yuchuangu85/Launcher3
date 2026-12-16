@@ -17,10 +17,8 @@ package com.android.launcher3.display
 
 import android.content.ComponentCallbacks
 import android.content.Context
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.util.DisplayMetrics
-import com.android.launcher3.Flags
 import com.android.launcher3.display.PortraitSize.Companion.from
 import com.android.launcher3.util.MutableDiffAwareRef
 import com.android.launcher3.util.WindowBounds
@@ -33,10 +31,6 @@ class DisplayInfoContainer(
     val windowContext: Context,
     private val wmProxy: WindowManagerProxy,
 ) : ComponentCallbacks {
-
-    private val isDesktopFormFactor =
-        Flags.enableScalabilityForDesktopExperience() &&
-            windowContext.packageManager.hasSystemFeature(PackageManager.FEATURE_PC)
 
     private val _info: MutableDiffAwareRef<LauncherDisplayInfo, Int> =
         MutableDiffAwareRef(getNewInfo())
@@ -84,7 +78,6 @@ class DisplayInfoContainer(
         LauncherDisplayInfo(
             windowContext,
             wmProxy,
-            isDesktopFormFactor,
             perDisplayBounds,
             DisplayMetrics.DENSITY_DEVICE_STABLE,
         )

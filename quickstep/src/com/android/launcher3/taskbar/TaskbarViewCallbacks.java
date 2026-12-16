@@ -16,15 +16,18 @@
 
 package com.android.launcher3.taskbar;
 
+import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_LAUNCH_OMNI_SUCCESSFUL_META;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_TASKBAR_ALLAPPS_BUTTON_LONG_PRESS;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_TASKBAR_ALLAPPS_BUTTON_TAP;
-import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_LAUNCH_OMNI_SUCCESSFUL_META;
+import static com.android.launcher3.taskbar.TaskbarAutohideSuspendController.FLAG_AUTOHIDE_SUSPEND_HOVERING_PINNED_TASKBAR;
 import static com.android.launcher3.taskbar.TaskbarAutohideSuspendController.FLAG_AUTOHIDE_SUSPEND_TASKBAR_OVERFLOW;
+import static com.android.launcher3.taskbar.remoteapps.RemoteAppsPackageProvider.EXTRA_IS_FULL_SCREEN;
 
 import android.annotation.SuppressLint;
 import android.app.contextualsearch.ContextualSearchConfig;
 import android.app.contextualsearch.ContextualSearchManager;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Rect;
 import android.view.GestureDetector;
 import android.view.HapticFeedbackConstants;
@@ -35,15 +38,17 @@ import android.view.View;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import com.android.internal.jank.Cuj;
 import com.android.launcher3.BubbleTextView;
+import com.android.launcher3.Flags;
+import com.android.launcher3.Utilities;
 import com.android.launcher3.taskbar.bubbles.BubbleBarViewController;
+import com.android.launcher3.taskbar.remoteapps.RemoteAppsPackageInfo;
+import com.android.launcher3.taskbar.remoteapps.TaskbarRemoteAppsButtonContainer;
 import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.TestProtocol;
 import com.android.launcher3.touch.CustomActionsListener;
 import com.android.quickstep.TopTaskTracker;
 import com.android.quickstep.util.ContextualSearchInvoker;
-import com.android.systemui.shared.system.InteractionJankMonitorWrapper;
 import com.android.wm.shell.shared.bubbles.BubbleBarLocation;
 
 /**
@@ -77,15 +82,11 @@ public class TaskbarViewCallbacks {
 
     /** Trigger All Apps button click action. */
     public void triggerAllAppsButtonClick(View v) {
-        InteractionJankMonitorWrapper.begin(v, Cuj.CUJ_LAUNCHER_OPEN_ALL_APPS,
-                /* tag= */ "TASKBAR_BUTTON");
         mActivity.getStatsLogManager().logger().log(LAUNCHER_TASKBAR_ALLAPPS_BUTTON_TAP);
         if (mActivity.showDesktopTaskbarForFreeformDisplay()) {
             // If the taskbar can be shown on the home screen, use mAllAppsToggler to toggle all
             // apps, which will toggle the launcher activity all apps when on home screen.
-            // TODO(b/395913143): Reconsider this if a gap in taskbar all apps functionality that
-            //  prevents users to drag items to workspace is addressed.
-            mControllers.uiController.toggleAllApps(false);
+            mControllers.uiController.toggleAllApps(true);
         } else {
             mControllers.taskbarAllAppsController.toggle();
         }
@@ -113,6 +114,34 @@ public class TaskbarViewCallbacks {
                 .withPackageName(runningPackage)
                 .log(LAUNCHER_LAUNCH_OMNI_SUCCESSFUL_META);
         }
+    }
+
+    /** Triggers the remote apps button click action. */
+    public void triggerRemoteAppsButtonClick(TaskbarRemoteAppsButtonContainer view) {
+        final @Nullable RemoteAppsPackageInfo packageInfo = view.getPackageInfo();
+        if (packageInfo == null) {
+            return;
+        }
+
+        final Runnable startActivity = () -> {
+            final Intent intent = new Intent(packageInfo.getIntent());
+            intent.putExtra(EXTRA_IS_FULL_SCREEN, !mActivity.isTaskbarShowingDesktopTasks());
+            intent.setSourceBounds(Utilities.getViewBounds(view));
+            mActivity.startActivity(intent);
+        };
+
+        final @Nullable RecentsViewInteractor recents = getRecentsViewInteractorIfInOverview();
+        if (recents == null) {
+            startActivity.run();
+            return;
+        }
+
+        mControllers.uiController.setSkipNextRecentsAnimEnd();
+        recents.switchToScreenshot(() ->
+                recents.finishRecentsAnimation(
+                    /* toHome= */ true,
+                    /* shouldPip= */ false,
+                    /* onFinishComplete= */ startActivity));
     }
 
     /** @return true if haptic feedback should occur when long pressing the all apps button. */
@@ -145,8 +174,15 @@ public class TaskbarViewCallbacks {
         };
     }
 
+    /** Returns on click listener for the taskbar divider view. */
+    public View.OnClickListener getTaskbarDividerOnClickListener() {
+        return v -> {
+            mActivity.collapseSysUiPanels();
+        };
+    }
+
     public View.OnLongClickListener getIconOnLongClickListener() {
-        return mControllers.taskbarDragController::startDragOnLongClick;
+        return mControllers.taskbarDragController.getDragOnLongClickListener();
     }
 
     /** Gets the hover listener for the provided icon view. */
@@ -154,9 +190,30 @@ public class TaskbarViewCallbacks {
         return new TaskbarHoverToolTipController(mActivity, mTaskbarView, icon);
     }
 
+    /**
+     * Returns an {@link View.OnHoverListener} for the taskbar view.
+     */
+    public View.OnHoverListener getTaskbarHoverListener() {
+        return (v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_HOVER_ENTER) {
+                mControllers.taskbarAutohideSuspendController.updateFlag(
+                        FLAG_AUTOHIDE_SUSPEND_HOVERING_PINNED_TASKBAR, true);
+            } else if (event.getAction() == MotionEvent.ACTION_HOVER_EXIT) {
+                mControllers.taskbarAutohideSuspendController.updateFlag(
+                        FLAG_AUTOHIDE_SUSPEND_HOVERING_PINNED_TASKBAR, false);
+            }
+            return false;
+        };
+    }
+
     /** Callback invoked before Taskbar icons are laid out. */
     void onPreLayoutChildren() {
         mControllers.taskbarViewController.updateTaskbarIconTranslationXForPinning();
+    }
+
+    /** Callback invoked after Taskbar icons are laid out. */
+    void onPostLayoutChildren() {
+        mControllers.taskbarViewController.updateTaskbarIconTranslationXForBubbleBar();
     }
 
     /**
@@ -164,6 +221,16 @@ public class TaskbarViewCallbacks {
      */
     public void notifyIconLayoutBoundsChanged() {
         mControllers.taskbarViewController.notifyIconLayoutBoundsChanged();
+    }
+
+    /** Prepares and starts a delayed position-only transition for Taskbar icon reordering. */
+    public void beginDelayedReorderTransition() {
+        mControllers.taskbarViewController.beginDelayedReorderTransition();
+    }
+
+    /** Ends all active TransitionManager transitions on TaskbarView. */
+    public void endTransitions() {
+        mControllers.taskbarViewController.endTransitions();
     }
 
     /**
@@ -199,9 +266,20 @@ public class TaskbarViewCallbacks {
                 .orElse(0f);
     }
 
+    int getBubbleBarHorizontalMargin() {
+        return mControllers.bubbleControllers
+                .filter(c -> !c.bubbleBarViewController.isHiddenForNoBubbles())
+                .map(c -> c.bubbleBarViewController.getHorizontalMargin())
+                .orElse(0);
+    }
+
     /** Returns true if bubble bar controllers are present. */
     public boolean isBubbleBarEnabled() {
         return mControllers.bubbleControllers.isPresent();
+    }
+
+    int getIconSpacingOffsetForPinnedNonDesktop() {
+        return mControllers.taskbarViewController.getIconSpacingOffsetForPinnedNonDesktop();
     }
 
     /** Returns on click listener for the taskbar overflow view. */
@@ -288,11 +366,17 @@ public class TaskbarViewCallbacks {
     }
 
     private float getDividerCenterX() {
-        View divider = mTaskbarView.getTaskbarDividerViewContainer();
+        View divider = mTaskbarView.getVisibleTaskbarDividerViewContainer();
+
         if (divider == null) {
             return 0.0f;
         }
         return divider.getX() + (float) divider.getWidth() / 2;
+    }
+
+    private @Nullable RecentsViewInteractor getRecentsViewInteractorIfInOverview() {
+        final TaskbarUIController uiController = mControllers.uiController;
+        return uiController.isInOverviewUi() ? uiController.getRecentsViewInteractor() : null;
     }
 
     private class TaskbarViewGestureListener extends GestureDetector.SimpleOnGestureListener {
@@ -313,6 +397,10 @@ public class TaskbarViewCallbacks {
 
         @Override
         public void onLongPress(@NonNull MotionEvent event) {
+            if (Flags.enableCursorDrivenWorkflows() && event.isFromSource(
+                    InputDevice.SOURCE_MOUSE)) {
+                return;
+            }
             if (maybeShowPinningView(event)) {
                 mTaskbarView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
             }

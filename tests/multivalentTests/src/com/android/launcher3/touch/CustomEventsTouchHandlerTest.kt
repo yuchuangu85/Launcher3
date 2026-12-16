@@ -32,6 +32,7 @@ import com.android.launcher3.Flags.FLAG_ENABLE_CURSOR_DRIVEN_WORKFLOWS
 import com.android.launcher3.touch.CustomActionsListener.Companion.ACTION_LAUNCH
 import com.android.launcher3.touch.CustomActionsListener.Companion.ACTION_POPUP_MENU
 import com.android.launcher3.touch.CustomActionsListener.Companion.ACTION_START_DRAG
+import com.android.launcher3.touch.CustomActionsListener.Companion.ActionTrigger
 import com.android.launcher3.util.RoboApiWrapper
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -117,7 +118,7 @@ class CustomEventsTouchHandlerTest {
         val result = touchHandler.onDelegateTouchEvent(downEvent)
 
         assertFalse(result)
-        verify(mockListener, never()).performActions(any(), any())
+        verify(mockListener, never()).performActions(any(), any(), any())
     }
 
     @Test
@@ -130,7 +131,7 @@ class CustomEventsTouchHandlerTest {
         touchHandler.onDelegateTouchEvent(obtainTouchEvent(MotionEvent.ACTION_MOVE))
         touchHandler.onDelegateTouchEvent(obtainTouchEvent(MotionEvent.ACTION_UP))
 
-        verify(mockListener, never()).performActions(any(), any())
+        verify(mockListener, never()).performActions(any(), any(), any())
     }
 
     @Test
@@ -149,7 +150,9 @@ class CustomEventsTouchHandlerTest {
     fun onTouchEvent_mouseRightClickDown_triggersPopupMenu() {
         val downEvent = obtainMouseEvent(MotionEvent.ACTION_DOWN, MotionEvent.BUTTON_SECONDARY)
         touchHandler.onDelegateTouchEvent(downEvent)
-        verify(mockListener).performActions(view, ACTION_POPUP_MENU)
+        verify(mockListener).isDisallowRightClick()
+        verify(mockListener)
+            .performActions(view, ACTION_POPUP_MENU, ActionTrigger.RIGHT_CLICK_EVENT)
 
         // Verify that subsequent move and up events don't perform additional actions after right
         // clicking.
@@ -245,15 +248,15 @@ class CustomEventsTouchHandlerTest {
         touchHandler.onDelegateTouchEvent(downEvent)
         RoboApiWrapper.waitForLooperSync(Looper.getMainLooper())
 
-        verify(mockListener, never()).performActions(any(), any())
+        verify(mockListener, never()).performActions(any(), any(), any())
     }
 
     @Test
-    fun onLongPress_mouse_withLongPressForDragEnabled_triggersDrag() {
-        touchHandler.enableMouseLongPressForDrag = true
+    fun onLongPress_mouse_withScrollableTrue_doesNotTriggerDrag() {
+        touchHandler.isScrollable = true
 
         // Start the down event at a time long enough ago to schedule a long press. Then wait for
-        // the long press to trigger.
+        // the long press to trigger, to ensure no action is performed.
         val longPressDownTime = downTime - ViewConfiguration.getLongPressTimeout() - 100
         val downEvent =
             obtainMouseEvent(
@@ -264,15 +267,16 @@ class CustomEventsTouchHandlerTest {
         touchHandler.onDelegateTouchEvent(downEvent)
         RoboApiWrapper.waitForLooperSync(Looper.getMainLooper())
 
-        verify(mockListener).performActions(view, ACTION_START_DRAG)
+        verify(mockListener, never()).performActions(any(), any(), any())
     }
 
     @Test
-    fun onTouchEvent_mouseDragOutsideSlop_withLongPressForDragEnabled_doesNotTriggerStartDrag() {
-        touchHandler.enableMouseLongPressForDrag = true
+    fun onTouchEvent_mouseDragOutsideSlop_withScrollableTrue_withinBounds_doesNotTriggerStartDrag() {
+        touchHandler.isScrollable = true
+        view.layout(0, 0, 100, 100)
 
         val downEvent =
-            obtainMouseEvent(MotionEvent.ACTION_DOWN, MotionEvent.BUTTON_PRIMARY, 10f, 10f)
+            obtainMouseEvent(MotionEvent.ACTION_DOWN, MotionEvent.BUTTON_PRIMARY, 50f, 50f)
         touchHandler.onDelegateTouchEvent(downEvent)
 
         val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -280,10 +284,26 @@ class CustomEventsTouchHandlerTest {
             obtainMouseEvent(
                 MotionEvent.ACTION_MOVE,
                 MotionEvent.BUTTON_PRIMARY,
-                10f + touchSlop + 1,
-                10f,
+                50f + touchSlop + 1,
+                50f,
             )
         touchHandler.onDelegateTouchEvent(moveEvent)
         verify(mockListener, never()).performActions(view, ACTION_START_DRAG)
+    }
+
+    @Test
+    fun onTouchEvent_mouseDragOutsideSlop_withScrollableTrue_outsideBounds_triggersStartDrag() {
+        touchHandler.isScrollable = true
+        view.layout(0, 0, 100, 100)
+
+        val downEvent =
+            obtainMouseEvent(MotionEvent.ACTION_DOWN, MotionEvent.BUTTON_PRIMARY, 50f, 50f)
+        touchHandler.onDelegateTouchEvent(downEvent)
+
+        // Drag leaves view boundary (x > 100)
+        val moveEvent =
+            obtainMouseEvent(MotionEvent.ACTION_MOVE, MotionEvent.BUTTON_PRIMARY, 110f, 50f)
+        touchHandler.onDelegateTouchEvent(moveEvent)
+        verify(mockListener).performActions(view, ACTION_START_DRAG)
     }
 }

@@ -60,6 +60,7 @@ import com.android.launcher3.util.SettingsCache;
 import com.android.launcher3.views.ClipIconView;
 import com.android.quickstep.interaction.EdgeBackGestureHandler.BackGestureAttemptCallback;
 import com.android.quickstep.interaction.NavBarGestureHandler.NavBarGestureAttemptCallback;
+import com.android.quickstep.util.LottieAnimationColorUtils;
 import com.android.systemui.shared.system.QuickStepContract;
 import com.android.wm.shell.Flags;
 import com.android.wm.shell.shared.TypefaceUtils.FontFamily;
@@ -210,6 +211,11 @@ abstract class TutorialController implements BackGestureAttemptCallback,
                     })
                     .start();
         };
+        Context context = tutorialFragment.getContext();
+
+        // Set Lottie animation colors to material colors
+        LottieAnimationColorUtils.updateToMaterialColorResources(
+                mAnimatedGestureDemonstration, context == null ? null : context.getTheme());
     }
 
     /** Scale the Lottie gesture animation to fit the device based on device dimensions */

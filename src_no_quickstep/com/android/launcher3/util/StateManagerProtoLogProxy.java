@@ -35,5 +35,5 @@ public class StateManagerProtoLogProxy {
 
     public static void logOnRepeatStateSetAborted(Object state) { }
 
-    public static void logCancelAnimation(boolean animationOngoing, String trace) { }
+    public static void logCancelAnimation(String trace) { }
 }

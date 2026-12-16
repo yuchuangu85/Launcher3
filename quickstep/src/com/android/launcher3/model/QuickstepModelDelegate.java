@@ -17,7 +17,6 @@ package com.android.launcher3.model;
 
 import static android.text.format.DateUtils.DAY_IN_MILLIS;
 import static android.text.format.DateUtils.formatElapsedTime;
-
 import static com.android.launcher3.EncryptionType.ENCRYPTED;
 import static com.android.launcher3.LauncherPrefs.nonRestorableItem;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS_PREDICTION;
@@ -34,12 +33,10 @@ import android.content.Context;
 import android.text.TextUtils;
 import android.util.Log;
 import android.util.StatsEvent;
-
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
-
 import com.android.launcher3.ConstantItem;
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherPrefs;
@@ -57,7 +54,6 @@ import com.android.quickstep.logging.SettingsChangeLogger;
 import com.android.quickstep.logging.StatsLogCompatManager;
 import com.android.quickstep.util.ContextualSearchStateManager;
 import com.android.systemui.shared.system.SysUiStatsLog;
-
 import javax.inject.Inject;
 import javax.inject.Named;
 
@@ -175,6 +171,7 @@ public class QuickstepModelDelegate extends ModelDelegate {
     private void registerSnapshotLoggingCallback() {
         if (mStatsManager == null) {
             Log.d(TAG, "Skipping snapshot logging");
+            return;
         }
         if (!mActive) return;
 
@@ -214,18 +211,19 @@ public class QuickstepModelDelegate extends ModelDelegate {
         }
     }
 
-    private static CollectionInfo getContainer(
-            ItemInfo info, WorkspaceData itemsIdMap) {
+  @VisibleForTesting
+  @Nullable
+  static CollectionInfo getContainer(ItemInfo info, WorkspaceData itemsIdMap) {
         if (info.container > 0) {
             ItemInfo containerInfo = itemsIdMap.get(info.container);
 
             if (!(containerInfo instanceof CollectionInfo)) {
-                Log.e(TAG, String.format(
-                        "Item info: %s found with invalid container: %s",
-                        info,
-                        containerInfo));
+        Log.e(
+            TAG,
+            String.format("Item info: %s found with invalid container: %s", info, containerInfo),
+            new Exception());
+                return null;
             }
-            // Allow crash to help debug b/173838775
             return (CollectionInfo) containerInfo;
         }
         return null;

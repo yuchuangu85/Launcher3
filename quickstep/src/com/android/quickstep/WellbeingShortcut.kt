@@ -18,6 +18,7 @@ package com.android.quickstep
 
 import android.view.View
 import androidx.annotation.VisibleForTesting
+import com.android.launcher3.AbstractFloatingViewHelper
 import com.android.launcher3.popup.SystemShortcut
 import com.android.launcher3.views.ActivityContext
 import com.android.quickstep.views.RecentsView
@@ -37,10 +38,13 @@ constructor(
 ) :
     SystemShortcut<RecentsViewContainer>(
         action.iconResId,
-        action.labelResId,
+        action.label,
         container,
         taskContainer.itemInfo,
         taskContainer.taskView,
+        AbstractFloatingViewHelper,
+        action.mIsCollapsible,
+        action.mAccessibilityActionId,
     ) {
 
     override fun onClick(view: View) {

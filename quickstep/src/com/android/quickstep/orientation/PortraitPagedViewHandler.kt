@@ -306,45 +306,33 @@ class PortraitPagedViewHandler : DefaultPagedViewHandler(), RecentsPagedOrientat
     override fun getDistanceToBottomOfRect(dp: DeviceProfile, rect: Rect): Int =
         dp.deviceProperties.heightPx - rect.bottom
 
-    override fun getSplitPositionOptions(dp: DeviceProfile): List<SplitPositionOption> =
+    override fun getSplitPositionOption(dp: DeviceProfile): SplitPositionOption =
         when {
-            dp.deviceProperties.isLargeScreen -> {
-                Utilities.getSplitPositionOptions(dp)
-            }
+            dp.deviceProperties.isLargeScreen -> Utilities.getSplitPositionOption(dp)
 
-            dp.isSeascape -> {
-                listOf(
-                    SplitPositionOption(
-                        R.drawable.ic_split_horizontal,
-                        R.string.recent_task_option_split_screen,
-                        SplitConfigurationOptions.STAGE_POSITION_BOTTOM_OR_RIGHT,
-                        SplitConfigurationOptions.STAGE_TYPE_MAIN,
-                    )
+            dp.isSeascape ->
+                SplitPositionOption(
+                    R.drawable.ic_split_horizontal,
+                    R.string.recent_task_option_split_screen,
+                    SplitConfigurationOptions.STAGE_POSITION_BOTTOM_OR_RIGHT,
+                    SplitConfigurationOptions.STAGE_TYPE_MAIN,
                 )
-            }
 
-            dp.sysuiProfile.isLeftRightSplit -> {
-                listOf(
-                    SplitPositionOption(
-                        R.drawable.ic_split_horizontal,
-                        R.string.recent_task_option_split_screen,
-                        SplitConfigurationOptions.STAGE_POSITION_TOP_OR_LEFT,
-                        SplitConfigurationOptions.STAGE_TYPE_MAIN,
-                    )
+            dp.sysuiProfile.isLeftRightSplit ->
+                SplitPositionOption(
+                    R.drawable.ic_split_horizontal,
+                    R.string.recent_task_option_split_screen,
+                    SplitConfigurationOptions.STAGE_POSITION_TOP_OR_LEFT,
+                    SplitConfigurationOptions.STAGE_TYPE_MAIN,
                 )
-            }
 
-            else -> {
-                // Only add top option
-                listOf(
-                    SplitPositionOption(
-                        R.drawable.ic_split_vertical,
-                        R.string.recent_task_option_split_screen,
-                        SplitConfigurationOptions.STAGE_POSITION_TOP_OR_LEFT,
-                        SplitConfigurationOptions.STAGE_TYPE_MAIN,
-                    )
+            else ->
+                SplitPositionOption(
+                    R.drawable.ic_split_vertical,
+                    R.string.recent_task_option_split_screen,
+                    SplitConfigurationOptions.STAGE_POSITION_TOP_OR_LEFT,
+                    SplitConfigurationOptions.STAGE_TYPE_MAIN,
                 )
-            }
         }
 
     override fun getInitialSplitPlaceholderBounds(

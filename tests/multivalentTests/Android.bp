@@ -1,0 +1,8 @@
+filegroup {
+    name: "launcher3-unit-tests-src",
+    srcs: [
+        "src/**/*.java",
+        "src/**/*.kt",
+        "src/**/*.aidl",
+    ],
+}

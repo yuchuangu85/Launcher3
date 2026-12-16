@@ -24,6 +24,7 @@ import com.android.launcher3.icons.BitmapInfo
 import com.android.launcher3.icons.waitForUpdateHandlerToFinish
 import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
+import com.android.launcher3.util.DummyAppManager
 import com.android.launcher3.util.Executors
 import com.android.launcher3.util.LauncherLayoutBuilder
 import com.android.launcher3.util.LauncherModelHelper.*
@@ -69,7 +70,7 @@ class FolderIconLoadTest {
     @After
     @Throws(Exception::class)
     fun tearDown() {
-        TestUtil.uninstallDummyApp()
+        DummyAppManager.uninstallDummyApp()
     }
 
     @Test
@@ -185,6 +186,6 @@ class FolderIconLoadTest {
 
     /** Recreate DeviceProfiles after changing InvariantDeviceProfile */
     private fun recreateSupportedDeviceProfiles() {
-        getIdp().supportedProfiles = getIdp().supportedProfiles.map { it.copy() }
+        getIdp().supportedProfiles = getIdp().supportedProfiles.map { it.deepCopy() }
     }
 }

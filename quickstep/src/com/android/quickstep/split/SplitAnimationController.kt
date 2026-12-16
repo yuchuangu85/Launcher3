@@ -36,8 +36,6 @@ import android.view.SurfaceControl
 import android.view.SurfaceControl.Transaction
 import android.view.View
 import android.view.WindowManager.TRANSIT_CHANGE
-import android.view.WindowManager.TRANSIT_OPEN
-import android.view.WindowManager.TRANSIT_TO_FRONT
 import android.window.TransitionInfo
 import android.window.TransitionInfo.Change
 import android.window.WindowContainerToken
@@ -67,6 +65,7 @@ import com.android.quickstep.TaskViewUtils
 import com.android.quickstep.split.SplitScreenUtils.Companion.extractTopParentAndChildren
 import com.android.quickstep.util.AnimUtils
 import com.android.quickstep.util.MultiValueUpdateListener
+import com.android.quickstep.util.SplitCornerRadiusUtil
 import com.android.quickstep.views.FloatingAppPairView
 import com.android.quickstep.views.FloatingTaskView
 import com.android.quickstep.views.GroupedTaskView
@@ -84,7 +83,10 @@ import java.util.function.Supplier
  * Utils class to help run animations for initiating split screen from launcher. Will be expanded
  * with future refactors. Works in conjunction with the state stored in [SplitSelectStateController]
  */
-class SplitAnimationController(val splitSelectStateController: SplitSelectStateController) {
+class SplitAnimationController(
+    val splitSelectStateController: SplitSelectStateController,
+    private val taskViewUtils: TaskViewUtils,
+) {
     companion object {
         private const val TAG = "SplitAnimationController"
 
@@ -489,7 +491,8 @@ class SplitAnimationController(val splitSelectStateController: SplitSelectStateC
         info: TransitionInfo?,
         t: Transaction?,
         finishCallback: Runnable,
-        cornerRadius: Float,
+        windowRadius: Float,
+        dividerRadius: Float,
     ) {
         if (info == null && t == null) {
             // (Legacy animation) Tapping a split tile in Overview
@@ -533,7 +536,9 @@ class SplitAnimationController(val splitSelectStateController: SplitSelectStateC
             check(info != null && t != null) {
                 "trying to launch an app pair icon, but encountered an unexpected null"
             }
-            when (val launchKind = getSplitLaunchKind(launchingIconView, info)) {
+            val launchKind = getSplitLaunchKind(launchingIconView, info)
+            Log.d(TAG, "Split launch type: $launchKind")
+            when (launchKind) {
                 SplitLaunchKind.SPLIT,
                 SplitLaunchKind.PARTIAL_SPLIT -> {
                     // Launch split app pair animation
@@ -542,7 +547,8 @@ class SplitAnimationController(val splitSelectStateController: SplitSelectStateC
                         info,
                         t,
                         finishCallback,
-                        cornerRadius,
+                        windowRadius,
+                        dividerRadius,
                     )
                 }
                 SplitLaunchKind.FULLSCREEN_FIRST,
@@ -570,7 +576,8 @@ class SplitAnimationController(val splitSelectStateController: SplitSelectStateC
                 info,
                 t,
                 finishCallback,
-                cornerRadius,
+                windowRadius,
+                dividerRadius,
             )
         }
     }
@@ -588,7 +595,7 @@ class SplitAnimationController(val splitSelectStateController: SplitSelectStateC
         t: Transaction,
         finishCallback: Runnable,
     ) {
-        TaskViewUtils.composeRecentsSplitLaunchAnimator(
+        taskViewUtils.composeRecentsSplitLaunchAnimator(
             launchingTaskView,
             stateManager,
             depthController,
@@ -614,7 +621,7 @@ class SplitAnimationController(val splitSelectStateController: SplitSelectStateC
         depthController: DepthController<*, *>?,
         finishCallback: Runnable,
     ) {
-        TaskViewUtils.composeRecentsSplitLaunchAnimatorLegacy(
+        taskViewUtils.composeRecentsSplitLaunchAnimatorLegacy(
             launchingTaskView,
             initialTaskId,
             secondTaskId,
@@ -630,18 +637,14 @@ class SplitAnimationController(val splitSelectStateController: SplitSelectStateC
     /**
      * There are 6 app pair launch scenarios
      *
-     *  1 Successfully launch both apps
-     *  2 Neither apps launch because both are paused
-     *  3 Launch first app because second is paused
-     *  4 Launch second app because first is paused
-     *  5 First app is paused and second app is in Pip
-     *  6 Second app is paused and first app is in Pip
+     * 1 Successfully launch both apps 2 Neither apps launch because both are paused 3 Launch first
+     * app because second is paused 4 Launch second app because first is paused 5 First app is
+     * paused and second app is in Pip 6 Second app is paused and first app is in Pip
      *
-     * 1 (happy path), 3, 4 are normal split launch animations
-     * 2 is handled upstream at click where we  show a toast saying app pair is unavailable.
-     * 3, 4 we launch the split pair and the half where the app is paused a system dialog shows up
-     *   asking if user wants to unpause the app.
-     * 5 and 6 are when the system gives us only a single fullscreen system dialog to animate.
+     * 1 (happy path), 3, 4 are normal split launch animations 2 is handled upstream at click where
+     * we show a toast saying app pair is unavailable. 3, 4 we launch the split pair and the half
+     * where the app is paused a system dialog shows up asking if user wants to unpause the app. 5
+     * and 6 are when the system gives us only a single fullscreen system dialog to animate.
      */
     enum class SplitLaunchKind {
         /** Launching both apps in split-screen mode. Refers to 1 above. */
@@ -759,6 +762,7 @@ class SplitAnimationController(val splitSelectStateController: SplitSelectStateC
         t: Transaction,
         finishCallback: Runnable,
         windowRadius: Float,
+        dividerRadius: Float,
     ) {
         // If launching an app pair from Taskbar inside of an app context (no access to Launcher),
         // use the scale-up animation
@@ -824,10 +828,14 @@ class SplitAnimationController(val splitSelectStateController: SplitSelectStateC
         iconLaunchValueAnimator.addListener(
             object : AnimatorListenerAdapter() {
                 override fun onAnimationStart(animation: Animator, isReverse: Boolean) {
-                    for (c in leafRoots) {
-                        t.setCornerRadius(c.leash, windowRadius)
-                        t.apply()
-                    }
+                    SplitCornerRadiusUtil.setSplitCornerRadii(
+                        t,
+                        leafRoots,
+                        windowRadius,
+                        dividerRadius,
+                        isLeftRightSplit,
+                    )
+                    t.apply()
                 }
             }
         )
@@ -1166,7 +1174,8 @@ class SplitAnimationController(val splitSelectStateController: SplitSelectStateC
         transitionInfo: TransitionInfo,
         t: Transaction,
         finishCallback: Runnable,
-        cornerRadius: Float,
+        windowRadius: Float,
+        dividerRadius: Float,
     ) {
         var splitRoot1: Change? = null
         var splitRoot2: Change? = null
@@ -1179,8 +1188,10 @@ class SplitAnimationController(val splitSelectStateController: SplitSelectStateC
             // Find the target tasks' root tasks since those are the split stages that need to
             // be animated (the tasks themselves are children and thus inherit animation).
             if (taskId == initialTaskId || taskId == secondTaskId) {
-                check(mode == TRANSIT_OPEN || mode == TRANSIT_TO_FRONT) {
-                    "Expected task to be showing, but it is $mode"
+                check(TransitionUtil.isOpeningMode(mode) || mode == TRANSIT_CHANGE) {
+                    "Expected task to be showing (opening or change), but " +
+                        "taskId=$taskId (initial=$initialTaskId, second=$secondTaskId) " +
+                        "has mode=${TransitionInfo.modeToString(mode)}"
                 }
             }
 
@@ -1244,7 +1255,22 @@ class SplitAnimationController(val splitSelectStateController: SplitSelectStateC
                 override fun onAnimationStart(animation: Animator) {
                     for (leash in openingTargets) {
                         animTransaction.show(leash).setAlpha(leash, 0.0f)
-                        animTransaction.setCornerRadius(leash, cornerRadius)
+                    }
+                    if (splitRoot1 != null && splitRoot2 != null) {
+                        val leafRoots = listOf(splitRoot1, splitRoot2)
+                        val isLeftRightSplit =
+                            splitRoot1.endAbsBounds.top == splitRoot2.endAbsBounds.top
+                        SplitCornerRadiusUtil.setSplitCornerRadii(
+                            animTransaction,
+                            leafRoots,
+                            windowRadius,
+                            dividerRadius,
+                            isLeftRightSplit,
+                        )
+                    } else {
+                        for (leash in openingTargets) {
+                            animTransaction.setCornerRadius(leash, windowRadius)
+                        }
                     }
                     animTransaction.apply()
                 }

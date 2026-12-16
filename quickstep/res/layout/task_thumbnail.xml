@@ -57,6 +57,9 @@
         android:alpha="0"
         android:importantForAccessibility="no" />
 
+    <!-- Note: Ensure lock icon resource (ic_lock_fill_40px), size (36dp), and primary color
+         tinting match LockedAppActivity's overlay layout (locked_app_activity_layout.xml)
+         in frameworks/base for visual consistency when minimized in Overview. -->
     <com.android.quickstep.views.FixedSizeImageView
         android:id="@+id/app_lock_icon"
         android:src="@drawable/ic_lock_fill_40px"

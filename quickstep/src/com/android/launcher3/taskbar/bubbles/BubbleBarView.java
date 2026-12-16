@@ -44,7 +44,6 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
 
 import com.android.app.animation.Interpolators;
-import com.android.launcher3.Flags;
 import com.android.launcher3.R;
 import com.android.launcher3.anim.AnimatorListeners;
 import com.android.launcher3.display.DisplayController;
@@ -474,11 +473,9 @@ public class BubbleBarView extends FrameLayout {
         mRelativePivotX = onLeft ? 0f : 1f;
         LayoutParams lp = (LayoutParams) getLayoutParams();
         lp.gravity = Gravity.BOTTOM | (onLeft ? Gravity.LEFT : Gravity.RIGHT);
-        if (Flags.avoidDisplayCutoutBubbleBar()) {
-            WindowMetrics windowMetrics = mWindowManager.getCurrentWindowMetrics();
-            lp.leftMargin = computeMargin(lp.leftMargin, windowMetrics, /* isLeftSide */ true);
-            lp.rightMargin = computeMargin(lp.rightMargin, windowMetrics, /* isLeftSide */ false);
-        }
+        WindowMetrics windowMetrics = mWindowManager.getCurrentWindowMetrics();
+        lp.leftMargin = computeMargin(lp.leftMargin, windowMetrics, /* isLeftSide */ true);
+        lp.rightMargin = computeMargin(lp.rightMargin, windowMetrics, /* isLeftSide */ false);
         setLayoutParams(lp); // triggers a relayout
         updateBubbleAccessibilityStates();
         if (mController != null) {
@@ -597,6 +594,11 @@ public class BubbleBarView extends FrameLayout {
     /** Returns whether the Bubble Bar is currently displaying a drop target. */
     public boolean isShowingDropTarget() {
         return mBubbleBarBackground.isShowingDropTarget();
+    }
+
+    /** Returns the additional translation in the y direction that is applied to each bubble */
+    public float getBubbleOffsetY() {
+        return mBubbleOffsetY;
     }
 
     /**
@@ -1075,11 +1077,9 @@ public class BubbleBarView extends FrameLayout {
         lp.height = (int) getBubbleBarExpandedHeight();
         lp.width = (int) (mIsBarExpanded ? expandedWidth() : collapsedWidth());
 
-        if (Flags.avoidDisplayCutoutBubbleBar()) {
-            WindowMetrics windowMetrics = mWindowManager.getCurrentWindowMetrics();
-            lp.leftMargin = computeMargin(lp.leftMargin, windowMetrics, /* isLeftSide */ true);
-            lp.rightMargin = computeMargin(lp.rightMargin, windowMetrics, /* isLeftSide */ false);
-        }
+        WindowMetrics windowMetrics = mWindowManager.getCurrentWindowMetrics();
+        lp.leftMargin = computeMargin(lp.leftMargin, windowMetrics, /* isLeftSide */ true);
+        lp.rightMargin = computeMargin(lp.rightMargin, windowMetrics, /* isLeftSide */ false);
 
         setLayoutParams(lp);
         if (mController != null) {
@@ -1128,15 +1128,10 @@ public class BubbleBarView extends FrameLayout {
         getBoundsOnScreen(boundsOnScreen);
 
         if (boundsOnScreen.height() == 0 || boundsOnScreen.width() == 0) {
-            if (com.android.wm.shell.Flags.fixBubbleBarFlickOnPinningAnimation()) {
-                // if the bubble bar is not yet measured, set its bounds to be the same as the
-                // fullscreen to calculate both vertical margins correctly.
-                boundsOnScreen.set(windowBounds);
-                boundsOnScreen.top = windowBounds.bottom / 2;
-            } else {
-                // if the bubble bar needs to do some measuring return the default margin
-                return mDefaultMargin;
-            }
+            // if the bubble bar is not yet measured, set its bounds to be the same as the
+            // fullscreen to calculate both vertical margins correctly.
+            boundsOnScreen.set(windowBounds);
+            boundsOnScreen.top = windowBounds.bottom / 2;
         }
 
         // The opposite margin avoids the cutout during a preview of changing the bubble bar
@@ -1685,7 +1680,6 @@ public class BubbleBarView extends FrameLayout {
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
-        mController.onBubbleBarTouched();
         if (!mIsBarExpanded) {
             // When the bar is collapsed, all taps on it should expand it.
             return true;
@@ -1931,9 +1925,6 @@ public class BubbleBarView extends FrameLayout {
 
         /** Returns the translation Y that the bubble bar should have. */
         float getBubbleBarTranslationY();
-
-        /** Notifies the controller that the bubble bar was touched. */
-        void onBubbleBarTouched();
 
         /** Requests the controller to expand bubble bar */
         void expandBubbleBar();

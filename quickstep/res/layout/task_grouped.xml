@@ -53,16 +53,4 @@
         layout="@layout/icon_app_chip_view" />
 
     <include layout="@layout/task_dismiss_button" />
-
-    <ViewStub
-        android:id="@+id/digital_wellbeing_toast"
-        android:inflatedId="@id/digital_wellbeing_toast"
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/digital_wellbeing_toast_height" />
-
-    <ViewStub
-        android:id="@+id/bottomRight_digital_wellbeing_toast"
-        android:inflatedId="@id/bottomRight_digital_wellbeing_toast"
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/digital_wellbeing_toast_height" />
 </com.android.quickstep.views.GroupedTaskView>

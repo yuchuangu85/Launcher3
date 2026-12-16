@@ -21,6 +21,7 @@ import android.content.Context
 import android.graphics.PointF
 import android.graphics.Typeface
 import android.os.Handler
+import android.view.InputDevice.SOURCE_MOUSE
 import android.view.MotionEvent
 import android.view.View
 import android.view.View.OnClickListener
@@ -59,10 +60,11 @@ private constructor(
     val originalIcon: View,
     itemInfo: ItemInfo,
     updateIconUi: Boolean,
+    val requestFocusOnOpened: Boolean = true,
 ) :
     PopupContainer<T>(context, originalIcon, itemInfo, updateIconUi),
     DragSource,
-    DragController.DragListener,
+    DragController.DragSessionListener,
     Popup {
 
     private val deepShortcuts: MutableList<DeepShortcutView> = ArrayList()
@@ -80,7 +82,6 @@ private constructor(
     private var currentHeight = 0f
 
     var itemDragHandler: PopupItemDragHandler? = null
-        private set
 
     var widgetContainer: ViewGroup? = null
 
@@ -88,13 +89,14 @@ private constructor(
         if (ev.action == MotionEvent.ACTION_DOWN) {
             interceptTouchDown[ev.x] = ev.y
         }
+        // Mouse drags are instant and don't require touch slop. Intercepting them here will abort
+        // the child's drag listeners.
+        if (Flags.enableCursorDrivenWorkflows() && ev.isFromSource(SOURCE_MOUSE)) {
+            return false
+        }
         // Stop sending touch events to deep shortcut views if user moved beyond touch slop.
         return (Utilities.squaredHypot(interceptTouchDown.x - ev.x, interceptTouchDown.y - ev.y) >
             Utilities.squaredTouchSlop(context))
-    }
-
-    fun setPopupItemDragHandler(popupItemDragHandler: PopupItemDragHandler?) {
-        itemDragHandler = popupItemDragHandler
     }
 
     fun configureForLauncher(launcher: Launcher, itemInfo: ItemInfo) {
@@ -107,7 +109,7 @@ private constructor(
         ) {
             itemDragHandler = LauncherPopupItemDragHandler(launcher, this)
         }
-        launcher.dragController.addDragListener(this)
+        launcher.dragController.addDragSessionListener(this)
     }
 
     @CallSuper
@@ -127,7 +129,7 @@ private constructor(
     }
 
     override fun requestFocusOnOpened(): Boolean {
-        return true
+        return requestFocusOnOpened
     }
 
     /**
@@ -504,16 +506,23 @@ private constructor(
          * @return A new instance of [PopupContainerWithArrow].
          */
         @JvmStatic
+        @JvmOverloads
         fun <T : ActivityContext> create(
             context: Context,
             originalView: View,
             itemInfo: ItemInfo,
             updateIconUi: Boolean = true,
+            requestFocusOnOpened: Boolean = true,
         ): PopupContainerWithArrow<T> {
             val container =
-                PopupContainerWithArrow<T>(context, originalView, itemInfo, updateIconUi)
+                PopupContainerWithArrow<T>(
+                    context,
+                    originalView,
+                    itemInfo,
+                    updateIconUi,
+                    requestFocusOnOpened,
+                )
             container.id = R.id.popup_container
-            container.isFocusable = true
             container.clipChildren = false
             container.clipToPadding = false
             container.orientation = VERTICAL

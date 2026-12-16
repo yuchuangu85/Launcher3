@@ -22,12 +22,12 @@ import static android.content.Intent.ACTION_PACKAGE_REMOVED;
 import static android.view.Display.DEFAULT_DISPLAY;
 
 import static com.android.launcher3.GestureNavContract.EXTRA_GESTURE_CONTRACT;
+import static com.android.launcher3.OverviewFlags.enableEnforceMainThreadRecents;
 import static com.android.launcher3.config.FeatureFlags.SEPARATE_RECENTS_ACTIVITY;
-import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.SimpleBroadcastReceiver.actionsFilter;
 import static com.android.launcher3.util.SimpleBroadcastReceiver.packageFilter;
-import static com.android.quickstep.window.RecentsWindowFlags.enableFallbackOverviewInWindow;
-import static com.android.quickstep.window.RecentsWindowFlags.enableLauncherOverviewInWindow;
+import static com.android.quickstep.window.RecentsSurfaceFlags.enableFallbackOverviewInWindow;
+import static com.android.quickstep.window.RecentsSurfaceFlags.enableLauncherOverviewInWindow;
 import static com.android.systemui.shared.system.PackageManagerWrapper.ACTION_PREFERRED_ACTIVITY_CHANGED;
 
 import android.content.ActivityNotFoundException;
@@ -41,24 +41,31 @@ import android.os.Bundle;
 import android.util.Log;
 import android.util.SparseIntArray;
 
+import androidx.annotation.AnyThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.UiThread;
 
+import com.android.app.displaylib.DisplayDecorationListener;
+import com.android.app.displaylib.DisplaysWithDecorationsRepositoryCompat;
 import com.android.app.displaylib.PerDisplayRepository;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
+import com.android.launcher3.concurrent.annotations.Ui;
 import com.android.launcher3.dagger.ApplicationContext;
 import com.android.launcher3.dagger.LauncherAppComponent;
 import com.android.launcher3.dagger.LauncherAppSingleton;
 import com.android.launcher3.util.DaggerSingletonObject;
 import com.android.launcher3.util.DaggerSingletonTracker;
+import com.android.launcher3.util.LooperExecutor;
 import com.android.launcher3.util.SimpleBroadcastReceiver;
 import com.android.launcher3.views.BaseDragLayer;
 import com.android.quickstep.util.ActiveGestureProtoLogProxy;
 import com.android.quickstep.views.RecentsViewContainer;
-import com.android.quickstep.window.RecentsWindowManager;
+import com.android.quickstep.window.RecentsSurfaceManager;
 import com.android.systemui.shared.system.PackageManagerWrapper;
+
+import kotlinx.coroutines.Dispatchers;
 
 import java.io.PrintWriter;
 import java.util.ArrayList;
@@ -83,9 +90,12 @@ public final class OverviewComponentObserver {
     private final SimpleBroadcastReceiver mUserPreferenceChangeReceiver;
     private final SimpleBroadcastReceiver mOtherHomeAppUpdateReceiver;
 
-    private final PerDisplayRepository<RecentsWindowManager> mRecentsWindowManagerRepository;
+    private final PerDisplayRepository<RecentsSurfaceManager> mRecentsSurfaceManagerRepository;
+    private final PerDisplayRepository<RecentsSurfaceInterface> mRecentsSurfaceInterfaceRepository;
+    private final DisplaysWithDecorationsRepositoryCompat mDisplaysWithDecorationsRepositoryCompat;
     private final LauncherActivityInterface mLauncherActivityInterface;
     private final FallbackActivityInterface mFallbackActivityInterface;
+    private final LooperExecutor mMainExecutor;
 
     private final Intent mCurrentPrimaryHomeIntent;
     private final Intent mMyPrimaryHomeIntent;
@@ -108,16 +118,22 @@ public final class OverviewComponentObserver {
     @Inject
     public OverviewComponentObserver(
             @ApplicationContext Context context,
-            PerDisplayRepository<RecentsWindowManager> recentsWindowManagerRepository,
+            PerDisplayRepository<RecentsSurfaceManager> recentsSurfaceManagerRepository,
+            PerDisplayRepository<RecentsSurfaceInterface> recentsSurfaceInterfaceRepository,
+            DisplaysWithDecorationsRepositoryCompat displaysWithDecorationsRepositoryCompat,
             LauncherActivityInterface launcherActivityInterface,
             FallbackActivityInterface fallbackActivityInterface,
-            DaggerSingletonTracker lifecycleTracker) {
+            DaggerSingletonTracker lifecycleTracker,
+            @Ui LooperExecutor mainExecutor) {
         mContext = context;
+        mMainExecutor = mainExecutor;
         mUserPreferenceChangeReceiver =
-                new SimpleBroadcastReceiver(context, MAIN_EXECUTOR, this::updateOverviewTargets);
+                new SimpleBroadcastReceiver(context, mMainExecutor, this::updateOverviewTargets);
         mOtherHomeAppUpdateReceiver =
-                new SimpleBroadcastReceiver(context, MAIN_EXECUTOR, this::updateOverviewTargets);
-        mRecentsWindowManagerRepository = recentsWindowManagerRepository;
+                new SimpleBroadcastReceiver(context, mMainExecutor, this::updateOverviewTargets);
+        mRecentsSurfaceManagerRepository = recentsSurfaceManagerRepository;
+        mRecentsSurfaceInterfaceRepository = recentsSurfaceInterfaceRepository;
+        mDisplaysWithDecorationsRepositoryCompat = displaysWithDecorationsRepositoryCompat;
         mLauncherActivityInterface = launcherActivityInterface;
         mFallbackActivityInterface = fallbackActivityInterface;
         // Set up primary intents
@@ -148,6 +164,45 @@ public final class OverviewComponentObserver {
         updateOverviewTargets();
 
         lifecycleTracker.addCloseable(this::onDestroy);
+        initPerDisplayRecentsSurfaceManagers(lifecycleTracker);
+    }
+
+    /**
+     * Eagerly initializes {@link RecentsSurfaceManager} for displays with system decorations
+     * on the main thread when flag {@link #enableEnforceMainThreadRecents()} is enabled.
+     *
+     * 1. Uses {@link DisplaysWithDecorationsRepositoryCompat} to only listen for displays with
+     * system decorations, excluding mirrored displays and avoiding race conditions with
+     * DisplayListener.
+     * 2. Calling mRecentsSurfaceManagerRepository.get(displayId) loads RecentsSurfaceManager on
+     * the main thread, and triggers RecentsSurfaceInterface.setRecentsSurfaceManager(this),
+     * which updates its ListenableRef and wakes up TaskbarRecentsViewContainerInteractor.
+     */
+    private void initPerDisplayRecentsSurfaceManagers(DaggerSingletonTracker lifecycleTracker) {
+        if (!enableEnforceMainThreadRecents()) {
+            return;
+        }
+
+        DisplayDecorationListener listener = new DisplayDecorationListener() {
+            @Override
+            public void onDisplayAddSystemDecorations(int displayId) {
+                if (displayId != DEFAULT_DISPLAY) {
+                    mRecentsSurfaceManagerRepository.get(displayId);
+                }
+            }
+
+            @Override
+            public void onDisplayRemoved(int displayId) {}
+
+            @Override
+            public void onDisplayRemoveSystemDecorations(int displayId) {}
+        };
+
+        mDisplaysWithDecorationsRepositoryCompat.registerDisplayDecorationListener(
+                listener, Dispatchers.getMain());
+        lifecycleTracker.addCloseable(
+                () -> mDisplaysWithDecorationsRepositoryCompat.unregisterDisplayDecorationListener(
+                        listener));
     }
 
     private Intent getSecondaryHomeIntent() {
@@ -235,11 +290,10 @@ public final class OverviewComponentObserver {
         if (!mIsHomeDisabled && (defaultHome == null || mIsDefaultHome)) {
             // User default home is same as our home app. Use Overview integrated in Launcher.
             if (enableLauncherOverviewInWindow.isTrue()) {
-                RecentsWindowManager recentsWindowManager = mRecentsWindowManagerRepository.get(
+                RecentsSurfaceManager recentsSurfaceManager = mRecentsSurfaceManagerRepository.get(
                         DEFAULT_DISPLAY);
-                mDefaultDisplayContainerInterface =
-                        recentsWindowManager != null ? recentsWindowManager.getContainerInterface()
-                                : null;
+                mDefaultDisplayContainerInterface = recentsSurfaceManager != null
+                        ? recentsSurfaceManager.getContainerInterface() : null;
             } else {
                 mDefaultDisplayContainerInterface = mLauncherActivityInterface;
             }
@@ -252,11 +306,10 @@ public final class OverviewComponentObserver {
         } else {
             // The default home app is a different launcher. Use the fallback Overview instead.
             if (enableFallbackOverviewInWindow.isTrue()) {
-                RecentsWindowManager recentsWindowManager = mRecentsWindowManagerRepository.get(
+                RecentsSurfaceManager recentsSurfaceManager = mRecentsSurfaceManagerRepository.get(
                         DEFAULT_DISPLAY);
-                mDefaultDisplayContainerInterface =
-                        recentsWindowManager != null ? recentsWindowManager.getContainerInterface()
-                                : null;
+                mDefaultDisplayContainerInterface = recentsSurfaceManager != null
+                        ? recentsSurfaceManager.getContainerInterface() : null;
             } else {
                 mDefaultDisplayContainerInterface = mFallbackActivityInterface;
             }
@@ -361,16 +414,28 @@ public final class OverviewComponentObserver {
      * Get the current control helper for managing interactions to the overview container for
      * the given displayId.
      *
+     * This method is thread safe if flag enableEnforceMainThreadRecents() is true.
+     *
      * @param displayId The display id
      * @return the control helper for the given display
      */
     @Nullable
+    @AnyThread
     public BaseContainerInterface<?, ?> getContainerInterface(int displayId) {
         if (displayId != DEFAULT_DISPLAY) {
-            RecentsWindowManager recentsWindowManager = mRecentsWindowManagerRepository.get(
-                    displayId);
-            return recentsWindowManager != null ? recentsWindowManager.getContainerInterface()
-                    : null;
+            if (enableEnforceMainThreadRecents()) {
+                // Getting RecentsSurfaceInterface doesn't create RecentsSurfaceManager, which
+                // inflates views and creates window contexts. Thus it can be queried from any
+                // thread.
+                return mRecentsSurfaceInterfaceRepository.get(displayId);
+            } else {
+                // Synchronously create RecentsSurfaceManager on the main thread and obtain
+                // recentsSurfaceManager from it.
+                RecentsSurfaceManager recentsSurfaceManager = mMainExecutor.executeSynchronously(
+                        () -> mRecentsSurfaceManagerRepository.get(displayId));
+                return recentsSurfaceManager != null
+                        ? recentsSurfaceManager.getContainerInterface() : null;
+            }
         } else {
             return mDefaultDisplayContainerInterface;
         }

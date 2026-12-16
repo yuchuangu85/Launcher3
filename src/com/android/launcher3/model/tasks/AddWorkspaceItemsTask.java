@@ -28,8 +28,8 @@ import com.android.launcher3.LauncherModel.ModelUpdateTask;
 import com.android.launcher3.logging.FileLog;
 import com.android.launcher3.model.AllAppsList;
 import com.android.launcher3.model.BgDataModel;
-import com.android.launcher3.model.ModelTaskController;
 import com.android.launcher3.model.IModelWriter;
+import com.android.launcher3.model.ModelTaskController;
 import com.android.launcher3.model.WorkspaceItemSpaceFinder;
 import com.android.launcher3.model.data.CollectionInfo;
 import com.android.launcher3.model.data.ItemInfo;
@@ -39,6 +39,7 @@ import com.android.launcher3.model.data.WorkspaceItemCoordinates;
 import com.android.launcher3.model.data.WorkspaceItemFactory;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.util.ApplicationInfoWrapper;
+import com.android.launcher3.util.DefaultsValueProvider;
 import com.android.launcher3.util.IntSet;
 
 import java.util.ArrayList;
@@ -78,8 +79,10 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
         }
 
         final ArrayList<ItemInfo> addedItemsFinal = new ArrayList<>();
-        final IntSet excludedScreens = IntSet.wrap(FIRST_SCREEN_ID);
         final Context context = taskController.getContext();
+        boolean excludeFirstScreen = DefaultsValueProvider.get(
+                context).getExcludeFirstScreenFromAutoAdd();
+        IntSet excludedScreens = excludeFirstScreen ? IntSet.wrap(FIRST_SCREEN_ID) : new IntSet();
 
         synchronized (dataModel) {
             IModelWriter writer = taskController.getModelWriter();

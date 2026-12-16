@@ -39,6 +39,9 @@
     <!-- Description for setting the current launcher as the default home app. [CHAR_LIMIT=none]-->
     <string name="set_default_home_app">Set <xliff:g id="launcher_name" example="Launcher3">%1$s</xliff:g> as default home app in Settings</string>
 
+    <!-- Label of the Create a Custom Widget in options pop up menu. [MAX CHARS=50] -->
+    <string name="create_a_custom_widget">Create a custom widget</string>
+
     <!-- Options for recent tasks -->
     <!-- Title for an option to enter split screen mode for a given app -->
     <string name="recent_task_option_split_screen">Split screen</string>
@@ -53,6 +56,9 @@
     <string name="manage_windows_option_taskbar">Manage Windows</string>
     <!-- Title for an option to close open windows for a given app   -->
     <string name="close_app_taskbar">Close</string>
+
+    <!-- Text in popup dialog for user to switch between always showing Taskbar or not. [CHAR LIMIT=30] -->
+    <string name="always_show_taskbar">Always show Taskbar</string>
 
     <!-- App pairs -->
     <string name="save_app_pair">Save app pair</string>
@@ -135,6 +141,9 @@
     <!-- Text for both the tile of a popup view, which shows all available widgets installed on
          the device, and the text of a button, which opens this popup view. [CHAR LIMIT=30]-->
     <string name="widget_button_text">Widgets</string>
+    <!-- Text for the tile of a popup view, which shows all available widgets installed on
+         the device. [CHAR LIMIT=50] -->
+    <string name="browse_widgets">Browse widgets</string>
     <!-- Text shown when there are no widgets or shortcuts that can be added to the device.
          [CHAR_LIMIT=none] -->
     <string name="no_widgets_available">Widgets and shortcuts aren\'t available</string>
@@ -150,7 +159,7 @@
     <string name="widget_category_conversations">Conversations</string>
 
     <!-- A widget category label for grouping widgets related to note taking. [CHAR_LIMIT=30] -->
-    <string name="widget_category_note_taking">Note-taking</string>
+    <string name="widget_category_note_taking">Notes</string>
 
     <!-- Accessibility label on the widget preview that on click (if add button is hidden) shows the button to add widget to the home screen. [CHAR_LIMIT=none] -->
     <string name="widget_cell_tap_to_show_add_button_label">Show add button</string>
@@ -255,6 +264,8 @@
     <string name="home_screen_files_context_menu_copy_label">Copy</string>
     <!-- Context menu action for a file/folder on the home screen which opens the item using its corresponding application. [CHAR_LIMIT=20] -->
     <string name="home_screen_files_context_menu_open_in_app_label">Open</string>
+    <!-- Context menu action for a folder on the home screen which pastes a file/folder. [CHAR_LIMIT=20] -->
+    <string name="home_screen_files_context_menu_paste_label">Paste</string>
     <!-- Context menu action for a file/folder on the home screen which renames the item. [CHAR_LIMIT=20] -->
     <string name="home_screen_files_context_menu_rename_label">Rename</string>
     <!-- Context menu action for a file/folder on the home screen which permanently deletes the item. [CHAR_LIMIT=20] -->
@@ -346,39 +357,59 @@
     <string name="default_scroll_format">Page %1$d of %2$d</string>
     <!-- The format string for Workspace page scroll text [CHAR_LIMIT=none] -->
     <string name="workspace_scroll_format">Home screen %1$d of %2$d</string>
+    <!-- Description for accessibility of the page indicator dots [CHAR_LIMIT=NONE] -->
+    <string name="page_indicator_description">Page indicator</string>
+
     <!-- Description for a new page on homescreen[CHAR_LIMIT=none] -->
     <string name="workspace_new_page">New home screen page</string>
 
     <string name="app_running_state_description">Active</string>
     <string name="app_minimized_state_description">Minimized</string>
 
-    <!-- Folder accessibility -->
+    <!-- App group accessibility -->
+    <!-- The format string for when an app group is opened, speaks the dimensions -->
+    <string name="app_group_opened">App group opened, <xliff:g id="width" example="5">%1$d</xliff:g> by <xliff:g id="height" example="3">%2$d</xliff:g></string>
+    <!-- Instruction that clicking outside will close app group -->
+    <string name="app_group_tap_to_close">Tap to close app group</string>
+    <!-- Instruction that clicking outside will commit app group rename -->
+    <string name="app_group_tap_to_rename">Tap to save rename</string>
+    <!-- Indication that app group closed -->
+    <string name="app_group_closed">App group closed</string>
+    <!-- App group renamed format -->
+    <string name="app_group_renamed">App group renamed to <xliff:g id="name" example="Games">%1$s</xliff:g></string>
+    <!-- App group name format when app group has less than 4 items -->
+    <string name="app_group_name_format_exact">App group: <xliff:g id="name" example="Games">%1$s</xliff:g>, <xliff:g id="size" example="2">%2$d</xliff:g> items</string>
+    <!-- App group name format when app group has less than 4 items and a notification dot -->
+    <string name="app_group_name_format_exact_with_dot">App group: <xliff:g id="name" example="Games">%1$s</xliff:g>, <xliff:g id="size" example="2">%2$d</xliff:g> items, has notifications</string>
+    <!-- App group name format when app group has 4 or more items shown in preview-->
+    <string name="app_group_name_format_overflow">App group: <xliff:g id="name" example="Games">%1$s</xliff:g>, <xliff:g id="size" example="2">%2$d</xliff:g> or more items</string>
+    <!-- App group name format when app group has 4 or more items shown in preview and a notification dot -->
+    <string name="app_group_name_format_overflow_with_dot">App group: <xliff:g id="name" example="Games">%1$s</xliff:g>, <xliff:g id="size" example="2">%2$d</xliff:g> or more items, has notifications</string>
+    <!-- Accessibility announement for unnamed app groups -->
+    <string name="unnamed_app_group">Unnamed app group</string>
+
+    <!-- Folder (legacy name for app group) accessibility -->
     <!-- The format string for when a folder is opened, speaks the dimensions -->
     <string name="folder_opened">Folder opened, <xliff:g id="width" example="5">%1$d</xliff:g> by <xliff:g id="height" example="3">%2$d</xliff:g></string>
     <!-- Instruction that clicking outside will close folder -->
     <string name="folder_tap_to_close">Tap to close folder</string>
-    <!-- Instruction that clicking outside will commit folder rename -->
-    <string name="folder_tap_to_rename">Tap to save rename</string>
     <!-- Indication that folder closed -->
     <string name="folder_closed">Folder closed</string>
     <!-- Folder renamed format -->
     <string name="folder_renamed">Folder renamed to <xliff:g id="name" example="Games">%1$s</xliff:g></string>
-    <!-- Folder type name when home screen files folder is not supported -->
-    <string name="folder_type_name">Folder</string>
-    <!-- Folder type name when the home screen files folder is supported -->
-    <string name="app_folder_type_name">App folder</string>
     <!-- Folder name format when folder has less than 4 items -->
-    <string name="apps_folder_name_format_exact"><xliff:g id="type" example="App folder">%1$s</xliff:g>: <xliff:g id="name" example="Games">%2$s</xliff:g>, <xliff:g id="size" example="2">%3$d</xliff:g> items</string>
+    <string name="folder_name_format_exact">Folder: <xliff:g id="name" example="Games">%1$s</xliff:g>, <xliff:g id="size" example="2">%2$d</xliff:g> items</string>
     <!-- Folder name format when folder has less than 4 items and a notification dot -->
-    <string name="apps_folder_name_format_exact_with_dot"><xliff:g id="type" example="App folder">%1$s</xliff:g>: <xliff:g id="name" example="Games">%2$s</xliff:g>, <xliff:g id="size" example="2">%3$d</xliff:g> items, has notifications</string>
+    <string name="folder_name_format_exact_with_dot">Folder: <xliff:g id="name" example="Games">%1$s</xliff:g>, <xliff:g id="size" example="2">%2$d</xliff:g> items, has notifications</string>
     <!-- Folder name format when folder has 4 or more items shown in preview-->
-    <string name="apps_folder_name_format_overflow"><xliff:g id="type" example="App folder">%1$s</xliff:g>: <xliff:g id="name" example="Games">%2$s</xliff:g>, <xliff:g id="size" example="2">%3$d</xliff:g> or more items</string>
+    <string name="folder_name_format_overflow">Folder: <xliff:g id="name" example="Games">%1$s</xliff:g>, <xliff:g id="size" example="2">%2$d</xliff:g> or more items</string>
     <!-- Folder name format when folder has 4 or more items shown in preview and a notification dot -->
-    <string name="apps_folder_name_format_overflow_with_dot"><xliff:g id="type" example="App folder">%1$s</xliff:g>: <xliff:g id="name" example="Games">%2$s</xliff:g>, <xliff:g id="size" example="2">%3$d</xliff:g> or more items, has notifications</string>
+    <string name="folder_name_format_overflow_with_dot">Folder: <xliff:g id="name" example="Games">%1$s</xliff:g>, <xliff:g id="size" example="2">%2$d</xliff:g> or more items, has notifications</string>
     <!-- Accessibility announement for unnamed folders -->
     <string name="unnamed_folder">Unnamed folder</string>
-    <!-- Home screen files folder name -->
-    <string name="files_folder_name">File folder: <xliff:g id="name" example="Documents">%1$s</xliff:g></string>
+
+    <!-- Home screen folder name -->
+    <string name="files_folder_name">Folder: <xliff:g id="name" example="Documents">%1$s</xliff:g></string>
 
     <!-- App pair accessibility -->
     <!-- App pair name -->
@@ -394,9 +425,11 @@
     <!-- Message shown when a feature is disabled by the administrator -->
     <string name="msg_disabled_by_admin">Disabled by your admin</string>
     <!-- Text for settings button [CHAR LIMIT=20]-->
-    <string name="settings_home_organizer">Home organizer</string>
+    <string name="settings_home_organizer">Organize screens</string>
     <!-- Text for folder creation [CHAR LIMIT=20]-->
-    <string name="settings_folder_creation" translatable="false">Create Folder</string>
+    <string name="settings_folder_creation" translatable="false">Create App Groups</string>
+    <!-- Text for paste button [CHAR LIMIT=20]-->
+    <string name="settings_paste_button_text">Paste</string>
 
     <!-- Strings for settings -->
     <!-- Text explaining when the home screen will get rotated. [CHAR LIMIT=100] -->
@@ -426,14 +459,29 @@
     <string name="msg_missing_notification_access">To show Notification Dots, turn on app notifications for <xliff:g id="name" example="My App">%1$s</xliff:g></string>
     <!-- Button text in the confirmation dialog which would take the user to the system settings [CHAR LIMIT=50] -->
     <string name="title_change_settings">Change settings</string>
-    <!-- Summary for Notification dots setting. Tapping this will link enable/disable notification dots feature on the home screen. [CHAR LIMIT=50] -->
-    <string name="notification_dots_service_title">Show notification dots</string>
+    <!-- Summary for Notification dots setting and title in context menu toggle. Tapping this will link enable/disable notification dots feature on the home screen. [CHAR LIMIT=50] -->
+    <string name="notification_dots_service_title">Notification dot on app icon</string>
+
+    <!-- Title for the settings page showing homescreen search bar options -->
+    <string name="search_bar_settings">Search bar settings</string>
+    <!-- Title for the settings entry to show the widget configuration screen for search widget -->
+    <string name="search_bar_customize">Customize search bar</string>
+    <!-- Title for the settings entry to show or hide the search_widget on homescreen -->
+    <string name="title_show_search_bar">Show search bar</string>
+    <!-- Subtitle for the settings entry to show or hide the search_widget on homescreen, indicating the location of the search box -->
+    <string name="subtitle_show_search_bar">At the bottom of your home screen</string>
+    <!-- Title for the section to select the default web search provider. [CHAR_LIMIT=100] -->
+    <string name="search_provider_title">Search engine</string>
+    <!-- Value displayed when no such provider is selected. [CHAR_LIMIT=100] -->
+    <string name="search_provider_none">None</string>
 
     <!-- Title for Developer Options setting. [CHAR LIMIT=50] -->
     <string name="developer_options_title">Developer Options</string>
 
     <!-- Label for the setting that allows the automatic placement of launcher shortcuts for applications and games installed on the device [CHAR LIMIT=60] -->
     <string name="auto_add_shortcuts_label">Add app icons to home screen</string>
+    <!-- Label for the toggle in context menu that allows the automatic placement of launcher shortcuts for new apps installed on the device [CHAR LIMIT=50] -->
+    <string name="add_new_apps_to_home_screen">Add new apps to home screen</string>
     <!-- Text description of the setting that allows the automatic placement of launcher shortcuts for applications and games installed on the device [CHAR LIMIT=NONE] -->
     <string name="auto_add_shortcuts_description">For new apps</string>
 
@@ -480,8 +528,10 @@
     <string name="widgets_list_closed">Widgets list closed</string>
 
     <!-- Strings for accessibility actions -->
-    <!-- Accessibility action to add an app to workspace. [CHAR_LIMIT=30] -->
+    <!-- Accessibility label for the button to add a shortcut to the home screen [CHAR_LIMIT=none] -->
     <string name="action_add_to_workspace">Add to home screen</string>
+    <!-- Accessibility label for the button to add a specific deep shortcut to the home screen [CHAR_LIMIT=none] -->
+    <string name="action_add_shortcut_to_workspace">Add <xliff:g id="name" example="Subscriptions">%1$s</xliff:g> to home screen</string>
 
     <!-- Accessibility action to move item to the current location. [CHAR_LIMIT=30] -->
     <string name="action_move_here">Move item here</string>
@@ -503,6 +553,12 @@
 
     <!-- Accessibility description to move item to the hotseat. -->
     <string name="move_to_hotseat_position">Move to favorites position <xliff:g id="number" example="1">%1$s</xliff:g></string>
+
+    <!-- Accessibility description when the hotseat overflow panel is opened. -->
+    <string name="hotseat_overflow_opened">Overflow panel opened</string>
+
+    <!-- Accessibility description to move item to the overflow panel. -->
+    <string name="move_to_hotseat_overflow_position">Move to overflow apps position <xliff:g id="number" example="1">%1$s</xliff:g></string>
 
     <!-- Accessibility confirmation for item move. -->
     <string name="item_moved">Item moved</string>
@@ -566,9 +622,19 @@
 
     <!-- Accessibility name for the app widget resize frame. -->
     <string name="widget_frame_name">Widget Resize Frame for <xliff:g id="string" example="Clock">%1$s</xliff:g></string>
+    <!-- Accessibility instruction for using keyboard to resize widget. [CHAR_LIMIT=NONE] -->
+    <string name="widget_resize_frame_keyboard_instruction">Widget Resize Frame for <xliff:g id="string" example="Clock">%1$s</xliff:g>. Use arrow keys to resize, or tab to move focus to the options menu.</string>
+    <!-- Accessibility state description representing the current span dimensions of a widget being resized. [CHAR_LIMIT=NONE] -->
+    <string name="widget_resize_state">Width <xliff:g id="width" example="3">%1$d</xliff:g>, height <xliff:g id="height" example="2">%2$d</xliff:g></string>
 
     <!-- Accessibility action to close the widget resize frame. [CHAR_LIMIT=30] -->
     <string name="action_close">Close</string>
+
+    <!-- Accessibility action to copy an item. [CHAR_LIMIT=30] -->
+    <string name="action_copy">Copy</string>
+
+    <!-- Accessibility action to paste an item. [CHAR_LIMIT=30] -->
+    <string name="action_paste">Paste</string>
 
     <!-- Accessibility action to dismiss a notification in the shortcuts menu for an icon. [CHAR_LIMIT=30] -->
     <string name="action_dismiss_notification">Dismiss</string>
@@ -589,6 +655,10 @@
     <string name="work_profile_toggle_label">Work profile</string>
     <!--- User onboarding title for work profile apps -->
     <string name="work_profile_edu_work_apps">Work apps are badged and visible to your IT admin</string>
+    <!--- Title on the user onboarding education card for work profile apps on desktop -->
+    <string name="work_profile_edu_desktop_title">Apps with badges are managed by your organization</string>
+    <!--- Subtext on the user onboarding education card for work profile apps on desktop -->
+    <string name="work_profile_edu_subtext">Your IT admin has visibility and control over these apps</string>
     <!-- Info icon unicode for alpha scroller when work edu card is present -->
     <string name="work_profile_edu_section" translatable="false">\u24D8</string>
     <!-- Intent for work profiler scheduler -->
@@ -661,6 +731,10 @@
     <string name="create_new_folder_button_text">New folder</string>
     <!-- Default name for a newly created folder -->
     <string name="default_new_folder_name">New folder</string>
+    <!-- Text shown to indicate that a file system file on the home screen is not currently available. -->
+    <string name="home_screen_files_file_not_available">File isn\'t available</string>
+    <!-- Text shown to indicate that a file system folder on the home screen is not currently available.  -->
+    <string name="home_screen_files_folder_not_available">Folder isn\'t available</string>
     <!-- Clear button label for the dialog which allows the user to rename files/folders. -->
     <string name="home_screen_files_rename_dialog_clear_button">Clear</string>
     <!-- Neutral button label for the dialog which allows the user to rename files/folders. -->
@@ -671,12 +745,36 @@
     <string name="home_screen_files_rename_dialog_file_title">Rename file</string>
     <!-- Title for the dialog which allows the user to rename folders. -->
     <string name="home_screen_files_rename_dialog_folder_title">Rename folder</string>
+    <!-- Text shown in the dialog which allows the user to rename files/folders to indicate that the chosen name will result in the file/folder being hidden. -->
+    <string name="home_screen_files_rename_dialog_warning_hidden_file">Files with "." at the beginning of their name are hidden</string>
+    <!-- Text shown in a toast to indicate that the user has attempted to drag-and-drop more files to the home screen at once than is supported. -->
+    <string name="home_screen_files_drag_and_drop_max_batch_size_exceeded">
+        {count, plural,
+            =1 {Can\'t drag more than # file at once}
+            other {Can\'t drag more than # files at once}
+        }
+    </string>
+    <!-- Text shown in a toast to indicate that the user has attempted to drag-and-drop files to the home screen which is an unsupported destination. -->
+    <string name="home_screen_files_drag_and_drop_unsupported_destination">Can\'t drag some files to home screen</string>
+    <!-- Text shown in a toast to indicate that the user has attempted to drag-and-drop files to the home screen from unsupported sources. -->
+    <string name="home_screen_files_drag_and_drop_unsupported_source">Can only drag files that are on your device to your home screen</string>
+    <!-- Text shown in a toast to indicate that the user has attempted to paste more files to the home screen at once than is supported. -->
+    <string name="home_screen_files_paste_max_batch_size_exceeded">
+        {count, plural,
+            =1 {Can\'t paste more than # file at once}
+            other {Can\'t paste more than # files at once}
+        }
+    </string>
+    <!-- Text shown in a toast to indicate that the user has attempted to paste files to the home screen which is an unsupported destination. -->
+    <string name="home_screen_files_paste_unsupported_destination">Can\'t paste some files on home screen</string>
+    <!-- Text shown in a toast to indicate that the user has added more files to the "Home screen/" file system directory than can be shown on the home screen. -->
+    <string name="home_screen_files_max_item_count_exceeded">Can\’t show more files on home screen</string>
 
     <!-- Strings for errors -->
     <!-- Displayed when an error occurs but exact causality cannot be determined/communicated. -->
     <string name="something_went_wrong">Something went wrong</string>
 
-    <!-- Categories for home screen topics -->
+    <!-- Package manager categories for condo planner-->
     <string name="topic_category_games" translatable="false">Games</string>
     <string name="topic_category_audio" translatable="false">Audio</string>
     <string name="topic_category_video" translatable="false">Video</string>
@@ -686,17 +784,39 @@
     <string name="topic_category_maps" translatable="false">Maps</string>
     <string name="topic_category_productivity" translatable="false">Productivity</string>
     <string name="topic_category_accessibility" translatable="false">Accessibility</string>
-    <string name="topic_category_most_used" translatable="false">Most Used</string>
     <string name="topic_category_other" translatable="false">Other</string>
 
+    <!-- Most used category topic for condo planner-->
+    <string name="topic_category_most_used" translatable="false">Most Used</string>
+
     <!-- Screen Creation -->
-    <!-- Title for the screen to create new workspace screens using the organizer. [CHAR_LIMIT=300] -->
+    <!-- Title for the screen to create new workspace screens using the organizer. [CHAR_LIMIT=40] -->
     <string name="organizer_create_screen_title">Create screen</string>
-    <string name="organizer_create_screen_description" >Choose a category to add apps and widgets from your phone</string>
+    <string name="organizer_create_screen_loading_title" translatable="false">Creating...</string>
+    <string name="organizer_create_screen_description" >Choose a category to add apps\nand widgets from your phone</string>
+    <!-- Label for the badge indicating a layout tailored to the user's workspace context. [CHAR_LIMIT=20] -->
+    <string name="organizer_tailored_badge_text">Tailored</string>
+    <string name="organizer_create_empty_title">Oops</string>
+    <string name="organizer_create_empty_description">Try downloading more apps to generate layouts</string>
+    <string name="organizer_create_empty_button">Get apps</string>
+
+
+    <!-- Description for the back button in the organizer screen. [CHAR_LIMIT=300] -->
+    <string name="organizer_back_button_content_description" translatable="false"> Back button </string>
+
+    <!-- Close button for the workspace organizer screen. [CHAR_LIMIT=40] -->
+    <string name="organizer_close_button_text" translatable="false">Close</string>
+
+    <!-- Add screen button for the workspace organizer screen. [CHAR_LIMIT=40] -->
+    <string name="organizer_add_screen_button_text" translatable="false">Add screen</string>
 
     <!-- Title for the screen where the users chooses a layout of apps and widgets to add to their
      home screen. [CHAR_LIMIT=300]-->
     <string name="organizer_choose_layout_title">Choose layout</string>
+    <string name="organizer_choose_layout_loading_title">Creating...</string>
+
+    <!-- Button to add the chosen layout of apps and widgets to the home screen. [CHAR_LIMIT=40] -->
+    <string name="organizer_add_layout_button_text">Add layout</string>
 
 
     <!-- Strings for App Functions -->
@@ -704,8 +824,29 @@
     <string name="workspace_functions_app_display_description" translatable="false">[PLACEHOLDER] A tool to manage the Workspace</string>
 
     <!-- Folder Creator -->
-    <string name="folder_creator_title" translatable="false">Create Folder(s)</string>
-    <string name="folder_creator_add" translatable="false">Add</string>
+    <string name="folder_creator_title">Select app groups</string>
+    <string name="folder_creator_loading_title">Creating app groups…</string>
+    <string name="folder_creator_add" translatable="false">Add to home screen</string>
+    <string name="folder_creator_remove_duplicates">Remove duplicates on home screen</string>
     <string name="folder_creator_cancel" translatable="false">Cancel</string>
+    <string name="folder_creator_select_categories_warning">Select app group categories above</string>
+    <string name="folder_creator_error_title">Oops</string>
+    <string name="folder_creator_error_subtitle">Try downloading more apps to generate app groups</string>
 
+    <!-- Show all apps Edu Tip -->
+    <!-- Contextual tip title for opening All Apps [CHAR LIMIT=50] -->
+    <string name="triggering_launcher_all_apps_title_text">Trying to find your apps?</string>
+    <!-- Contextual tip description for opening All Apps [CHAR LIMIT=100] -->
+    <string name="triggering_launcher_all_apps_description_text">Swipe up from the middle of your home screen to see all your apps</string>
+    <!-- Contextual tip feedback up [CHAR LIMIT=30] -->
+    <string name="all_apps_edu_popup_feedback_up">Thumbs up</string>
+    <!-- Contextual tip feedback down [CHAR LIMIT=30] -->
+    <string name="all_apps_edu_popup_feedback_down">Thumbs down</string>
+
+    <!-- Delete Screen Confirmation Dialog -->
+    <string name="delete_screen_title">Delete screen?</string>
+    <string name="delete_screen_body_question">Are you sure you want to delete your screen?</string>
+    <string name="delete_screen_body_confirmation">Confirm or cancel.</string>
+    <string name="delete_screen_cancel">Cancel</string>
+    <string name="delete_screen_confirm">Confirm</string>
 </resources>

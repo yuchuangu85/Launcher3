@@ -26,7 +26,6 @@ import com.android.launcher3.allapps.AllAppsTransitionController;
 import com.android.launcher3.statehandlers.DepthController;
 import com.android.launcher3.uioverrides.QuickstepLauncher;
 import com.android.launcher3.views.ActivityContext;
-import com.android.launcher3.views.ScrimColors;
 import com.android.quickstep.fallback.RecentsState;
 import com.android.quickstep.util.LayoutUtils;
 import com.android.quickstep.views.RecentsView;
@@ -79,6 +78,14 @@ public class BackgroundAppState extends OverviewState {
     }
 
     @Override
+    public PageAlphaProvider getWorkspacePageAlphaProvider(Launcher launcher) {
+        if (((QuickstepLauncher) launcher).shouldUseWorkspaceFadeAnimation()) {
+            return NORMAL.getWorkspacePageAlphaProvider(launcher);
+        }
+        return super.getWorkspacePageAlphaProvider(launcher);
+    }
+
+    @Override
     public int getVisibleElements(LauncherUiState launcherUiState) {
         return super.getVisibleElements(launcherUiState)
                 & ~OVERVIEW_ACTIONS
@@ -113,10 +120,8 @@ public class BackgroundAppState extends OverviewState {
     }
 
     @Override
-    public ScrimColors getWorkspaceScrimColor(Launcher launcher) {
-        return new ScrimColors(
-                /* backgroundColor= */ Color.TRANSPARENT,
-                /* foregroundColor= */ Color.TRANSPARENT);
+    public int getWorkspaceScrimColor(Launcher launcher) {
+        return Color.TRANSPARENT;
     }
 
     @Override

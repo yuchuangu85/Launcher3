@@ -17,6 +17,7 @@
 <configuration description="Runs screenshot tests for the widget picker library.">
     <option name="test-suite-tag" value="apct-instrumentation" />
     <option name="test-suite-tag" value="apct" />
+    <option name="logcat-on-failure" value="true" />
     <target_preparer class="com.android.tradefed.targetprep.DeviceSetup">
         <option name="optimized-property-setting" value="true" />
     </target_preparer>

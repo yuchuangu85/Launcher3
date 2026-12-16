@@ -28,6 +28,7 @@ import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FOLDER
 import com.android.launcher3.LauncherSettings.Favorites.SCREEN
 import com.android.launcher3.LauncherSettings.Favorites.SPANX
 import com.android.launcher3.LauncherSettings.Favorites.SPANY
+import com.android.launcher3.dragndrop.ResizeParams
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.util.ContentWriter
 import java.util.Objects
@@ -39,6 +40,8 @@ class DbEntry : ItemInfo(), Comparable<DbEntry> {
 
     /** Id of the specific widget. */
     @JvmField var appWidgetId: Int = NO_ID
+
+    var resizeParams = ResizeParams.DEFAULT
 
     /** Comparator according to the reading order */
     override fun compareTo(other: DbEntry): Int {
@@ -63,14 +66,13 @@ class DbEntry : ItemInfo(), Comparable<DbEntry> {
      * Puts the updated DbEntry values into ContentValues which we then use to insert the entry to
      * the DB.
      */
-    fun updateContentValues(values: ContentValues) =
-        values.apply {
-            put(SCREEN, screenId)
-            put(CELLX, cellX)
-            put(CELLY, cellY)
-            put(SPANX, spanX)
-            put(SPANY, spanY)
-        }
+    fun updateContentValues(values: ContentValues) = values.apply {
+        put(SCREEN, screenId)
+        put(CELLX, cellX)
+        put(CELLY, cellY)
+        put(SPANX, spanX)
+        put(SPANY, spanY)
+    }
 
     override fun writeToValues(writer: ContentWriter) {
         super.writeToValues(writer)

@@ -26,6 +26,7 @@
     <string name="recent_task_option_external_display" msgid="4533840664313389484">"Префрлете се на надворешниот екран"</string>
     <string name="recent_task_option_remove_task" msgid="803559928027541555">"Избришете"</string>
     <string name="recent_task_desktop" msgid="8081113562549637334">"За компјутер"</string>
+    <string name="desktop_move_task_failed" msgid="3604872113388427313">"Задачата не можеше да се премести"</string>
     <string name="recents_empty_message" msgid="7040467240571714191">"Нема неодамнешни ставки"</string>
     <string name="accessibility_app_usage_settings" msgid="6312864233673544149">"Поставки за користење на апликациите"</string>
     <string name="recents_clear_all" msgid="5328176793634888831">"Избриши ги сите"</string>
@@ -98,6 +99,7 @@
     <string name="allset_hint_expressive" msgid="756856423510976261">"Повлечете нагоре"</string>
     <string name="allset_button_hint_expressive" msgid="667643693410494225">"Допрете го копчето за почетен екран"</string>
     <string name="allset_device_type_tablet" msgid="2173392009787325894">"таблет"</string>
+    <string name="allset_device_type_other" msgid="4056566500902646563">"уред"</string>
     <string name="allset_device_type_phone" msgid="6842334562074507337">"телефон"</string>
     <string name="action_share" msgid="2648470652637092375">"Сподели"</string>
     <string name="action_screenshot" msgid="8171125848358142917">"Слика од екранот"</string>
@@ -109,6 +111,8 @@
     <string name="toast_split_select_cont_desc" msgid="2119685056059607602">"Излези од изборот на поделен екран"</string>
     <string name="toast_split_app_unsupported" msgid="2360229567007828914">"Изберете друга апликација за да користите поделен екран"</string>
     <string name="blocked_by_policy" msgid="2071401072261365546">"Апликацијата или вашата организација не го дозволува дејствово"</string>
+    <string name="blocked_by_app_lock" msgid="8123990905378474461">"Оневозможено од заклучувањето на апликацијата"</string>
+    <string name="app_screenshot_unavailable" msgid="8508161790303378800">"Сликата од екранот на апликацијата е недостапна"</string>
     <string name="split_widgets_not_supported" msgid="1355743038053053866">"Виџетите не се поддржани во моментов, изберете друга апликација"</string>
     <string name="action_image_copy" msgid="6877540054727709339">"Копирај"</string>
     <string name="action_image_save" msgid="6205538612408306742">"Зачувај"</string>
@@ -117,13 +121,13 @@
     <string name="taskbar_edu_pinning_animation_description" msgid="8148601093590683880">"Анимација што прикажува како да ја закачите „Лентата со задачи“ со прекинувач за да може „Лентата со задачи“ да остане трајно видлива на дното на екранот"</string>
     <string name="taskbar_edu_bubbles_animation_description" msgid="421866726938396813">"Анимација што прикажува како да се создаде балонче од лентата со задачи со движење со повлекување"</string>
     <string name="taskbar_edu_split_screen_animation_description" msgid="371796444988899166">"Анимација што прикажува како да создадете поделен екран, со влечење и спуштање апликација од „Лентата со задачи“ над отворена апликација"</string>
-    <string name="taskbar_edu_suggested_app_animation_description" msgid="3443453246478079085">"Анимација што прикажува како да пристапите до предложените апликации на вашиот уред"</string>
+    <string name="taskbar_edu_recent_apps_animation_description" msgid="2013985270979564024">"Анимација што прикажува како да пристапите до неодамнешните апликации на вашиот уред"</string>
     <string name="taskbar_edu_suggested_search_animation_description" msgid="1874284242557104818">"Анимација што прикажува како да пребарате ставка на екранот, со допирање и задржување на копчето за дејство и избирање на областа во која се наоѓа ставката"</string>
     <string name="taskbar_edu_a11y_title" msgid="5417986057866415355">"Обука за лентата со задачи"</string>
     <string name="taskbar_edu_splitscreen" msgid="5605512479258053350">"Повлечете апликација настрана за да користите 2 апликации одеднаш"</string>
     <string name="taskbar_edu_bubbles" msgid="5179266214319135127">"Повлечете до долните агли за да направите да лебди"</string>
     <string name="taskbar_edu_stashing" msgid="911857479758694381">"Полека повлечете нагоре за да се прикаже „Лентата со задачи“"</string>
-    <string name="taskbar_edu_suggestions" msgid="8215044496435527982">"Добивајте предлози за апликации според вашата рутина"</string>
+    <string name="taskbar_edu_recents" msgid="273999183482480932">"Брзо отворајте ги неодамна користените апликации"</string>
     <string name="taskbar_edu_pinning" msgid="6708550858580071558">"Притиснете долго на разделникот за да ја закачите „Лентата со задачи“"</string>
     <string name="taskbar_edu_features" msgid="3320337287472848162">"Правете сешто со „Лентата со задачи“"</string>
     <string name="taskbar_edu_pinning_title" msgid="210102174154211712">"Како секогаш да се прикажува „Лентата со задачи“"</string>
@@ -145,12 +149,12 @@
     <string name="taskbar_a11y_title" msgid="6432169809852243110">"Лента со задачи"</string>
     <string name="bubble_bar_a11y_title" msgid="7743340801055597168">"Лента со балончиња"</string>
     <string name="taskbar_phone_a11y_title" msgid="4933360237131229395">"Лента за навигација"</string>
-    <string name="always_show_taskbar" msgid="3608801276107751229">"Секогаш прикажувај „Лента“"</string>
     <string name="change_navigation_mode" msgid="9088393078736808968">"Променете режим на навигација"</string>
     <string name="taskbar_divider_a11y_title" msgid="6608690309720242080">"Разделник на „Лента со задачи“"</string>
     <string name="taskbar_recents_overflow_a11y_title" msgid="8005941062446304304">"Други неодамнешни апликации"</string>
     <string name="taskbar_pinned_overflow_a11y_title" msgid="2314810718333302626">"Други апликации"</string>
     <string name="taskbar_drag_to_unpin_title" msgid="7652941692376783721">"Отстрани"</string>
+    <string name="taskbar_app_pair_split_selection_error_toast" msgid="4798342802006531737">"Не може да се подели со пар апликации. Изберете друга апликација."</string>
     <string name="move_drop_target_top_or_left" msgid="2988702185049595807">"Премести горе лево"</string>
     <string name="move_drop_target_bottom_or_right" msgid="5431393418797620162">"Премести долу десно"</string>
     <string name="open_app_as_a_bubble" msgid="6642626287247807473">"Отвори апликација како балонче"</string>
@@ -158,8 +162,6 @@
     <string name="action_move_item_right" msgid="682950193875586183">"Премести ја ставката надесно"</string>
     <string name="quick_switch_pane_title" msgid="4677158207760585812">"Неодамнешни апликации"</string>
     <string name="quick_switch_content_description" msgid="2851244536728720005">"Список со неодамнешни апликации"</string>
-    <string name="quick_switch_overflow" msgid="3679780650881041632">"{count,plural, =1{дополнителна апликација}one{дополнителна апликација}other{дополнителни апликации}}"</string>
-    <string name="quick_switch_desktop" msgid="8393802056024499749">"Режим за компјутер"</string>
     <string name="quick_switch_split_task" msgid="5598194724255333896">"<xliff:g id="APP_NAME_1">%1$s</xliff:g> и <xliff:g id="APP_NAME_2">%2$s</xliff:g>"</string>
     <string name="quick_switch_task_with_position_in_parent" msgid="9082434281522648105">"<xliff:g id="TASK_DESCRIPTION">%1$s</xliff:g>, ставка <xliff:g id="INDEX_IN_PARENT">%2$d</xliff:g> од <xliff:g id="TOTAL_TASKS">%3$d</xliff:g>, отпуштете ги поврзаните копчиња за да изберете"</string>
     <string name="quick_switch_scroll_arrow_left" msgid="6527033155534184309">"Лизгај налево"</string>
@@ -171,7 +173,10 @@
     <string name="bubble_bar_action_move_left" msgid="3306922475737714758">"Премести налево"</string>
     <string name="bubble_bar_action_move_right" msgid="3455099638571411251">"Премести надесно"</string>
     <string name="bubble_bar_action_dismiss_all" msgid="3290722022983403060">"Отфрли ги сите"</string>
+    <string name="bubble_bar_action_move_to_fullscreen" msgid="8399608430372421663">"Префрли на цел екран"</string>
     <string name="search_gesture_feature_title" msgid="1294044108313175306">"Пребарување со заокружување"</string>
+    <string name="ose_pkg_suspended_toast_hint" msgid="4025972702179287797">"Апликацијата <xliff:g id="APP_NAME">%1$s</xliff:g> е паузирана"</string>
+    <string name="scroll_to_minus_one_action" msgid="5747889343646649247">"Лизгајте за да се прикаже апликацијата <xliff:g id="APP_NAME">%1$s</xliff:g>"</string>
     <string name="header_app_icon_description" msgid="2184625881433608027">"Икона за апликацијата"</string>
     <string name="header_default_app_title" msgid="8308052350689531566">"Наслов на апликацијата"</string>
     <string name="header_close_icon_description" msgid="9216416109255777643">"Затвори"</string>
@@ -179,12 +184,4 @@
     <string name="nudge_a11y_close" msgid="4513937143817625570">"Затвори"</string>
     <string name="nudge_a11y_image" msgid="117910310515857252">"Слика на потсетување"</string>
     <string name="running_app_description" msgid="1309281047289078871">"<xliff:g id="APP_TITLE">%1$s</xliff:g> <xliff:g id="RUNNING_STATE">%2$s</xliff:g>⁠"</string>
-    <string name="ambientcue_first_time_edu_icon_description" msgid="899917821554299010">"Икона"</string>
-    <string name="ambientcue_first_time_edu_title" msgid="2018548669156363447">"Добивајте корисни предлози"</string>
-    <string name="ambientcue_first_time_edu_text" msgid="4645551981871066999">"Користиме AI за проактивно да предлагаме информации и дејства релевантни за она што го правите на екранот"</string>
-    <string name="underlay_close_button_content_description" msgid="5386282762373529057">"Затвори"</string>
-    <string name="ambient_cue_expand_action" msgid="3718141784327417087">"прошири"</string>
-    <string name="ambient_cue_icon_content_description" msgid="6470228671884918485">"Икона за „Амбиентални предлози“"</string>
-    <string name="ambientcue_long_press_edu_text" msgid="2399090372677751105">"Допрете и задржете за да видите како се генерираат предлозите"</string>
-    <string name="ambient_cue_autofill_action" msgid="5880997492149716614">"автоматско пополнување"</string>
 </resources>

@@ -27,7 +27,6 @@ import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.content.pm.PackageManager.NameNotFoundException
 import android.os.UserHandle
-import com.android.launcher3.Flags.enableSupportForArchiving
 import com.android.launcher3.Utilities.ATLEAST_V
 import kotlin.LazyThreadSafetyMode.NONE
 
@@ -51,7 +50,7 @@ class ApplicationInfoWrapper private constructor(provider: () -> ApplicationInfo
                     if (
                         ai.enabled &&
                             (ai.flags.and(FLAG_INSTALLED) != 0 ||
-                                (ATLEAST_V && enableSupportForArchiving() && ai.isArchived))
+                                (ATLEAST_V && ai.isArchived))
                     ) {
                         ai
                     } else {
@@ -106,7 +105,7 @@ class ApplicationInfoWrapper private constructor(provider: () -> ApplicationInfo
     fun isSuspended() = hasFlag(FLAG_INSTALLED) && hasFlag(FLAG_SUSPENDED)
 
     /** Returns whether the target app is archived for a given user */
-    fun isArchived() = ATLEAST_V && enableSupportForArchiving() && appInfo?.isArchived ?: false
+    fun isArchived() = ATLEAST_V && appInfo?.isArchived ?: false
 
     /** Returns whether the target app is a system app */
     fun isSystem() = hasFlag(FLAG_SYSTEM)

@@ -37,7 +37,8 @@ import android.widget.TextView
 import androidx.core.animation.addListener
 import androidx.core.view.updateLayoutParams
 import com.android.app.animation.Interpolators
-import com.android.launcher3.Flags
+import com.android.launcher3.AbstractFloatingView
+import com.android.launcher3.AbstractFloatingView.TYPE_TASK_MENU
 import com.android.launcher3.LauncherAnimUtils.VIEW_TRANSLATE_X
 import com.android.launcher3.LauncherAnimUtils.VIEW_TRANSLATE_Y
 import com.android.launcher3.LauncherAnimUtils.getScaleProperty
@@ -48,9 +49,9 @@ import com.android.launcher3.util.MultiPropertyDelegate
 import com.android.launcher3.util.MultiPropertyFactory
 import com.android.launcher3.util.MultiPropertyFactory.FloatBiFunction
 import com.android.launcher3.util.MultiValueAlpha
+import com.android.quickstep.orientation.RecentsPagedOrientationHandler
 import com.android.quickstep.util.BorderAnimator
 import com.android.quickstep.util.BorderAnimator.Companion.createSimpleBorderAnimator
-import com.android.quickstep.util.RecentsOrientedState
 import com.google.android.msdl.data.model.MSDLToken
 import kotlin.math.max
 import kotlin.math.min
@@ -186,7 +187,7 @@ constructor(
     private var focusAnimator: AnimatorSet? = null
 
     init {
-        isHapticFeedbackEnabled = !Flags.msdlFeedback()
+        isHapticFeedbackEnabled = false
     }
 
     private fun animateFocusBorder(isAppearing: Boolean) {
@@ -263,8 +264,7 @@ constructor(
 
     override fun getMinimumWidth(): Int = min(maxWidth, collapsedMenuDefaultWidth)
 
-    fun setIconOrientation(orientationState: RecentsOrientedState) {
-        val orientationHandler = orientationState.orientationHandler
+    fun setIconOrientationHandler(orientationHandler: RecentsPagedOrientationHandler) {
         isLayoutNaturalToLauncher = orientationHandler.isLayoutNaturalToLauncher
         // Layout params for anchor view
         val anchorLayoutParams = menuAnchorView!!.layoutParams as LayoutParams
@@ -616,6 +616,28 @@ constructor(
 
         val currentFocus = findFocus() ?: return super.dispatchKeyEvent(event)
 
+        val taskMenuView =
+            AbstractFloatingView.getOpenView<TaskMenuView>(
+                RecentsViewContainer.containerFromContext(context),
+                TYPE_TASK_MENU,
+            )
+
+        if (taskMenuView != null) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_DOWN -> taskMenuView.focusFirstOption()
+                KeyEvent.KEYCODE_DPAD_UP -> taskMenuView.focusLastOption()
+                KeyEvent.KEYCODE_TAB -> {
+                    if (event.isShiftPressed) {
+                        taskMenuView.focusLastOption()
+                    } else {
+                        taskMenuView.focusFirstOption()
+                    }
+                }
+                KeyEvent.KEYCODE_ESCAPE -> taskMenuView.close(/* animate= */ true)
+            }
+            return true
+        }
+
         val nextFocus =
             when (event.keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP -> focusSearch(currentFocus, FOCUS_BACKWARD)
@@ -638,6 +660,11 @@ constructor(
     fun reset() {
         setText(null)
         setDrawable(null)
+        setIsExpandArrowVisible(true)
+    }
+
+    fun setIsExpandArrowVisible(visible: Boolean) {
+        iconArrowView?.visibility = if (visible) VISIBLE else GONE
     }
 
     enum class AppChipStatus {
@@ -648,9 +675,7 @@ constructor(
     private fun OnLongClickListener.withFeedback(): OnLongClickListener {
         val delegate = this
         return OnLongClickListener { v: View ->
-            if (Flags.msdlFeedback()) {
-                msdlPlayerWrapper.playToken(MSDLToken.LONG_PRESS)
-            }
+            msdlPlayerWrapper.playToken(MSDLToken.LONG_PRESS)
             delegate.onLongClick(v)
         }
     }

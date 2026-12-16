@@ -154,13 +154,18 @@ public abstract class AbstractSlideInView<T extends Context & ActivityContext>
     };
 
     public AbstractSlideInView(Context context, AttributeSet attrs, int defStyleAttr) {
+        this(context, attrs, defStyleAttr, /* ignoreMouseDrag= */ false);
+    }
+
+    public AbstractSlideInView(Context context, AttributeSet attrs, int defStyleAttr,
+            boolean ignoreMouseDrag) {
         super(context, attrs, defStyleAttr);
         mActivityContext = ActivityContext.lookupContext(context);
 
         mScrollInterpolator = Interpolators.SCROLL_CUBIC;
         mScrollDuration = DEFAULT_DURATION;
-        mSwipeDetector = new SingleAxisSwipeDetector(context, this,
-                SingleAxisSwipeDetector.VERTICAL);
+        mSwipeDetector = new SingleAxisSwipeDetector(
+                context, this, SingleAxisSwipeDetector.VERTICAL, ignoreMouseDrag);
 
         mOpenCloseAnimation = new PendingAnimation(0).createPlaybackController();
 
@@ -515,6 +520,11 @@ public abstract class AbstractSlideInView<T extends Context & ActivityContext>
         return LINEAR;
     }
 
+    /** Returns whether the open/close animation is currently running. */
+    public boolean isAnimating() {
+        return mOpenCloseAnimation != null && mOpenCloseAnimation.getAnimationPlayer().isRunning();
+    }
+
     protected void onCloseComplete() {
         mIsOpen = false;
         getPopupContainer().removeView(this);
@@ -549,5 +559,13 @@ public abstract class AbstractSlideInView<T extends Context & ActivityContext>
          * Called when {@link AbstractSlideInView} closes.
          */
         void onSlideInViewClosed();
+    }
+
+    /** Returns the Animator that is currently playing open/close animation. */
+    public @Nullable Animator getRunningAnimator() {
+        if (isAnimating()) {
+            return mOpenCloseAnimation.getAnimationPlayer();
+        }
+        return null;
     }
 }

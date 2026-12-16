@@ -18,6 +18,7 @@ package com.android.quickstep.inputconsumers;
 import static android.view.MotionEvent.ACTION_DOWN;
 import static android.view.MotionEvent.ACTION_MOVE;
 
+import static com.android.launcher3.InvariantDeviceProfile.TYPE_DESKTOP;
 import static com.android.launcher3.MotionEventsUtils.isTrackpadThreeFingerSwipe;
 
 import android.content.Context;
@@ -27,6 +28,7 @@ import android.view.MotionEvent;
 import androidx.annotation.VisibleForTesting;
 
 import com.android.launcher3.Flags;
+import com.android.launcher3.display.DisplayController;
 import com.android.quickstep.BaseContainerInterface;
 import com.android.quickstep.InputConsumer;
 import com.android.quickstep.OverviewComponentObserver;
@@ -81,7 +83,9 @@ public class TrackpadStatusBarInputConsumer extends DelegateInputConsumer {
                         float displacementY = ev.getY() - mDown.y;
                         if (Math.abs(displacementY) > mTouchSlop) {
                             mHasPassedTouchSlop = true;
-                            if (displacementY > 0 || mDeviceState.isNotificationPanelVisible()) {
+                            if (displacementY > 0
+                                    || (!isDesktopDevice()
+                                    && mDeviceState.isNotificationPanelVisible())) {
                                 if (displacementY > 0 && Flags.enableNewTouchpadGestures()
                                         && isThreeFingerTrackpadSwipe(ev)) {
                                     tryLaunchCurrentTaskIfInOverview();
@@ -109,6 +113,12 @@ public class TrackpadStatusBarInputConsumer extends DelegateInputConsumer {
     @VisibleForTesting
     protected boolean isThreeFingerTrackpadSwipe(MotionEvent ev) {
         return isTrackpadThreeFingerSwipe(ev);
+    }
+
+    @VisibleForTesting
+    protected boolean isDesktopDevice() {
+        return DisplayController.INSTANCE.get(mContext).getInfo().getDeviceType()
+                == TYPE_DESKTOP;
     }
 
     private void dispatchTouchEvent(MotionEvent ev) {

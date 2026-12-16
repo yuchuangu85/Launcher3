@@ -26,6 +26,7 @@
     <string name="recent_task_option_external_display" msgid="4533840664313389484">"Mută pe ecranul extern"</string>
     <string name="recent_task_option_remove_task" msgid="803559928027541555">"Șterge"</string>
     <string name="recent_task_desktop" msgid="8081113562549637334">"Computer"</string>
+    <string name="desktop_move_task_failed" msgid="3604872113388427313">"Activitatea nu a putut fi mutată"</string>
     <string name="recents_empty_message" msgid="7040467240571714191">"Niciun element recent"</string>
     <string name="accessibility_app_usage_settings" msgid="6312864233673544149">"Setări de utilizare a aplicației"</string>
     <string name="recents_clear_all" msgid="5328176793634888831">"Șterge tot"</string>
@@ -98,6 +99,7 @@
     <string name="allset_hint_expressive" msgid="756856423510976261">"Glisează în sus"</string>
     <string name="allset_button_hint_expressive" msgid="667643693410494225">"Atinge butonul ecran de pornire"</string>
     <string name="allset_device_type_tablet" msgid="2173392009787325894">"tableta"</string>
+    <string name="allset_device_type_other" msgid="4056566500902646563">"dispozitiv"</string>
     <string name="allset_device_type_phone" msgid="6842334562074507337">"telefonul"</string>
     <string name="action_share" msgid="2648470652637092375">"Distribuie"</string>
     <string name="action_screenshot" msgid="8171125848358142917">"Captură de ecran"</string>
@@ -109,6 +111,8 @@
     <string name="toast_split_select_cont_desc" msgid="2119685056059607602">"Ieși din selecția cu ecran împărțit"</string>
     <string name="toast_split_app_unsupported" msgid="2360229567007828914">"Alege altă aplicație pentru ecranul împărțit"</string>
     <string name="blocked_by_policy" msgid="2071401072261365546">"Această acțiune nu este permisă de aplicație sau de organizația ta"</string>
+    <string name="blocked_by_app_lock" msgid="8123990905378474461">"Dezactivată de blocarea aplicației"</string>
+    <string name="app_screenshot_unavailable" msgid="8508161790303378800">"Captura de ecran cu aplicația nu este disponibilă"</string>
     <string name="split_widgets_not_supported" msgid="1355743038053053866">"Nu se acceptă widgeturile. Selectează altă aplicație."</string>
     <string name="action_image_copy" msgid="6877540054727709339">"Copiază"</string>
     <string name="action_image_save" msgid="6205538612408306742">"Salvează"</string>
@@ -117,13 +121,13 @@
     <string name="taskbar_edu_pinning_animation_description" msgid="8148601093590683880">"Animație care arată cum să fixezi bara de activități folosind un comutator, astfel încât bara de activități să rămână permanent vizibilă în partea de jos a ecranului"</string>
     <string name="taskbar_edu_bubbles_animation_description" msgid="421866726938396813">"Animație care arată cum să creezi un balon din bara de activități folosind un gest de glisare"</string>
     <string name="taskbar_edu_split_screen_animation_description" msgid="371796444988899166">"Animație care arată cum să creezi un ecran împărțit, trăgând și plasând o aplicație din bara de activități deasupra unei aplicații deschise"</string>
-    <string name="taskbar_edu_suggested_app_animation_description" msgid="3443453246478079085">"Animație care arată cum să accesezi aplicațiile sugerate pe dispozitiv"</string>
+    <string name="taskbar_edu_recent_apps_animation_description" msgid="2013985270979564024">"Animație care arată cum să accesezi aplicații folosite recent pe dispozitiv"</string>
     <string name="taskbar_edu_suggested_search_animation_description" msgid="1874284242557104818">"Animație care arată cum să cauți un element pe ecran, atingând lung tasta de acțiuni și selectând zona în care se află elementul"</string>
     <string name="taskbar_edu_a11y_title" msgid="5417986057866415355">"Informații despre bara de activități"</string>
     <string name="taskbar_edu_splitscreen" msgid="5605512479258053350">"Trage în lateral o aplicație ca să folosești 2 aplicații deodată"</string>
     <string name="taskbar_edu_bubbles" msgid="5179266214319135127">"Trage spre colțurile de jos pentru a o face să plutească"</string>
     <string name="taskbar_edu_stashing" msgid="911857479758694381">"Glisează lent în sus pentru a afișa Bara de activități"</string>
-    <string name="taskbar_edu_suggestions" msgid="8215044496435527982">"Primește sugestii de aplicații în funcție de rutina ta"</string>
+    <string name="taskbar_edu_recents" msgid="273999183482480932">"Deschide rapid aplicațiile folosite recent"</string>
     <string name="taskbar_edu_pinning" msgid="6708550858580071558">"Apasă lung pe separator pentru a fixa Bara de activități"</string>
     <string name="taskbar_edu_features" msgid="3320337287472848162">"Fă mai multe din Bara de activități"</string>
     <string name="taskbar_edu_pinning_title" msgid="210102174154211712">"Afișează întotdeauna Bara de activități"</string>
@@ -145,12 +149,12 @@
     <string name="taskbar_a11y_title" msgid="6432169809852243110">"Bară de activități"</string>
     <string name="bubble_bar_a11y_title" msgid="7743340801055597168">"Bară cu bule"</string>
     <string name="taskbar_phone_a11y_title" msgid="4933360237131229395">"Bară de navigare"</string>
-    <string name="always_show_taskbar" msgid="3608801276107751229">"Afișează mereu bara"</string>
     <string name="change_navigation_mode" msgid="9088393078736808968">"Schimbă modul de navigare"</string>
     <string name="taskbar_divider_a11y_title" msgid="6608690309720242080">"Separator pentru bara de activități"</string>
     <string name="taskbar_recents_overflow_a11y_title" msgid="8005941062446304304">"Alte aplicații recente"</string>
     <string name="taskbar_pinned_overflow_a11y_title" msgid="2314810718333302626">"Alte aplicații"</string>
     <string name="taskbar_drag_to_unpin_title" msgid="7652941692376783721">"Elimină"</string>
+    <string name="taskbar_app_pair_split_selection_error_toast" msgid="4798342802006531737">"Nu se poate împărți cu o pereche de aplicații. Selectează altă aplicație."</string>
     <string name="move_drop_target_top_or_left" msgid="2988702185049595807">"Mută în stânga sus"</string>
     <string name="move_drop_target_bottom_or_right" msgid="5431393418797620162">"Mută în dreapta jos"</string>
     <string name="open_app_as_a_bubble" msgid="6642626287247807473">"Deschide aplicația ca balon"</string>
@@ -158,8 +162,6 @@
     <string name="action_move_item_right" msgid="682950193875586183">"Mută elementul spre dreapta"</string>
     <string name="quick_switch_pane_title" msgid="4677158207760585812">"Aplicații recente"</string>
     <string name="quick_switch_content_description" msgid="2851244536728720005">"Lista de aplicații recente"</string>
-    <string name="quick_switch_overflow" msgid="3679780650881041632">"{count,plural, =1{aplicație suplimentară}few{mai multe aplicații}other{mai multe aplicații}}"</string>
-    <string name="quick_switch_desktop" msgid="8393802056024499749">"Computer"</string>
     <string name="quick_switch_split_task" msgid="5598194724255333896">"<xliff:g id="APP_NAME_1">%1$s</xliff:g> și <xliff:g id="APP_NAME_2">%2$s</xliff:g>"</string>
     <string name="quick_switch_task_with_position_in_parent" msgid="9082434281522648105">"<xliff:g id="TASK_DESCRIPTION">%1$s</xliff:g>, articolul <xliff:g id="INDEX_IN_PARENT">%2$d</xliff:g> din <xliff:g id="TOTAL_TASKS">%3$d</xliff:g>, eliberează legăturile tastelor pentru a selecta"</string>
     <string name="quick_switch_scroll_arrow_left" msgid="6527033155534184309">"Derulează la stânga"</string>
@@ -171,7 +173,10 @@
     <string name="bubble_bar_action_move_left" msgid="3306922475737714758">"Deplasează spre stânga"</string>
     <string name="bubble_bar_action_move_right" msgid="3455099638571411251">"Deplasează spre dreapta"</string>
     <string name="bubble_bar_action_dismiss_all" msgid="3290722022983403060">"Închide-le pe toate"</string>
+    <string name="bubble_bar_action_move_to_fullscreen" msgid="8399608430372421663">"Treci la ecran complet"</string>
     <string name="search_gesture_feature_title" msgid="1294044108313175306">"Încercuiește și caută"</string>
+    <string name="ose_pkg_suspended_toast_hint" msgid="4025972702179287797">"Aplicația <xliff:g id="APP_NAME">%1$s</xliff:g> a fost întreruptă"</string>
+    <string name="scroll_to_minus_one_action" msgid="5747889343646649247">"Derulează pentru a afișa aplicația <xliff:g id="APP_NAME">%1$s</xliff:g>"</string>
     <string name="header_app_icon_description" msgid="2184625881433608027">"Pictograma aplicației"</string>
     <string name="header_default_app_title" msgid="8308052350689531566">"Titlul aplicației"</string>
     <string name="header_close_icon_description" msgid="9216416109255777643">"Închide"</string>
@@ -179,12 +184,4 @@
     <string name="nudge_a11y_close" msgid="4513937143817625570">"Închide"</string>
     <string name="nudge_a11y_image" msgid="117910310515857252">"Reafișează imaginea"</string>
     <string name="running_app_description" msgid="1309281047289078871">"<xliff:g id="APP_TITLE">%1$s</xliff:g> <xliff:g id="RUNNING_STATE">%2$s</xliff:g>⁠"</string>
-    <string name="ambientcue_first_time_edu_icon_description" msgid="899917821554299010">"Pictogramă"</string>
-    <string name="ambientcue_first_time_edu_title" msgid="2018548669156363447">"Primește sugestii utile"</string>
-    <string name="ambientcue_first_time_edu_text" msgid="4645551981871066999">"Folosim AI pentru a-ți sugera proactiv informații și acțiuni relevante pentru ceea ce faci pe ecran"</string>
-    <string name="underlay_close_button_content_description" msgid="5386282762373529057">"Închide"</string>
-    <string name="ambient_cue_expand_action" msgid="3718141784327417087">"extinde"</string>
-    <string name="ambient_cue_icon_content_description" msgid="6470228671884918485">"Pictograma pentru sugestii privind modul ambiental"</string>
-    <string name="ambientcue_long_press_edu_text" msgid="2399090372677751105">"Atinge lung ca să vezi cum sunt generate sugestiile"</string>
-    <string name="ambient_cue_autofill_action" msgid="5880997492149716614">"completarea automată"</string>
 </resources>

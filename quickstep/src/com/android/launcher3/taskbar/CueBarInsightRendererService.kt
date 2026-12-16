@@ -21,10 +21,18 @@ import android.service.personalcontext.insight.InsightFilter
 import android.service.personalcontext.insight.PublishedContextInsight
 import android.service.personalcontext.renderer.InsightRendererService
 import android.util.Log
-import com.android.quickstep.cuebar.data.InsightListener
-import java.lang.ref.WeakReference
+import com.android.launcher3.dagger.LauncherComponentProvider
+import com.android.quickstep.cuebar.data.CueBarInsightProvider
+import javax.inject.Inject
 
 class CueBarInsightRendererService : InsightRendererService() {
+
+    @Inject lateinit var cueBarInsightProvider: CueBarInsightProvider
+
+    override fun onCreate() {
+        super.onCreate()
+        LauncherComponentProvider.get(this).inject(this)
+    }
 
     override fun onInitializeFilter(): InsightFilter {
         Log.d(TAG, "Service registered")
@@ -34,29 +42,10 @@ class CueBarInsightRendererService : InsightRendererService() {
     }
 
     override fun onRender(publishedInsight: PublishedContextInsight, renderToken: RenderToken) {
-        val listener = listenerRef?.get()
-        if (listener != null) {
-            // Forward the data to the custom listener (the Repository)
-            listener.onInsightReceived(publishedInsight, renderToken)
-        } else {
-            Log.w(TAG, "Insights received but no listener registered.")
-        }
+        cueBarInsightProvider.onInsightReceived(publishedInsight, renderToken)
     }
 
     companion object {
         private const val TAG = "CueBarInsightRenderer"
-        private var listenerRef: WeakReference<InsightListener>? = null
-
-        @JvmStatic
-        fun registerListener(listener: InsightListener) {
-            listenerRef = WeakReference(listener)
-        }
-
-        @JvmStatic
-        fun unregisterListener(listener: InsightListener) {
-            if (listenerRef?.get() === listener) {
-                listenerRef = null
-            }
-        }
     }
 }

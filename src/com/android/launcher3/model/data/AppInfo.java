@@ -189,12 +189,10 @@ public class AppInfo extends ItemInfoWithIcon implements WorkspaceItemFactory {
         } else {
             info.runtimeStatusFlags &= ~FLAG_DISABLED_SUSPENDED;
         }
-        if (Flags.enableSupportForArchiving()) {
-            if (activityInfo.isArchived) {
-                info.runtimeStatusFlags |= FLAG_ARCHIVED;
-            } else {
-                info.runtimeStatusFlags &= ~FLAG_ARCHIVED;
-            }
+        if (activityInfo.isArchived) {
+            info.runtimeStatusFlags |= FLAG_ARCHIVED;
+        } else {
+            info.runtimeStatusFlags &= ~FLAG_ARCHIVED;
         }
 
         if (Flags.enableAppAutomationIndicator() && info.getTargetPackage() != null) {

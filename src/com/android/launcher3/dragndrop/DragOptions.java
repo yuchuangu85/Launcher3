@@ -17,6 +17,9 @@
 package com.android.launcher3.dragndrop;
 
 import android.graphics.Point;
+import android.graphics.PointF;
+
+import androidx.annotation.NonNull;
 
 import com.android.launcher3.DropTarget;
 
@@ -66,6 +69,18 @@ public class DragOptions {
     public boolean isFlingToDelete;
 
     /**
+     * Extra shift relative to the touch point from there the dragView should originate.
+     * When the drag starts, the dragView will be moved by this amount.
+     */
+    @NonNull
+    public PointF startDragOffset = new PointF(0, 0);
+
+    /** Returns true if the drag starts with an offset */
+    public final boolean hasStartDragOffset() {
+        return startDragOffset.x != 0f || startDragOffset.y != 0f;
+    }
+
+    /**
      * Specifies a condition that must be met before DragListener#onDragStart() is called.
      * By default, there is no condition and onDragStart() is called immediately following
      * DragController#startDrag().
@@ -77,13 +92,13 @@ public class DragOptions {
      */
     public interface PreDragCondition {
 
-        public boolean shouldStartDrag(double distanceDragged);
+        boolean shouldStartDrag(double distanceDragged);
 
         /**
          * The pre-drag has started, but onDragStart() is
          * deferred until shouldStartDrag() returns true.
          */
-        void onPreDragStart(DropTarget.DragObject dragObject);
+        void onPreDragStart(DropTarget.DragObject dragObject, DragOptions options);
 
         /**
          * The pre-drag has ended. This gets called at the same time as onDragStart()
@@ -92,12 +107,5 @@ public class DragOptions {
          *                    This will be true if the condition was met, otherwise false.
          */
         void onPreDragEnd(DropTarget.DragObject dragObject, boolean dragStarted);
-
-        /**
-         * The offset points that should be overridden to update the dragLayer.
-         */
-        default Point getDragOffset() {
-            return new Point(0,0);
-        }
     }
 }

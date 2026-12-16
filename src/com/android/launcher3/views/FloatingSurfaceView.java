@@ -31,6 +31,7 @@ import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewTreeObserver.OnGlobalLayoutListener;
 
+import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
 
 import com.android.launcher3.AbstractFloatingView;
@@ -41,12 +42,24 @@ import com.android.launcher3.R;
 import com.android.launcher3.util.Executors;
 import com.android.launcher3.util.window.RefreshRateTracker;
 
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+
 /**
  * Similar to {@link FloatingIconView} but displays a surface with the targetIcon. It then passes
  * the surfaceHandle to the {@link GestureNavContract}.
  */
 public class FloatingSurfaceView extends AbstractFloatingView implements
         OnGlobalLayoutListener, Insettable, SurfaceHolder.Callback2 {
+
+    @Retention(RetentionPolicy.SOURCE)
+    @IntDef({MSG_CLOSE_LAST_TARGET_PENDING, LAUNCHER_REVEAL_ANIM_ONGOING})
+    public @interface GestureContractAnimOngoingFlag {}
+
+    public static final int MSG_CLOSE_LAST_TARGET_PENDING = 1 << 0;
+    public static final int LAUNCHER_REVEAL_ANIM_ONGOING = 1 << 1;
+
+    private int mGestureContractAnimOngoingFlags = MSG_CLOSE_LAST_TARGET_PENDING;
 
     private final RectF mTmpPosition = new RectF();
 
@@ -240,6 +253,23 @@ public class FloatingSurfaceView extends AbstractFloatingView implements
     private void setCurrentIconVisible(boolean isVisible) {
         if (mIcon != null) {
             setPropertiesVisible(mIcon, isVisible);
+        }
+    }
+
+    /**
+     * Updates the Gesture Contract animation state for the given flag.
+     * <p>
+     * Once all flags are disabled, this FloatingSurfaceView will close itself
+     */
+    public void updateGestureContractAnimationStateForFlag(
+            @GestureContractAnimOngoingFlag int flag, boolean enabled) {
+        if (enabled) {
+            mGestureContractAnimOngoingFlags |= flag;
+        } else {
+            mGestureContractAnimOngoingFlags &= ~flag;
+        }
+        if (mGestureContractAnimOngoingFlags == 0) {
+            close(/* animate= */ false);
         }
     }
 }

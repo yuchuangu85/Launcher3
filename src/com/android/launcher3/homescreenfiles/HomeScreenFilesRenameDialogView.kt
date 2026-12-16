@@ -16,6 +16,7 @@
 
 package com.android.launcher3.homescreenfiles
 
+import android.content.res.Resources
 import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
@@ -23,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +34,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -41,13 +46,25 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.launcher3.R
 import com.android.launcher3.views.DialogScope
+import com.android.launcher3.views.DialogTheme
 
 // TODO(b/493665827): Add test coverage.
 /** Composable which renders the content view for the home screen files rename dialog. */
 @Composable
 fun DialogScope.HomeScreenFilesRenameDialogView(viewModel: HomeScreenFilesRenameDialogViewModel) {
+    val view = LocalView.current
     val textFieldFocusRequester = remember { FocusRequester() }
     val textFieldValue by viewModel.name.collectAsStateWithLifecycle()
+
+    // TODO(b/489772913): Add additional user input validation.
+    val textFieldSupportingTextResId =
+        remember(textFieldValue.text) {
+            when {
+                textFieldValue.text.trimStart().startsWith(".") ->
+                    R.string.home_screen_files_rename_dialog_warning_hidden_file
+                else -> Resources.ID_NULL
+            }
+        }
 
     // Apply focus selection early to prevent flicker when the text field receives initial focus.
     LaunchedEffect(Unit) { viewModel.name.value = viewModel.name.value.focus() }
@@ -64,15 +81,21 @@ fun DialogScope.HomeScreenFilesRenameDialogView(viewModel: HomeScreenFilesRename
             KeyboardActions(
                 onDone = {
                     if (viewModel.onPositiveButtonClick?.invoke(viewModel) == true) {
-                        dismiss(animate = true)
+                        view.post(::dismiss)
                     }
                 }
             ),
         keyboardOptions = KeyboardOptions.Default.copy(imeAction = ImeAction.Done),
         singleLine = true,
+        supportingText = {
+            if (textFieldSupportingTextResId != Resources.ID_NULL) {
+                Text(stringResource(textFieldSupportingTextResId))
+            }
+        },
+        textStyle = DialogTheme.typography.bodyLarge,
         trailingIcon = {
             IconButton(
-                modifier = Modifier.testTag(CLEAR_BUTTON_TAG),
+                modifier = Modifier.testTag(CLEAR_BUTTON_TAG).pointerHoverIcon(PointerIcon.Default),
                 onClick = {
                     viewModel.name.value = TextFieldValue()
                     textFieldFocusRequester.requestFocus()

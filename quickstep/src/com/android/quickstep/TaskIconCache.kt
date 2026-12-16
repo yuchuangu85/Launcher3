@@ -24,6 +24,7 @@ import android.os.UserHandle
 import androidx.annotation.AnyThread
 import androidx.annotation.WorkerThread
 import androidx.core.graphics.drawable.toDrawable
+import com.android.launcher3.Flags.showTaskDescriptionIconInTaskbar
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
 import com.android.launcher3.concurrent.annotations.Ui
@@ -52,6 +53,7 @@ import com.android.systemui.shared.system.PackageManagerWrapper
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors.newSingleThreadExecutor
 import javax.inject.Inject
+import javax.inject.Named
 import kotlinx.coroutines.withContext
 
 /** Manages the caching of task icons and related data. */
@@ -65,6 +67,7 @@ constructor(
     private val launcherIconCache: PostUnlockObject<IconCache>,
     @Ui private val uiExecutor: Executor,
     daggerSingletonTracker: DaggerSingletonTracker,
+    @Named("taskDescriptionAllowlist") private val taskDescriptionAllowlist: Set<String>,
 ) : TaskIconDataSource {
     // This bg executor executes thread-unsafe tasks like getBitmapInfoCacheEntry(), getCacheEntry()
     // and createIconFactory(), thus it must be single threaded.
@@ -75,6 +78,12 @@ constructor(
 
     private val recentsIconCacheSize = context.resources.getInteger(R.integer.recentsIconCacheSize)
     private val bitmapInfoCache = TaskKeyLruCache<TaskBitmapInfoCacheEntry>(recentsIconCacheSize)
+
+    /** Helper to check if task is in TaskDescription allowlist. */
+    fun shouldUseTaskDescription(packageName: String?): Boolean =
+        showTaskDescriptionIconInTaskbar() &&
+            packageName != null &&
+            taskDescriptionAllowlist.contains(packageName)
 
     private var taskVisualsChangeListener: TaskVisualsChangeListener? = null
 
@@ -220,14 +229,25 @@ constructor(
     @WorkerThread
     private fun getBitmapInfoCacheEntry(task: Task): TaskBitmapInfoCacheEntry {
         val key = task.key
+        val component = key.sourceComponent ?: key.component
         val activityInfo =
-            PackageManagerWrapper.getInstance().getActivityInfo(key.component, key.userId)
+            PackageManagerWrapper.getInstance().getActivityInfo(component, key.userId)
         val bitmapInfo = getBitmapInfo(task)
 
         return (if (activityInfo == null) {
                 // Skip loading the content description if the activity no longer exists
                 TaskBitmapInfoCacheEntry(bitmapInfo)
             } else {
+                val taskDescriptionLabel = task.taskDescription?.label
+                val label =
+                    if (
+                        shouldUseTaskDescription(key.packageName) &&
+                            !taskDescriptionLabel.isNullOrEmpty()
+                    ) {
+                        taskDescriptionLabel
+                    } else {
+                        activityInfo.loadLabel(context.packageManager)
+                    }
                 TaskBitmapInfoCacheEntry(
                     bitmapInfo,
                     getBadgedContentDescription(
@@ -236,7 +256,7 @@ constructor(
                         task.key.userId,
                         task.taskDescription,
                     ),
-                    Utilities.trim(activityInfo.loadLabel(context.packageManager)),
+                    Utilities.trim(label),
                 )
             })
             .also { bitmapInfoCache.put(task.key, it) }
@@ -244,7 +264,16 @@ constructor(
 
     private fun getIcon(desc: ActivityManager.TaskDescription, userId: Int): Bitmap? =
         desc.inMemoryIcon
-            ?: ActivityManager.TaskDescription.loadTaskDescriptionIcon(desc.iconFilename, userId)
+            ?: desc.iconFilename?.let {
+                ActivityManager.TaskDescription.loadTaskDescriptionIcon(it, userId)
+            }
+
+    private fun getIconDrawable(desc: ActivityManager.TaskDescription, userId: Int): Drawable? =
+        desc.getRawIcon()?.loadDrawable(context)
+            ?: desc.iconFilename?.let {
+                ActivityManager.TaskDescription.loadTaskDescriptionIcon(it, userId)
+                    ?.toDrawable(context.resources)
+            }
 
     @WorkerThread
     private fun getBitmapInfo(task: Task): BitmapInfo {
@@ -255,17 +284,55 @@ constructor(
         val user = UserHandle.of(key.userId)
 
         // Load icon
-        val icon = getIcon(desc, key.userId)
         val userInfo = UserCache.INSTANCE.get(context).getUserInfo(user)
 
+        if (shouldUseTaskDescription(key.packageName)) {
+            val activityInfo =
+                PackageManagerWrapper.getInstance().getActivityInfo(key.component, key.userId)
+                    ?: return ic.getDefaultIcon(user)
+            val appInfo = activityInfo.applicationInfo
+
+            var iconDrawableFromDescription: Drawable? = desc?.let {
+                getIconDrawable(it, key.userId)
+            }
+            val iconDrawable =
+                if (iconDrawableFromDescription != null) {
+                    iconDrawableFromDescription
+                } else {
+                    val request = ic.getIconLoadRequest(appInfo, appInfoCachingLogic)
+                    request.getIcon(activityInfo)
+                }
+
+            val badgeDrawable = desc?.getBadge()?.loadDrawable(context)
+            return ic.iconFactory.use { factory ->
+                val mainBitmapInfo =
+                    factory.createBadgedIconBitmap(
+                        iconDrawable,
+                        IconOptions()
+                            .setUser(userInfo)
+                            .setInstantApp(appInfo.isInstantApp)
+                            .setWrapperBackgroundColor(desc?.primaryColor ?: 0),
+                    )
+
+                if (badgeDrawable != null) {
+                    val badgeBitmapInfo =
+                        factory.createBadgedIconBitmap(
+                            badgeDrawable,
+                            IconOptions().setDrawFullBleed(false).setWrapNonAdaptiveIcon(false),
+                        )
+                    mainBitmapInfo.withBadgeInfo(badgeBitmapInfo)
+                } else {
+                    mainBitmapInfo
+                }
+            }
+        }
+
+        val icon = desc?.let { getIcon(it, key.userId) }
         if (icon != null) {
             return ic.iconFactory.use {
                 it.createBadgedIconBitmap(
                     icon.toDrawable(context.resources),
-                    IconOptions()
-                        .setUser(userInfo)
-                        .setExtractedColor(0)
-                        .setWrapperBackgroundColor(desc.primaryColor),
+                    IconOptions().setUser(userInfo).setWrapperBackgroundColor(desc.primaryColor),
                 )
             }
         }
@@ -281,8 +348,7 @@ constructor(
                 IconOptions()
                     .setUser(userInfo)
                     .setInstantApp(appInfo.isInstantApp)
-                    .setExtractedColor(0)
-                    .setWrapperBackgroundColor(desc.primaryColor)
+                    .setWrapperBackgroundColor(desc?.primaryColor ?: 0)
                     .setSourceHint(request.sourceHint),
             )
         }

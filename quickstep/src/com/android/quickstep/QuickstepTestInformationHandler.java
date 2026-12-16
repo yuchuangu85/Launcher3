@@ -5,7 +5,6 @@ import static android.view.Display.DEFAULT_DISPLAY;
 import static com.android.launcher3.LauncherPrefs.SELECT_TIP_SEEN;
 import static com.android.launcher3.desktop.DesktopStateProvider.getDesktopState;
 import static com.android.launcher3.taskbar.TaskbarThresholdUtils.getFromNavThreshold;
-import static com.android.launcher3.testing.shared.TestProtocol.REQUEST_INFO_DISPLAY_ID;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.Executors.getTaskbarUiThread;
 
@@ -21,12 +20,14 @@ import android.view.WindowManager;
 import androidx.annotation.Nullable;
 
 import com.android.app.displaylib.PerDisplayRepository;
+import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.dagger.ApplicationContext;
+import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.statehandlers.DesktopVisibilityController;
 import com.android.launcher3.taskbar.TaskbarActivityContext;
 import com.android.launcher3.taskbar.TaskbarManager;
@@ -44,6 +45,7 @@ import com.android.systemui.shared.recents.model.Task;
 import com.android.wm.shell.shared.bubbles.DeviceConfig;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -51,6 +53,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import javax.inject.Inject;
 
@@ -65,6 +68,7 @@ public class QuickstepTestInformationHandler extends TestInformationHandler {
     private final SysUIConnectionTracker mSysUIConnectionTracker;
     private final PerDisplayRepository<Context> mDisplayContextRepository;
     private final Map<Integer, DeviceProfile> mDisplayDeviceProfile = new HashMap();
+    private final TopTaskTracker mTopTaskTracker;
 
     @Inject
     public QuickstepTestInformationHandler(@ApplicationContext Context context,
@@ -74,7 +78,8 @@ public class QuickstepTestInformationHandler extends TestInformationHandler {
             DesktopVisibilityController desktopVisibilityController,
             ActiveTrackpadList activeTrackpadList,
             SysUIConnectionTracker sysUIConnectionTracker,
-            PerDisplayRepository<Context> displayContextRepository) {
+            PerDisplayRepository<Context> displayContextRepository,
+            TopTaskTracker topTaskTracker) {
         mContext = context;
         mRecentsModel = recentsModel;
         mSystemUiProxy = systemUiProxy;
@@ -83,6 +88,12 @@ public class QuickstepTestInformationHandler extends TestInformationHandler {
         mActiveTrackpadList = activeTrackpadList;
         mSysUIConnectionTracker = sysUIConnectionTracker;
         mDisplayContextRepository = displayContextRepository;
+        mTopTaskTracker = topTaskTracker;
+    }
+
+    @Override
+    protected boolean shouldShowHomeBehindDesktop(Launcher launcher, int displayId) {
+        return getDesktopState(launcher).shouldShowHomeBehindDesktop(displayId);
     }
 
     @SuppressLint("VisibleForTests")
@@ -129,6 +140,16 @@ public class QuickstepTestInformationHandler extends TestInformationHandler {
                         this::getRecentsViewContainer);
             }
 
+            case TestProtocol.REQUEST_FINISH_RECENTS_ANIMATION: {
+                RecentsViewContainer recentsViewContainer = getRecentsViewContainer();
+                if (recentsViewContainer != null) {
+                    recentsViewContainer.<RecentsView<?, ?>>getOverviewPanel()
+                            .finishRecentsAnimation(/* toHome= */ true, /* shouldPip= */ false,
+                                    /* onFinishComplete= */ null);
+                }
+                return response;
+            }
+
             case TestProtocol.REQUEST_GET_OVERVIEW_GRID_TASK_SIZE: {
                 return getUIProperty(Bundle::putParcelable,
                         recentsViewContainer ->
@@ -170,7 +191,8 @@ public class QuickstepTestInformationHandler extends TestInformationHandler {
 
             case TestProtocol.REQUEST_UNSTASH_TASKBAR_IF_STASHED:
                 return getTaskbarProperty(
-                        Bundle::putBoolean, TaskbarManager::unstashTaskbarIfStashed);
+                        Bundle::putBoolean,
+                        taskbarManager -> taskbarManager.unstashTaskbarIfStashed(displayId));
 
             case TestProtocol.REQUEST_COLLAPSE_BUBBLE_BAR:
                 runOnTaskbar(TaskbarManager::removeAllBubbles);
@@ -312,14 +334,6 @@ public class QuickstepTestInformationHandler extends TestInformationHandler {
                         },
                         this::getRecentsViewContainer);
             }
-            case TestProtocol.REQUEST_GET_DESK_COUNT: {
-                return getUIProperty(Bundle::putInt,
-                        recentsViewContainer -> {
-                            final RecentsView recentsView = recentsViewContainer.getOverviewPanel();
-                            return recentsView.getDesktopTaskViewCount();
-                        },
-                        this::getRecentsViewContainer);
-            }
             case TestProtocol.REQUEST_MARK_OVERVIEW_SELECT_TIP_SEEN: {
                 LauncherPrefs.get(mContext).put(SELECT_TIP_SEEN, true);
                 return response;
@@ -330,6 +344,44 @@ public class QuickstepTestInformationHandler extends TestInformationHandler {
                         .getMaximumWindowMetrics().getBounds();
                 response.putParcelable(TestProtocol.TEST_INFO_RESPONSE_FIELD,
                         new Point(bounds.width(), bounds.height()));
+                return response;
+            }
+            case TestProtocol.REQUEST_PINNED_TASKBAR_ICON_NAMES: {
+                return getCurrentTaskbarActivityContextProperty(
+                        Bundle::putStringArrayList,
+                        c -> Arrays.stream(c.getControllers().taskbarViewController.getIconViews())
+                                .filter(v -> v.getTag() instanceof ItemInfo)
+                                .filter(v -> v instanceof BubbleTextView)
+                                .map(v -> ((BubbleTextView) v).getText().toString())
+                                .collect(Collectors.toCollection(ArrayList::new)));
+            }
+            case TestProtocol.REQUEST_PINNED_HOTSEAT_ICON_NAMES: {
+                return getLauncherUIProperty(Bundle::putStringArrayList, l -> {
+                    var container = l.getHotseat().getShortcutsAndWidgets();
+                    ArrayList<String> hotseatIconNames = new ArrayList<>();
+
+                    for (var i = 0; i < container.getChildCount(); i++) {
+                        if (!(container.getChildAt(i) instanceof BubbleTextView btv
+                                && btv.getTag() instanceof ItemInfo info)) {
+                            continue;
+                        }
+                        if (info.isPredictedItem()) {
+                            continue;
+                        }
+                        hotseatIconNames.add(btv.getText().toString());
+                    }
+
+                    return hotseatIconNames;
+                });
+            }
+            case TestProtocol.REQUEST_IS_RUNNING_TASK_DESKTOP: {
+                response.putBoolean(
+                        TestProtocol.TEST_INFO_RESPONSE_FIELD,
+                        mTopTaskTracker.getCachedTopTask(
+                                /* filterOnlyVisibleRecents = */false,
+                                displayId
+                        ).isDesktopTask()
+                );
                 return response;
             }
         }
@@ -363,7 +415,7 @@ public class QuickstepTestInformationHandler extends TestInformationHandler {
     }
 
     private void enableTransientTaskbar(boolean enable) {
-        LauncherPrefs.get(mContext).put(LauncherPrefs.TASKBAR_PINNING, !enable);
+        LauncherPrefs.get(mContext).put(LauncherPrefs.TASKBAR_PINNING_IN_TOUCH_FIRST_MODE, !enable);
     }
 
     /**
@@ -420,7 +472,7 @@ public class QuickstepTestInformationHandler extends TestInformationHandler {
     @Override
     protected DeviceProfile getDeviceProfile(int displayId) {
         if (displayId == DEFAULT_DISPLAY) {
-            return getDeviceProfile();
+            return mDefaultDisplayDeviceProfile;
         } else {
             return mDisplayDeviceProfile.computeIfAbsent(displayId,
                     id -> InvariantDeviceProfile
@@ -432,11 +484,4 @@ public class QuickstepTestInformationHandler extends TestInformationHandler {
         }
     }
 
-    private int getDisplayIdForRequest(@Nullable Bundle extras) {
-        if (extras == null || !extras.containsKey(REQUEST_INFO_DISPLAY_ID)) {
-            return DEFAULT_DISPLAY;
-        } else {
-            return extras.getInt(REQUEST_INFO_DISPLAY_ID);
-        }
-    }
 }

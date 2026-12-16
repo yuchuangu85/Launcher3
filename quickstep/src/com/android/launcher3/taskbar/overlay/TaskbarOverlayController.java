@@ -26,15 +26,20 @@ import static android.window.DesktopModeFlags.ENABLE_TASKBAR_OVERFLOW;
 import static com.android.launcher3.AbstractFloatingView.TYPE_ALL;
 import static com.android.launcher3.AbstractFloatingView.TYPE_REBIND_SAFE;
 import static com.android.launcher3.LauncherState.ALL_APPS;
+import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
 import static com.android.launcher3.util.Executors.getTaskbarUiThread;
+import static com.android.launcher3.Utilities.shouldReduceWorkspaceBlurUsage;
 import static com.android.systemui.shared.Flags.cueBarAceMigration;
 
+import android.animation.Animator;
 import android.annotation.SuppressLint;
+import android.app.WallpaperManager;
 import android.content.Context;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.gui.EarlyWakeupInfo;
 import android.os.Binder;
+import android.os.IBinder;
 import android.os.Trace;
 import android.util.Log;
 import android.view.AttachedSurfaceControl;
@@ -55,17 +60,22 @@ import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Flags;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
+import com.android.launcher3.dagger.LauncherComponentProvider;
 import com.android.launcher3.taskbar.TaskbarActivityContext;
 import com.android.launcher3.taskbar.TaskbarBootAppContext;
 import com.android.launcher3.taskbar.TaskbarControllers;
+import com.android.launcher3.taskbar.allapps.TaskbarAllAppsSlideInView;
 import com.android.launcher3.taskbar.bubbles.BubbleActivityStarter;
 import com.android.launcher3.taskbar.bubbles.BubbleActivityStarter.Listener;
+import com.android.launcher3.taskbar.overlay.TaskbarOverlayRunningTaskListDiffer.Diff;
+import com.android.launcher3.taskbar.overlay.TaskbarOverlayRunningTaskListDiffer.Diff.Operation;
 import com.android.systemui.shared.system.BlurUtils;
 import com.android.systemui.shared.system.TaskStackChangeListener;
 import com.android.systemui.shared.system.TaskStackChangeListeners;
 
 import java.io.PrintWriter;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * Handles the Taskbar overlay window lifecycle.
@@ -87,6 +97,7 @@ public final class TaskbarOverlayController
     private final LayoutParams mLayoutParams;
     private final int mMaxBlurRadius;
     private final BubbleActivityStarter mBubbleBarActivityStarter;
+    private final WallpaperManager mWallpaperManager;
     private String mDebugTouchableReason = "";
     private final Rect mDebugTouchableBounds = new Rect();
 
@@ -106,15 +117,27 @@ public final class TaskbarOverlayController
 
         @Override
         public void onTaskStackChanged() {
-            getTaskbarUiThread().execute(() -> {
-                // The other callbacks are insufficient for All Apps, because there are many cases
-                // where it can relaunch the same task already behind it. However, this callback
-                // needs to be a no-op when only EDU is shown, because going between the EDU steps
-                // invokes this callback.
-                if (mControllers.getSharedState() != null
-                        && mControllers.getSharedState().allAppsVisible) {
-                    hideWindowOnTaskStackChange();
+            diffRunningTaskList(diff -> {
+                // Skip hiding the window if the task stack change comes from a pure remove op.
+                if (diff != null && diff.getOperations() == Operation.REMOVE) {
+                    return;
                 }
+
+                getTaskbarUiThread().execute(() -> {
+                    // Skip hiding the window if the task stack change comes from the home activity.
+                    if (!mControllers.taskbarStashController.isInApp()) {
+                        return;
+                    }
+
+                    // The other callbacks are insufficient for All Apps, because there are many
+                    // cases where it can relaunch the same task already behind it. However, this
+                    // callback needs to be a no-op when only EDU is shown, because going between
+                    // the EDU steps invokes this callback.
+                    if (mControllers.getSharedState() != null
+                            && mControllers.getSharedState().allAppsVisible) {
+                        hideWindowOnTaskStackChange();
+                    }
+                });
             });
         }
 
@@ -140,6 +163,7 @@ public final class TaskbarOverlayController
     private DeviceProfile mLauncherDeviceProfile;
     private @Nullable TaskbarOverlayContext mOverlayContext;
     private TaskbarControllers mControllers; // Initialized in init.
+
     // True if we have alerted surface flinger of an expensive call for blur.
     private boolean mInEarlyWakeUp;
     private boolean mBubbleShowRequested;
@@ -147,6 +171,9 @@ public final class TaskbarOverlayController
      * Token for early wakeup requests to SurfaceFlinger.
      */
     private EarlyWakeupInfo mEarlyWakeupInfo = new EarlyWakeupInfo();
+
+    /** Used to diff changes to the list of running tasks. */
+    private final @Nullable TaskbarOverlayRunningTaskListDiffer mRunningTaskListDiffer;
 
     public TaskbarOverlayController(
             TaskbarActivityContext taskbarContext, DeviceProfile launcherDeviceProfile) {
@@ -160,13 +187,35 @@ public final class TaskbarOverlayController
         mEarlyWakeupInfo.token = new Binder();
         mEarlyWakeupInfo.trace = TaskbarOverlayController.class.getName();
         mBubbleBarActivityStarter = BubbleActivityStarter.INSTANCE.get(taskbarContext);
+        mWallpaperManager = taskbarContext.getSystemService(WallpaperManager.class);
+        mRunningTaskListDiffer =
+            Flags.enableCloseSystemWindowsOnShowTaskbarAllApps()
+                ? new TaskbarOverlayRunningTaskListDiffer(
+                    LauncherComponentProvider
+                        .get(taskbarContext.asContext())
+                        .getActivityTaskManager(),
+                    UI_HELPER_EXECUTOR)
+                : null;
+    }
+
+    /** Returns the Animator that is currently playing the overlay transition. */
+    public @Nullable Animator getRunningAnimator() {
+        if (mOverlayContext == null) {
+            return null;
+        }
+        View appsView = mOverlayContext.getDragLayer().findViewById(R.id.apps_view);
+        if (appsView != null
+                && appsView.getParent() instanceof TaskbarAllAppsSlideInView slideInView) {
+            return slideInView.getRunningAnimator();
+        }
+        return null;
     }
 
     /** Initialize the controller. */
     public void init(TaskbarControllers controllers) {
         mControllers = controllers;
 
-        if (supportsTaskbarBehindShade()) {
+        if (shouldPersistWindow()) {
             // To avoid jank caused by creating the window, we request it early but keep it hidden.
             requestWindow();
             mOverlayContext.getDragLayer().setVisibility(View.GONE);
@@ -214,6 +263,7 @@ public final class TaskbarOverlayController
                     wm.updateViewLayout(mOverlayContext.getDragLayer(), layoutParams);
                 }
             }
+            diffRunningTaskList(/* callback= */ null);
             TaskStackChangeListeners.getInstance().registerTaskStackListener(mTaskStackListener);
         } else if (wm != null) {
             wm.updateViewLayout(mOverlayContext.getDragLayer(), layoutParams);
@@ -237,7 +287,7 @@ public final class TaskbarOverlayController
     void maybeCloseWindow() {
         if (!canCloseWindow()) return;
         mProxyView.close(false);
-        if (supportsTaskbarBehindShade()) {
+        if (shouldPersistWindow()) {
             reset();
         } else {
             onDestroy();
@@ -249,6 +299,9 @@ public final class TaskbarOverlayController
             mControllers.cueBarController.cleanUpOverlay();
         }
         TaskStackChangeListeners.getInstance().unregisterTaskStackListener(mTaskStackListener);
+        if (mRunningTaskListDiffer != null) {
+            mRunningTaskListDiffer.reset();
+        }
         if (mOverlayContext != null) {
             mOverlayContext.getDragLayer().setVisibility(View.GONE);
         }
@@ -259,7 +312,7 @@ public final class TaskbarOverlayController
     @SuppressLint("WrongConstant")
     private boolean canCloseWindow() {
         if (mOverlayContext == null) return true;
-        if (AbstractFloatingView.hasOpenView(mOverlayContext, TYPE_ALL)) return false;
+        if (AbstractFloatingView.hasAnyView(mOverlayContext, TYPE_ALL)) return false;
         return !mOverlayContext.getDragController().isSystemDragInProgress();
     }
 
@@ -318,6 +371,18 @@ public final class TaskbarOverlayController
         layoutParams.setSystemApplicationOverlay(true);
         layoutParams.privateFlags |= PRIVATE_FLAG_CONSUME_IME_INSETS;
         return layoutParams;
+    }
+
+    /**
+     * Sets the wallpaper zoom for the overlay window.
+     */
+    public void setWallpaperZoom(float zoom) {
+        if (mOverlayContext == null) return;
+        if (shouldReduceWorkspaceBlurUsage(mOverlayContext)) return;  // applies to zoom as well
+        IBinder token = mOverlayContext.getRootView().getWindowToken();
+        if (token != null) {
+            mWallpaperManager.setWallpaperZoomOut(token, zoom);
+        }
     }
 
     /**
@@ -444,7 +509,7 @@ public final class TaskbarOverlayController
             mTaskbarContext.getDragLayer().removeView(this);
             Optional.ofNullable(mOverlayContext).ifPresent(c -> {
                 if (canCloseWindow()) {
-                    if (supportsTaskbarBehindShade()) {
+                    if (shouldPersistWindow()) {
                         reset(); // Window is already ready to be reset.
                     } else {
                         onDestroy(); // Window is already ready to be destroyed.
@@ -466,6 +531,17 @@ public final class TaskbarOverlayController
         public boolean onControllerInterceptTouchEvent(MotionEvent ev) {
             return false;
         }
+    }
+
+    /** Returns whether the overlay window or its views are currently animating. */
+    public boolean isOverlayAnimating() {
+        if (mOverlayContext == null) {
+            return false;
+        }
+        View appsView = mOverlayContext.getDragLayer().findViewById(R.id.apps_view);
+        return appsView != null
+                && appsView.getParent() instanceof TaskbarAllAppsSlideInView slideInView
+                && slideInView.isAnimating();
     }
 
     public void updateInsetsTouchability(ViewTreeObserver.InternalInsetsInfo insetsInfo) {
@@ -525,8 +601,25 @@ public final class TaskbarOverlayController
         mDebugTouchableBounds.set(insetsInfo.touchableRegion.getBounds());
     }
 
-    private boolean supportsTaskbarBehindShade() {
-        return Flags.enableTaskbarBehindShade()
+    /**
+     * Returns whether the overlay {@link WindowManager} window should be retained and kept alive
+     * (hidden via {@link View#GONE}) when no overlay views are visible, rather than being
+     * destroyed and detached from {@link WindowManager}.
+     * <p>
+     * When {@code true}, the window is pre-warmed during {@link #init} and recycled when overlay
+     * views close to eliminate window-creation jank.
+     */
+    private boolean shouldPersistWindow() {
+        return (Flags.enableTaskbarBehindShade() || Flags.allAppsSurface())
                 && !(mTaskbarContext.getApplicationContext() instanceof TaskbarBootAppContext);
+    }
+
+    /** Performs a diff of the running task list since the last time a diff was performed. */
+    private void diffRunningTaskList(@Nullable Consumer<Diff> callback) {
+        if (mRunningTaskListDiffer != null) {
+            mRunningTaskListDiffer.diff(callback);
+        } else if (callback != null) {
+            callback.accept(null);
+        }
     }
 }

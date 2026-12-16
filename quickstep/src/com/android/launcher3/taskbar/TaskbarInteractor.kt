@@ -17,23 +17,20 @@
 package com.android.launcher3.taskbar
 
 import android.animation.AnimatorSet
-import android.util.SparseArray
 import android.view.View
 import android.view.ViewRootImpl
 import androidx.annotation.AnyThread
 import com.android.launcher3.Flags.enableTaskbarUiThread
 import com.android.launcher3.LauncherState
-import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.taskbar.TaskbarIconPositionLocator.Companion.createTaskbarIconLocator
+import com.android.launcher3.util.AsyncAnimator
 import com.android.launcher3.util.AsyncView
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.Executors.getTaskbarUiThread
-import com.android.launcher3.util.TaskbarAsyncAnimator
 import com.android.quickstep.GestureState
 import com.android.quickstep.RecentsAnimationCallbacks
 import com.android.quickstep.ViewUtils
-import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
-import java.util.concurrent.Future
 import javax.annotation.concurrent.ThreadSafe
 
 /**
@@ -42,15 +39,6 @@ import javax.annotation.concurrent.ThreadSafe
  */
 @ThreadSafe
 class TaskbarInteractor(private val taskbarUIController: TaskbarUIController) {
-
-    /** SparseArray of all pinned apps on the taskbar. */
-    @get:AnyThread
-    val pinnedApps: SparseArray<ItemInfo>
-        get() = taskbarUIController.allPinnedApps
-
-    @get:AnyThread
-    val supportsPinnedAppsOverflow
-        get() = TaskbarPopupController.canPinAppsOverflow()
 
     @AnyThread
     fun setUserIsNotGoingHome(isNotGoingHome: Boolean) {
@@ -172,14 +160,14 @@ class TaskbarInteractor(private val taskbarUIController: TaskbarUIController) {
      * played on main thread.
      *
      * If enableTaskbarUiThread() is on, this animation will be played on taskbar's ui thread and we
-     * will return a thread safe [TaskbarAsyncAnimator] to Launcher, who will later need to manually
-     * start it with app launch animation.
+     * will return a thread safe [AsyncAnimator] to Launcher, who will later need to manually start
+     * it with app launch animation.
      */
     @AnyThread
-    fun createAnimToApp(appLaunchAnimationSet: AnimatorSet): TaskbarAsyncAnimator? {
+    fun createAnimToApp(appLaunchAnimationSet: AnimatorSet): AsyncAnimator? {
         if (taskbarUIController is LauncherTaskbarUIController) {
             if (enableTaskbarUiThread()) {
-                return TaskbarAsyncAnimator(getTaskbarUiThread(), MAIN_EXECUTOR) {
+                return AsyncAnimator(getTaskbarUiThread(), MAIN_EXECUTOR) {
                     taskbarUIController.createAnimToApp()
                 }
             } else {
@@ -198,22 +186,10 @@ class TaskbarInteractor(private val taskbarUIController: TaskbarUIController) {
         }
     }
 
-    /**
-     * This API both launches focused tasks and returns focused task ids, so it cannot be converted
-     * to a one-way API where caller can just fire and forget.
-     *
-     * We decided to return a [Future] so that caller can call [Future.get] to wait for (and be
-     * blocked by) taskbar thread to finish the task due to 2 reasons:
-     * 1. caller is keyboard switch handling which is a low use cases
-     * 2. caller can be moved off main thread in the future, so blocking a bg thread is less a
-     *    performance issue.
-     */
     @AnyThread
-    fun launchFocusedTask(): Future<Set<Int>?> =
-        CompletableFuture.supplyAsync(
-            { taskbarUIController.launchFocusedTask() },
-            getTaskbarUiThread(),
-        )
+    fun launchFocusedTask() {
+        getTaskbarUiThread().execute { taskbarUIController.launchFocusedTask() }
+    }
 
     @AnyThread
     fun postOnRootViewDraw(callback: Runnable, callbackExecutor: Executor): Boolean {
@@ -229,9 +205,6 @@ class TaskbarInteractor(private val taskbarUIController: TaskbarUIController) {
     }
 
     @AnyThread
-    fun getMaxPinnableCount() = taskbarUIController.taskbarSpecsEvaluator.maxPinnableCount
-
-    @AnyThread
     fun findMatchingAsyncView(v: View): AsyncView<View> {
         return AsyncView(getTaskbarUiThread()) { taskbarUIController.findMatchingView(v) }
     }
@@ -245,4 +218,13 @@ class TaskbarInteractor(private val taskbarUIController: TaskbarUIController) {
 
     @AnyThread
     fun shouldAllowTaskbarToAutoStash() = taskbarUIController.shouldAllowTaskbarToAutoStash()
+
+    /**
+     * Returns an instance of TaskbarIconLocator - allowing users to access Taskbar icon positions.
+     */
+    @AnyThread
+    fun getTaskbarIconLocator(): TaskbarIconPositionLocator.TaskbarIconLocator =
+        createTaskbarIconLocator(taskbarUIController.taskbarProvider)
+
+    @AnyThread fun isDraggingItem(): Boolean = taskbarUIController.isDraggingItem
 }

@@ -15,54 +15,42 @@
  */
 package com.android.launcher3.popup
 
-import android.graphics.PointF
 import android.view.View
-import androidx.core.graphics.drawable.toDrawable
-import androidx.core.graphics.toPoint
 import com.android.launcher3.AbstractFloatingView.TYPE_FOLDER
 import com.android.launcher3.AbstractFloatingView.closeOpenContainer
-import com.android.launcher3.BubbleTextView
 import com.android.launcher3.Launcher
 import com.android.launcher3.dragndrop.DragOptions
 import com.android.launcher3.dragndrop.DraggableView
+import com.android.launcher3.graphics.DragPreviewProvider
 import com.android.launcher3.model.data.ItemInfoWithIcon
-import com.android.launcher3.shortcuts.ShortcutDragPreviewProvider
 import com.android.launcher3.touch.ItemLongClickListener
 
 /** Handles dragging deep shortcuts from the launcher. */
 class LauncherDeepShortcutDragHandler(
     private val launcher: Launcher,
     private val container: PopupContainer<*>,
-) : DeepShortcutDragHandler {
+) : DeepShortcutDragHandler(launcher) {
 
-    override fun onDeepShortcutLongPress(itemInfo: ItemInfoWithIcon, touchPoint: PointF) {
-        if (!ItemLongClickListener.canStartDrag(launcher)) {
-            return
-        }
-        if ((itemInfo.runtimeStatusFlags and (ItemInfoWithIcon.FLAG_NOT_PINNABLE)) != 0) {
-            return
-        }
+    override fun canStartDrag(): Boolean = ItemLongClickListener.canStartDrag(launcher)
 
-        val iconSize = launcher.deviceProfile.workspaceProfile.iconSizePx
-        val iconShift = PointF(touchPoint.x - iconSize / 2, touchPoint.y)
+    override fun getIconSize(): Int = activity.deviceProfile.workspaceProfile.iconSizePx
 
-        val dummyIconView = BubbleTextView(launcher)
-        dummyIconView.visibility = View.INVISIBLE
-        dummyIconView.applyFromItemInfoWithIcon(itemInfo)
-        dummyIconView.background = itemInfo.bitmap.icon.toDrawable(launcher.resources)
-
-        val previewProvider = ShortcutDragPreviewProvider(dummyIconView, iconShift.toPoint())
-        val draggableView = DraggableView.ofType(DraggableView.DRAGGABLE_ICON)
+    override fun startDrag(
+        view: View,
+        itemInfo: ItemInfoWithIcon,
+        previewProvider: DragPreviewProvider,
+        options: DragOptions,
+    ) {
         launcher.workspace.beginDragShared(
-            dummyIconView,
-            draggableView,
+            view,
+            DraggableView.ofType(DraggableView.DRAGGABLE_ICON),
             container,
             itemInfo,
             previewProvider,
-            DragOptions(),
+            options,
         )
 
         // TODO: support dragging from within folder without having to close it
-        closeOpenContainer(launcher, TYPE_FOLDER)
+        closeOpenContainer(activity, TYPE_FOLDER)
     }
 }

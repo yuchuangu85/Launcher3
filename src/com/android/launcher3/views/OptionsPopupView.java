@@ -27,7 +27,6 @@ import android.view.View.OnClickListener;
 import android.view.View.OnLongClickListener;
 import android.view.ViewGroup;
 
-import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 
 import com.android.launcher3.R;
@@ -134,29 +133,11 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
         }
     }
 
-    public static void showNoReturn(
-            ActivityContext activityContext,
-            RectF targetRect,
-            List<OptionItem> items,
-            boolean shouldAddArrow) {
-        show(activityContext, targetRect, items, shouldAddArrow);
-    }
-
     public static <T extends Context & ActivityContext> OptionsPopupView<T> show(
             ActivityContext activityContext,
             RectF targetRect,
             List<OptionItem> items,
             boolean shouldAddArrow) {
-        return show(activityContext, targetRect, items, shouldAddArrow, 0 /* width */);
-    }
-
-    @Nullable
-    private static <T extends Context & ActivityContext> OptionsPopupView<T> show(
-            @Nullable ActivityContext activityContext,
-            RectF targetRect,
-            List<OptionItem> items,
-            boolean shouldAddArrow,
-            int width) {
         if (activityContext == null) {
             return null;
         }
@@ -167,9 +148,6 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
 
         for (OptionItem item : items) {
             DeepShortcutView view = popup.inflateAndAdd(R.layout.system_shortcut, popup);
-            if (width > 0) {
-                view.getLayoutParams().width = width;
-            }
             view.getIconView().setBackgroundDrawable(item.icon);
             view.getBubbleText().setText(item.label);
             view.setOnClickListener(popup);

@@ -38,6 +38,7 @@ import com.android.launcher3.statemanager.StateManager;
 import com.android.launcher3.states.StateAnimationConfig;
 import com.android.launcher3.util.LooperExecutor;
 import com.android.launcher3.util.RunnableList;
+import com.android.launcher3.util.WeakCleanupSet;
 import com.android.launcher3.views.ActivityContext;
 import com.android.quickstep.split.SplitAnimationController;
 import com.android.quickstep.split.SplitAnimationTimings;
@@ -128,15 +129,21 @@ public class AnimUtils {
         uiExecutor.execute(() -> owner.getLifecycle().addObserver(destroyObserver));
         list.add(() -> owner.getLifecycle().removeObserver(destroyObserver));
 
+        WeakCleanupSet ownerCleanupSet = owner.getOwnerCleanupSet();
         return new IRemoteCallback.Stub() {
+            private IBinder mBinder;
+
             @Override
             public void sendResult(Bundle bundle) {
                 uiExecutor.execute(list::executeAllAndDestroy);
             }
 
             @Override
-            public IBinder asBinder() {
-                return BinderUtils.wrapLifecycle(this, owner.getOwnerCleanupSet(), uiExecutor);
+            public synchronized IBinder asBinder() {
+                if (mBinder == null) {
+                    mBinder = BinderUtils.wrapLifecycle(this, ownerCleanupSet, uiExecutor);
+                }
+                return mBinder;
             }
         };
     }

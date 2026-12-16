@@ -19,6 +19,7 @@ import android.Manifest.permission.CONTROL_REMOTE_APP_TRANSITION_ANIMATIONS
 import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.app.role.RoleManager
+import android.content.ClipDescription
 import android.content.Context
 import android.content.IIntentReceiver
 import android.content.IIntentSender
@@ -33,6 +34,7 @@ import android.graphics.Rect
 import android.os.Bundle
 import android.os.IBinder
 import android.os.UserHandle
+import android.provider.DocumentsContract
 import android.view.DragAndDropPermissions
 import android.view.DragEvent
 import android.view.SurfaceControlViewHost
@@ -197,4 +199,14 @@ open class SystemApiWrapper @Inject constructor(@ApplicationContext context: Con
 
     override fun requestDragAndDropPermissions(event: DragEvent): DragAndDropPermissions? =
         DragAndDropPermissions.obtain(event)
+
+    override fun hasContentUri(description: ClipDescription?): Boolean? =
+        description?.hasContentUri()
+
+    override fun getInputSource(event: DragEvent) = event.inputSource
+
+    override fun getMetaState(event: DragEvent) = event.metaState
+
+    override fun getExternalStorageProviderAuthority() =
+        DocumentsContract.EXTERNAL_STORAGE_PROVIDER_AUTHORITY
 }

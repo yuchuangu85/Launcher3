@@ -37,7 +37,9 @@
         <item name="windowNoTitle">true</item>
     </style>
 
-    <style name="LauncherTheme" parent="@style/DynamicColorsBaseLauncherTheme">
+    <style name="LauncherTheme" parent="@style/LauncherThemeCommon" />
+
+    <style name="LauncherThemeCommon" parent="@style/DynamicColorsBaseLauncherTheme">
         <item name="android:textColorSecondary">#DE000000</item>
         <item name="groupHighlight">@color/materialColorSurfaceContainerHigh</item>
         <item name="allAppsScrimColor">@color/materialColorSurfaceDim</item>
@@ -52,7 +54,7 @@
         <item name="popupColorPrimary">@color/popup_color_primary_light</item>
         <item name="popupColorSecondary">@color/popup_color_secondary_light</item>
         <item name="popupColorTertiary">@color/popup_color_tertiary_light</item>
-        <item name="popupTextColor">@color/system_on_surface_light</item>
+        <item name="popupTextColor">@color/materialColorOnSurface</item>
         <item name="popupShadeFirst">@color/popup_shade_first_light</item>
         <item name="popupShadeSecond">@color/popup_shade_second_light</item>
         <item name="popupShadeThird">@color/popup_shade_third_light</item>
@@ -82,17 +84,20 @@
         <item name="workspaceSurfaceColor">@color/workspace_surface_color</item>
         <item name="dropTargetHoverTextColor">@color/drop_target_hover_text_color_light</item>
         <item name="dropTargetHoverButtonColor">@color/drop_target_hover_button_color_light</item>
-        <item name="overviewScrimColorFallback">@color/overview_scrim</item>
-        <item name="overviewScrimForegroundPrimaryBlur">@color/overview_scrim_foreground_primary</item>
-        <item name="overviewScrimForegroundSecondaryBlur">@color/overview_scrim_foreground_secondary</item>
-        <item name="overviewScrimColorBlur">#80FFFFFF</item>
+        <item name="overviewScrimColorFallback">@color/customColorSurfaceEffect0Fallback</item>
+        <item name="overviewScrimColorBlur">@color/overview_scrim_blur</item>
+        <item name="overviewEmptyRecentsBackgroundColorBlur">@color/overview_empty_recents_background_color</item>
+        <item name="desktopTaskBackgroundColorFallback">@color/customColorSurfaceEffect0</item>
+        <item name="desktopTaskBackgroundColorBlur">@color/desktop_task_background</item>
+        <item name="desktopTaskForegroundColorFallback">@color/customColorSurfaceEffect1</item>
+        <item name="desktopTaskForegroundColorBlur">@android:color/transparent</item>
         <item name="preloadIconAccentColor">@color/preload_icon_accent_color_light</item>
         <item name="preloadIconBackgroundColor">@color/preload_icon_background_color_light</item>
         <item name="android:windowTranslucentStatus">false</item>
         <item name="android:windowTranslucentNavigation">false</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:statusBarColor">#00000000</item>
-        <item name="android:navigationBarColor">#00000000</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:switchStyle">@style/SwitchStyle</item>
     </style>
 
@@ -116,7 +121,9 @@
         <item name="dropTargetHoverButtonColor">@color/drop_target_hover_button_color_dark</item>
     </style>
 
-    <style name="LauncherTheme.Dark" parent="@style/LauncherTheme">
+    <style name="LauncherTheme.Dark" parent="@style/LauncherThemeCommon.Dark" />
+
+    <style name="LauncherThemeCommon.Dark" parent="@style/LauncherTheme">
         <item name="android:textColorPrimary">@color/text_color_primary_dark</item>
         <item name="android:textColorSecondary">@color/text_color_secondary_dark</item>
         <item name="android:textColorTertiary">@color/text_color_tertiary_dark</item>
@@ -129,7 +136,7 @@
         <item name="popupColorPrimary">@color/popup_color_primary_dark</item>
         <item name="popupColorSecondary">@color/popup_color_secondary_dark</item>
         <item name="popupColorTertiary">@color/popup_color_tertiary_dark</item>
-        <item name="popupTextColor">@color/system_on_surface_dark</item>
+        <item name="popupTextColor">@color/materialColorOnSurface</item>
         <item name="popupNotificationDotColor">@color/popup_notification_dot_dark</item>
         <item name="popupShadeFirst">@color/popup_shade_first_dark</item>
         <item name="popupShadeSecond">@color/popup_shade_second_dark</item>
@@ -148,10 +155,6 @@
         <item name="isMainColorDark">true</item>
         <item name="loadingIconColor">#99FFFFFF</item>
         <item name="iconOnlyShortcutColor">#B3FFFFFF</item>
-        <item name="overviewScrimColorFallback">@color/overview_scrim_dark</item>
-        <item name="overviewScrimForegroundPrimaryBlur">@color/overview_scrim_foreground_primary_dark</item>
-        <item name="overviewScrimForegroundSecondaryBlur">@color/overview_scrim_foreground_secondary_dark</item>
-        <item name="overviewScrimColorBlur">#80000000</item>
         <item name="preloadIconAccentColor">@color/preload_icon_accent_color_dark</item>
         <item name="preloadIconBackgroundColor">@color/preload_icon_background_color_dark</item>
     </style>
@@ -180,21 +183,18 @@
     <style name="AppTheme.Dark.DarkMainColor" parent="@style/LauncherTheme.Dark.DarkMainColor" />
     <style name="AppTheme.Dark.DarkText" parent="@style/LauncherTheme.Dark.DarkText" />
 
-    <!-- Theme overrides in All Apps when blur is enabled. -->
-    <style name="AllAppsBlurStyle" />
-
-    <style name="FolderBlurStyle">
-        <item name="folderBackgroundColor">@color/customColorSurfaceEffect0</item>
-    </style>
-    <style name="FolderBlurFallbackStyle">
-        <item name="folderBackgroundColor">@color/customColorSurfaceEffect0Fallback</item>
-    </style>
-
     <style name="HomeSettings.Theme" parent="@android:style/Theme.DeviceDefault.Settings">
         <item name="android:navigationBarColor">?android:colorPrimaryDark</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="preferenceTheme">@style/HomeSettings.PreferenceTheme</item>
+        <item name="focusRingsEnabled">true</item>
+        <item name="android:selectableItemBackground">@drawable/m3_focus_ring_item_background</item>
+        <item name="selectableItemBackground">@drawable/m3_focus_ring_item_background</item>
+        <item name="focusRingsOuterStrokeColor">?android:attr/colorAccent</item>
+        <item name="focusRingsInnerStrokeColor">@android:color/white</item>
+        <item name="focusRingsOuterStrokeWidth">2dp</item>
+        <item name="focusRingsInnerStrokeWidth">3dp</item>
     </style>
 
     <style name="HomeSettings.PreferenceTheme" parent="@style/PreferenceThemeOverlay.v14.Material">
@@ -228,27 +228,27 @@
         <item name="android:textColorSecondary">@color/materialColorOnSurface</item>
         <item name="android:colorEdgeEffect">@color/materialColorOnSurfaceVariant</item>
         <item name="widgetPickerHeaderAppTitleColor">
-            @color/widget_picker_header_app_title_color_light</item>
+            @color/widget_picker_header_app_title_color</item>
         <item name="widgetPickerHeaderAppSubtitleColor">
-            @color/widget_picker_header_app_subtitle_color_light</item>
-        <item name="widgetPickerSearchTextColor">@color/widget_picker_search_text_color_light</item>
+            @color/widget_picker_header_app_subtitle_color</item>
+        <item name="widgetPickerSearchTextColor">@color/widget_picker_search_text_color</item>
         <item name="widgetCellTitleColor">
-            @color/widget_cell_title_color_light</item>
+            @color/widget_cell_title_color</item>
         <item name="widgetCellSubtitleColor">
-            @color/widget_cell_subtitle_color_light</item>
+            @color/widget_cell_subtitle_color</item>
     </style>
     <style name="WidgetContainerTheme.Dark" parent="AppTheme.Dark">
         <item name="android:colorEdgeEffect">@color/materialColorOnSurfaceVariant</item>
         <item name="android:colorPrimaryDark">#616161</item> <!-- Gray 700 -->
         <item name="widgetPickerHeaderAppTitleColor">
-            @color/widget_picker_header_app_title_color_dark</item>
+            @color/widget_picker_header_app_title_color</item>
         <item name="widgetPickerHeaderAppSubtitleColor">
-            @color/widget_picker_header_app_subtitle_color_dark</item>
-        <item name="widgetPickerSearchTextColor">@color/widget_picker_search_text_color_dark</item>
+            @color/widget_picker_header_app_subtitle_color</item>
+        <item name="widgetPickerSearchTextColor">@color/widget_picker_search_text_color</item>
         <item name="widgetCellTitleColor">
-            @color/widget_cell_title_color_dark</item>
+            @color/widget_cell_title_color</item>
         <item name="widgetCellSubtitleColor">
-            @color/widget_cell_subtitle_color_dark</item>
+            @color/widget_cell_subtitle_color</item>
     </style>
 
     <style name="WidgetsTitle" parent="">
@@ -399,6 +399,7 @@
 
     <!-- Icon displayed on the workspace -->
     <style name="BaseIcon.Workspace.Shadows" parent="BaseIcon">
+        <item name="android:textColor">?attr/workspaceTextColor</item>
         <item name="android:shadowRadius">2.0</item>
         <item name="android:shadowColor">?attr/workspaceShadowColor</item>
         <item name="ambientShadowColor">?attr/workspaceAmbientShadowColor</item>
@@ -449,6 +450,7 @@
         <item name="android:singleLine">true</item>
         <item name="android:ellipsize">end</item>
         <item name="android:background">@drawable/drop_target_background</item>
+        <item name="android:textFontWeight">600</item>
     </style>
 
     <style name="DropTargetButton" parent="DropTargetButtonBase">
@@ -565,8 +567,7 @@
 
     <style name="OrganizerTheme" parent="@android:style/Theme.DeviceDefault.DayNight">
         <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:windowIsTranslucent">false</item>
-        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowNoTitle">true</item>
     </style>
 
@@ -579,4 +580,24 @@
         <item name="android:windowAnimationStyle">@android:style/Animation</item>
         <item name="android:windowShowWallpaper">false</item>
     </style>
+
+    <style name="DialogAnimation">
+        <item name="android:windowEnterAnimation">@anim/dialog_animation_enter</item>
+        <item name="android:windowExitAnimation">@anim/dialog_animation_exit</item>
+    </style>
+
+    <!-- Show all apps Edu tip-->
+    <style name="AllAppsEduTitle" parent="@android:style/TextAppearance.DeviceDefault">
+        <item name="android:fontFamily">google-sans</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:lineHeight">28sp</item>
+    </style>
+
+    <style name="AllAppsEduBody" parent="@android:style/TextAppearance.DeviceDefault">
+        <item name="android:fontFamily">google-sans-text</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:lineHeight">24sp</item>
+    </style>
+
 </resources>

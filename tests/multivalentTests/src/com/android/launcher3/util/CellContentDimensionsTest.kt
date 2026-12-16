@@ -59,7 +59,7 @@ class CellContentDimensionsTest {
         val contentHeight =
             cellContentDimensions.resizeToFitCellHeight(cellSize.second, iconSizeSteps)
 
-        assertThat(contentHeight).isEqualTo(93)
+        assertThat(contentHeight).isEqualTo(95)
         cellContentDimensions.run {
             assertThat(iconSizePx).isEqualTo(66)
             assertThat(iconDrawablePaddingPx).isEqualTo(8)
@@ -82,12 +82,12 @@ class CellContentDimensionsTest {
         val contentHeight =
             cellContentDimensions.resizeToFitCellHeight(cellSize.second, iconSizeSteps)
 
-        assertThat(contentHeight).isEqualTo(106)
+        assertThat(contentHeight).isEqualTo(92)
         cellContentDimensions.run {
             assertThat(iconSizePx).isEqualTo(66)
             assertThat(iconDrawablePaddingPx).isEqualTo(8)
             assertThat(iconTextSizePx).isEqualTo(12)
-            assertThat(maxLineCount).isEqualTo(2)
+            assertThat(maxLineCount).isEqualTo(1)
         }
     }
 
@@ -105,7 +105,7 @@ class CellContentDimensionsTest {
         val contentHeight =
             cellContentDimensions.resizeToFitCellHeight(cellSize.second, iconSizeSteps)
 
-        assertThat(contentHeight).isEqualTo(90)
+        assertThat(contentHeight).isEqualTo(92)
         cellContentDimensions.run {
             assertThat(iconSizePx).isEqualTo(66)
             assertThat(iconDrawablePaddingPx).isEqualTo(8)
@@ -128,9 +128,9 @@ class CellContentDimensionsTest {
         val contentHeight =
             cellContentDimensions.resizeToFitCellHeight(cellSize.second, iconSizeSteps)
 
-        assertThat(contentHeight).isEqualTo(82)
+        assertThat(contentHeight).isEqualTo(81)
         cellContentDimensions.run {
-            assertThat(iconSizePx).isEqualTo(66)
+            assertThat(iconSizePx).isEqualTo(63)
             assertThat(iconDrawablePaddingPx).isEqualTo(0)
             assertThat(iconTextSizePx).isEqualTo(12)
             assertThat(maxLineCount).isEqualTo(1)
@@ -154,7 +154,7 @@ class CellContentDimensionsTest {
         assertThat(contentHeight).isEqualTo(87)
         cellContentDimensions.run {
             assertThat(iconSizePx).isEqualTo(66)
-            assertThat(iconDrawablePaddingPx).isEqualTo(2)
+            assertThat(iconDrawablePaddingPx).isEqualTo(0)
             assertThat(iconTextSizePx).isEqualTo(14)
             assertThat(maxLineCount).isEqualTo(1)
         }
@@ -174,7 +174,7 @@ class CellContentDimensionsTest {
         val contentHeight =
             cellContentDimensions.resizeToFitCellHeight(cellSize.second, iconSizeSteps)
 
-        assertThat(contentHeight).isEqualTo(82)
+        assertThat(contentHeight).isEqualTo(84)
         cellContentDimensions.run {
             assertThat(iconSizePx).isEqualTo(63)
             assertThat(iconDrawablePaddingPx).isEqualTo(0)
@@ -197,9 +197,9 @@ class CellContentDimensionsTest {
         val contentHeight =
             cellContentDimensions.resizeToFitCellHeight(cellSize.second, iconSizeSteps)
 
-        assertThat(contentHeight).isEqualTo(81)
+        assertThat(contentHeight).isEqualTo(80)
         cellContentDimensions.run {
-            assertThat(iconSizePx).isEqualTo(63)
+            assertThat(iconSizePx).isEqualTo(61)
             assertThat(iconDrawablePaddingPx).isEqualTo(0)
             assertThat(iconTextSizePx).isEqualTo(13)
             assertThat(maxLineCount).isEqualTo(1)
@@ -222,7 +222,7 @@ class CellContentDimensionsTest {
 
         assertThat(contentHeight).isEqualTo(77)
         cellContentDimensions.run {
-            assertThat(iconSizePx).isEqualTo(61)
+            assertThat(iconSizePx).isEqualTo(59)
             assertThat(iconDrawablePaddingPx).isEqualTo(0)
             assertThat(iconTextSizePx).isEqualTo(12)
             assertThat(maxLineCount).isEqualTo(1)
@@ -243,9 +243,9 @@ class CellContentDimensionsTest {
         val contentHeight =
             cellContentDimensions.resizeToFitCellHeight(cellSize.second, iconSizeSteps)
 
-        assertThat(contentHeight).isEqualTo(63)
+        assertThat(contentHeight).isEqualTo(62)
         cellContentDimensions.run {
-            assertThat(iconSizePx).isEqualTo(52)
+            assertThat(iconSizePx).isEqualTo(50)
             assertThat(iconDrawablePaddingPx).isEqualTo(0)
             assertThat(iconTextSizePx).isEqualTo(8)
             assertThat(maxLineCount).isEqualTo(1)

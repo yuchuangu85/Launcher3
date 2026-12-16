@@ -38,7 +38,7 @@ import com.android.launcher3.integration.util.LauncherActivityScenarioRule
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.popup.PopupContainerWithArrow
-import com.android.launcher3.popup.PopupController.PopupControllerFactory.createPopupController
+import com.android.launcher3.popup.PopupController.PopupControllerFactory.createPopupControllerForAppIcons
 import com.android.launcher3.shortcuts.DeepShortcutView
 import com.android.launcher3.shortcuts.ShortcutKey
 import com.android.launcher3.util.WorkspaceDragHelper.Companion.className
@@ -116,7 +116,7 @@ class PopupAddDeepShortcutTest {
             container.findCellForSpan(coordinates, 1, 1)
 
             // Add to home screen.
-            val popupControllerForAppIcons = createPopupController<Launcher>()
+            val popupControllerForAppIcons = createPopupControllerForAppIcons(l)
             val appView = BubbleTextView(l)
             appView.tag = appItemInfo
             val popup =

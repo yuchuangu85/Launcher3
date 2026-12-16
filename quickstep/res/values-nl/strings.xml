@@ -26,6 +26,7 @@
     <string name="recent_task_option_external_display" msgid="4533840664313389484">"Verplaatsen naar extern scherm"</string>
     <string name="recent_task_option_remove_task" msgid="803559928027541555">"Wissen"</string>
     <string name="recent_task_desktop" msgid="8081113562549637334">"Desktop"</string>
+    <string name="desktop_move_task_failed" msgid="3604872113388427313">"Kan taak niet verplaatsen"</string>
     <string name="recents_empty_message" msgid="7040467240571714191">"Geen recente items"</string>
     <string name="accessibility_app_usage_settings" msgid="6312864233673544149">"Instellingen voor app-gebruik"</string>
     <string name="recents_clear_all" msgid="5328176793634888831">"Alles wissen"</string>
@@ -95,9 +96,10 @@
     <string name="allset_subtitle_expressive_gesture_navigation" msgid="8931442349501593934">"Swipe omhoog om aan de slag te gaan met je <xliff:g id="DEVICE">%1$s</xliff:g>"</string>
     <string name="allset_subtitle_expressive_button_navigation" msgid="5219509605046028014">"Tik om aan de slag te gaan met je <xliff:g id="DEVICE">%1$s</xliff:g>"</string>
     <string name="allset_navigation_settings_expressive" msgid="3745595273748356"><annotation id="link">"Kiezen hoe je wilt navigeren"</annotation></string>
-    <string name="allset_hint_expressive" msgid="756856423510976261">"Omhoog swipen"</string>
+    <string name="allset_hint_expressive" msgid="756856423510976261">"Swipe omhoog"</string>
     <string name="allset_button_hint_expressive" msgid="667643693410494225">"Tik op de startknop"</string>
     <string name="allset_device_type_tablet" msgid="2173392009787325894">"tablet"</string>
+    <string name="allset_device_type_other" msgid="4056566500902646563">"apparaat"</string>
     <string name="allset_device_type_phone" msgid="6842334562074507337">"telefoon"</string>
     <string name="action_share" msgid="2648470652637092375">"Delen"</string>
     <string name="action_screenshot" msgid="8171125848358142917">"Screenshot"</string>
@@ -109,6 +111,8 @@
     <string name="toast_split_select_cont_desc" msgid="2119685056059607602">"Sluit de selectie voor gesplitst scherm"</string>
     <string name="toast_split_app_unsupported" msgid="2360229567007828914">"Kies andere app om gesplitst scherm te gebruiken"</string>
     <string name="blocked_by_policy" msgid="2071401072261365546">"Deze actie wordt niet toegestaan door de app of je organisatie"</string>
+    <string name="blocked_by_app_lock" msgid="8123990905378474461">"Uitgezet door app-vergrendeling"</string>
+    <string name="app_screenshot_unavailable" msgid="8508161790303378800">"App-screenshot niet beschikbaar"</string>
     <string name="split_widgets_not_supported" msgid="1355743038053053866">"Widgets worden op dit moment niet ondersteund, selecteer een andere app"</string>
     <string name="action_image_copy" msgid="6877540054727709339">"Kopiëren"</string>
     <string name="action_image_save" msgid="6205538612408306742">"Opslaan"</string>
@@ -117,13 +121,13 @@
     <string name="taskbar_edu_pinning_animation_description" msgid="8148601093590683880">"Animatie die toont hoe je de taakbalk vastzet met een schakelaar, zodat de taakbalk altijd zichtbaar blijft onderaan het scherm"</string>
     <string name="taskbar_edu_bubbles_animation_description" msgid="421866726938396813">"Animatie die toont hoe je met een sleepgebaar een bubbel maakt vanaf de taakbalk"</string>
     <string name="taskbar_edu_split_screen_animation_description" msgid="371796444988899166">"Animatie die toont hoe je een gesplitst scherm maakt door een app van de taakbalk naar een geopende app te slepen"</string>
-    <string name="taskbar_edu_suggested_app_animation_description" msgid="3443453246478079085">"Animatie die toont hoe je toegang krijgt tot voorgestelde apps op je apparaat"</string>
+    <string name="taskbar_edu_recent_apps_animation_description" msgid="2013985270979564024">"Animatie die toont hoe je toegang krijgt tot recent gebruikte apps op je apparaat"</string>
     <string name="taskbar_edu_suggested_search_animation_description" msgid="1874284242557104818">"Animatie die toont hoe je een item op het scherm kunt zoeken door de actietoets ingedrukt te houden en het gebied te selecteren waarin het item zich bevindt"</string>
     <string name="taskbar_edu_a11y_title" msgid="5417986057866415355">"Taakbalk Onderwijs"</string>
     <string name="taskbar_edu_splitscreen" msgid="5605512479258053350">"Sleep een app naar de zijkant om 2 apps tegelijk te gebruiken"</string>
     <string name="taskbar_edu_bubbles" msgid="5179266214319135127">"Sleep naar de onderste hoeken om deze te laten zweven"</string>
     <string name="taskbar_edu_stashing" msgid="911857479758694381">"Swipe langzaam omhoog om de taakbalk te tonen"</string>
-    <string name="taskbar_edu_suggestions" msgid="8215044496435527982">"Krijg app-suggesties op basis van je routine"</string>
+    <string name="taskbar_edu_recents" msgid="273999183482480932">"Open snel recent gebruikte apps"</string>
     <string name="taskbar_edu_pinning" msgid="6708550858580071558">"Houd je vinger op de scheiding om de taakbalk vast te zetten"</string>
     <string name="taskbar_edu_features" msgid="3320337287472848162">"Doe meer met de taakbalk"</string>
     <string name="taskbar_edu_pinning_title" msgid="210102174154211712">"De taakbalk altijd tonen"</string>
@@ -145,12 +149,12 @@
     <string name="taskbar_a11y_title" msgid="6432169809852243110">"Taakbalk"</string>
     <string name="bubble_bar_a11y_title" msgid="7743340801055597168">"Bubbelbalk"</string>
     <string name="taskbar_phone_a11y_title" msgid="4933360237131229395">"Navigatiebalk"</string>
-    <string name="always_show_taskbar" msgid="3608801276107751229">"Taakbalk altijd tonen"</string>
     <string name="change_navigation_mode" msgid="9088393078736808968">"Navigatiemodus wijzigen"</string>
     <string name="taskbar_divider_a11y_title" msgid="6608690309720242080">"Scheiding voor Taakbalk"</string>
     <string name="taskbar_recents_overflow_a11y_title" msgid="8005941062446304304">"Andere recente apps"</string>
     <string name="taskbar_pinned_overflow_a11y_title" msgid="2314810718333302626">"Andere apps"</string>
     <string name="taskbar_drag_to_unpin_title" msgid="7652941692376783721">"Verwijderen"</string>
+    <string name="taskbar_app_pair_split_selection_error_toast" msgid="4798342802006531737">"Kan niet splitsen met een app-paar. Selecteer een andere app."</string>
     <string name="move_drop_target_top_or_left" msgid="2988702185049595807">"Naar boven/links verplaatsen"</string>
     <string name="move_drop_target_bottom_or_right" msgid="5431393418797620162">"Naar beneden/rechts verplaatsen"</string>
     <string name="open_app_as_a_bubble" msgid="6642626287247807473">"App openen als ballon"</string>
@@ -158,8 +162,6 @@
     <string name="action_move_item_right" msgid="682950193875586183">"Item naar rechts verplaatsen"</string>
     <string name="quick_switch_pane_title" msgid="4677158207760585812">"Recente apps"</string>
     <string name="quick_switch_content_description" msgid="2851244536728720005">"Lijst met recente apps"</string>
-    <string name="quick_switch_overflow" msgid="3679780650881041632">"{count,plural, =1{extra app}other{extra apps}}"</string>
-    <string name="quick_switch_desktop" msgid="8393802056024499749">"Desktop"</string>
     <string name="quick_switch_split_task" msgid="5598194724255333896">"<xliff:g id="APP_NAME_1">%1$s</xliff:g> en <xliff:g id="APP_NAME_2">%2$s</xliff:g>"</string>
     <string name="quick_switch_task_with_position_in_parent" msgid="9082434281522648105">"<xliff:g id="TASK_DESCRIPTION">%1$s</xliff:g>, item <xliff:g id="INDEX_IN_PARENT">%2$d</xliff:g> van <xliff:g id="TOTAL_TASKS">%3$d</xliff:g>, laat de toetscombinaties los om te selecteren"</string>
     <string name="quick_switch_scroll_arrow_left" msgid="6527033155534184309">"Naar links scrollen"</string>
@@ -171,7 +173,10 @@
     <string name="bubble_bar_action_move_left" msgid="3306922475737714758">"Naar links verplaatsen"</string>
     <string name="bubble_bar_action_move_right" msgid="3455099638571411251">"Naar rechts verplaatsen"</string>
     <string name="bubble_bar_action_dismiss_all" msgid="3290722022983403060">"Alles sluiten"</string>
+    <string name="bubble_bar_action_move_to_fullscreen" msgid="8399608430372421663">"Naar volledig scherm"</string>
     <string name="search_gesture_feature_title" msgid="1294044108313175306">"Circle to Search"</string>
+    <string name="ose_pkg_suspended_toast_hint" msgid="4025972702179287797">"De app <xliff:g id="APP_NAME">%1$s</xliff:g> is onderbroken"</string>
+    <string name="scroll_to_minus_one_action" msgid="5747889343646649247">"Scrollen om de <xliff:g id="APP_NAME">%1$s</xliff:g>-app te tonen"</string>
     <string name="header_app_icon_description" msgid="2184625881433608027">"Icoon van app"</string>
     <string name="header_default_app_title" msgid="8308052350689531566">"Titel van app"</string>
     <string name="header_close_icon_description" msgid="9216416109255777643">"Sluiten"</string>
@@ -179,12 +184,4 @@
     <string name="nudge_a11y_close" msgid="4513937143817625570">"Sluiten"</string>
     <string name="nudge_a11y_image" msgid="117910310515857252">"Afbeelding verschuiven"</string>
     <string name="running_app_description" msgid="1309281047289078871">"<xliff:g id="APP_TITLE">%1$s</xliff:g> <xliff:g id="RUNNING_STATE">%2$s</xliff:g>"</string>
-    <string name="ambientcue_first_time_edu_icon_description" msgid="899917821554299010">"Icoon"</string>
-    <string name="ambientcue_first_time_edu_title" msgid="2018548669156363447">"Krijg nuttige suggesties"</string>
-    <string name="ambientcue_first_time_edu_text" msgid="4645551981871066999">"We gebruiken AI om proactief informatie en acties voor te stellen die relevant zijn voor wat je op het scherm doet"</string>
-    <string name="underlay_close_button_content_description" msgid="5386282762373529057">"Sluiten"</string>
-    <string name="ambient_cue_expand_action" msgid="3718141784327417087">"uitvouwen"</string>
-    <string name="ambient_cue_icon_content_description" msgid="6470228671884918485">"Icoon voor omgevingssuggesties"</string>
-    <string name="ambientcue_long_press_edu_text" msgid="2399090372677751105">"Houd ingedrukt om te zien hoe suggesties worden gegenereerd"</string>
-    <string name="ambient_cue_autofill_action" msgid="5880997492149716614">"automatisch invullen"</string>
 </resources>

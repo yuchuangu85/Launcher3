@@ -15,7 +15,6 @@
  */
 package com.android.quickstep;
 
-import static android.app.WindowConfiguration.ACTIVITY_TYPE_HOME;
 import static android.view.Display.DEFAULT_DISPLAY;
 import static android.view.MotionEvent.ACTION_CANCEL;
 import static android.view.MotionEvent.ACTION_DOWN;
@@ -27,8 +26,10 @@ import static android.view.MotionEvent.ACTION_UP;
 import static com.android.launcher3.LauncherPrefs.backedUpItem;
 import static com.android.launcher3.MotionEventsUtils.isTrackpadMotionEvent;
 import static com.android.launcher3.MotionEventsUtils.isTrackpadMultiFingerSwipe;
+import static com.android.launcher3.OverviewFlags.enableHomeAsDefaultDeskForRecents;
 import static com.android.launcher3.display.LauncherDisplayInfo.CHANGE_NAVIGATION_MODE;
 import static com.android.launcher3.display.LauncherDisplayInfo.CHANGE_NIGHT_MODE;
+import static com.android.launcher3.taskbar.TaskbarIconPositionLocator.createTaskbarIconLocator;
 import static com.android.launcher3.util.OnboardingPrefs.HOME_BOUNCE_SEEN;
 import static com.android.launcher3.util.window.WindowManagerProxy.MIN_TABLET_WIDTH;
 import static com.android.quickstep.GestureState.DEFAULT_STATE;
@@ -39,8 +40,8 @@ import static com.android.quickstep.InputConsumerUtils.newConsumer;
 import static com.android.quickstep.InputConsumerUtils.tryCreateAssistantInputConsumer;
 import static com.android.quickstep.RecentsAnimationDeviceState.RESET_TO_DEFAULT_GESTURAL_HEIGHT;
 import static com.android.quickstep.dagger.SysUIConnectionComponentKt.CONNECTION_CLEANER;
+import static com.android.window.flags.Flags.hide3buttonNavOnExternalDisplay;
 
-import android.app.ActivityManager;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.res.Configuration;
@@ -67,7 +68,6 @@ import com.android.launcher3.dagger.ApplicationContext;
 import com.android.launcher3.desktop.DesktopAppLaunchTransitionManager;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.statehandlers.DesktopVisibilityController;
-import com.android.launcher3.statemanager.StateManager;
 import com.android.launcher3.statemanager.StatefulActivity;
 import com.android.launcher3.taskbar.TaskbarActivityContext;
 import com.android.launcher3.taskbar.TaskbarManager;
@@ -87,7 +87,6 @@ import com.android.launcher3.util.ThreadSafeRunnableList;
 import com.android.launcher3.util.TraceHelper;
 import com.android.quickstep.OverviewComponentObserver.OverviewChangeListener;
 import com.android.quickstep.dagger.SysUIConnectionSingleton;
-import com.android.quickstep.fallback.RecentsState;
 import com.android.quickstep.inputconsumers.BubbleBarInputConsumer;
 import com.android.quickstep.inputconsumers.OneHandedModeInputConsumer;
 import com.android.quickstep.util.ActiveGestureLog;
@@ -96,15 +95,14 @@ import com.android.quickstep.util.ActiveGestureProtoLogProxy;
 import com.android.quickstep.util.ActiveTrackpadList;
 import com.android.quickstep.util.ActivityPreloadUtil;
 import com.android.quickstep.util.ContextualSearchStateManager;
+import com.android.quickstep.util.WidgetPickerTracker;
 import com.android.quickstep.views.RecentsViewContainer;
-import com.android.quickstep.window.RecentsWindowManager;
-import com.android.quickstep.window.RecentsWindowSwipeHandler;
+import com.android.quickstep.window.RecentsSurfaceManager;
+import com.android.quickstep.window.RecentsSurfaceSwipeHandler;
 import com.android.systemui.shared.system.InputChannelCompat.InputEventReceiver;
 import com.android.systemui.shared.system.InputConsumerController;
 import com.android.systemui.shared.system.InputMonitorCompat;
 import com.android.systemui.shared.system.QuickStepContract.SystemUiStateFlags;
-import com.android.systemui.shared.system.TaskStackChangeListener;
-import com.android.systemui.shared.system.TaskStackChangeListeners;
 import com.android.wm.shell.shared.desktopmode.DesktopState;
 
 import kotlinx.coroutines.CoroutineDispatcher;
@@ -133,52 +131,16 @@ public class TouchInteractionHandler extends ContextWrapper {
             this::createLauncherSwipeHandler;
     private final AbsSwipeUpHandler.Factory mFallbackSwipeHandlerFactory =
             this::createFallbackSwipeHandler;
-    private final AbsSwipeUpHandler.Factory mRecentsWindowSwipeHandlerFactory =
-            this::createRecentsWindowSwipeHandler;
+    private final AbsSwipeUpHandler.Factory mRecentsSurfaceSwipeHandlerFactory =
+            this::createRecentsSurfaceSwipeHandler;
 
     private final OverviewChangeListener mOverviewChangeListener = this::onOverviewTargetChanged;
-
-    // We should clean up the recents window on the primary display on home intent start, however we
-    // have no other way of listening to this event in the 3P launcher case.
-    private final TaskStackChangeListener mHomeIntentStartedListener =
-            new TaskStackChangeListener() {
-                @Override
-                public void onActivityRestartAttempt(ActivityManager.RunningTaskInfo task,
-                        boolean homeTaskVisible, boolean clearedTask, boolean wasVisible) {
-                    TaskStackChangeListener.super.onActivityRestartAttempt(task, homeTaskVisible,
-                            clearedTask, wasVisible);
-                    if (task.configuration.windowConfiguration.getActivityType()
-                            != ACTIVITY_TYPE_HOME
-                            || task.displayId != DEFAULT_DISPLAY) {
-                        // We only want to handle home intent starts on the primary
-                        // display.
-                        return;
-                    }
-                    BaseContainerInterface<?, ?> defaultContainerInterface =
-                            OverviewComponentObserver.INSTANCE.get(
-                                    TouchInteractionHandler.this).getContainerInterface(
-                                    DEFAULT_DISPLAY);
-                    if (defaultContainerInterface == null
-                            || !(defaultContainerInterface.getCreatedContainer()
-                            instanceof RecentsWindowManager recentsWindowManager)) {
-                        return;
-                    }
-                    StateManager<RecentsState, RecentsWindowManager> stateManager =
-                            recentsWindowManager.getStateManager();
-                    if (!stateManager.getState().isInOverview()) {
-                        // Only hide the recents surface if we receive the home intent while in
-                        // overview, otherwise gestures will appear to stop responding when the home
-                        // intent is received while in BACKGROUND_APP state.
-                        return;
-                    }
-                    stateManager.moveToRestState(/* animated=*/ true);
-                }
-            };
 
     private final PerDisplayRepository<RotationTouchHelper> mRotationTouchHelperRepository;
     private final PerDisplayRepository<RecentsAnimationDeviceState> mDeviceStateRepository;
     private final PerDisplayRepository<TaskAnimationManager> mTaskAnimationManagerRepository;
-    private final PerDisplayRepository<RecentsWindowManager> mRecentsWindowManagerRepository;
+    private final PerDisplayRepository<RecentsSurfaceManager> mRecentsSurfaceManagerRepository;
+    private final PerDisplayRepository<WidgetPickerTracker> mWidgetPickerTrackerRepository;
 
     private final InputConsumerController mInputConsumer;
     private final Choreographer mMainChoreographer;
@@ -194,15 +156,15 @@ public class TouchInteractionHandler extends ContextWrapper {
 
     private final LockedUserState mLockedUserState;
     private final SystemUiProxy mSystemUiProxy;
+    private final TaskViewUtils mTaskViewUtils;
 
     private final PostUnlockObject<OverviewCommandHelper> mOverviewCommandHelper;
     private final PostUnlockObject<OverviewComponentObserver> mOverviewComponentObserver;
+    private final PostUnlockObject<ActivityPreloadUtil> mActivityPreloadUtil;
 
     private final AllAppsActionManager mAllAppsActionManager;
     private final TaskbarManager mTaskbarManager;
     private final ActiveTrackpadList mTrackpadsConnected;
-
-    private final DesktopVisibilityController mDesktopVisibilityController;
 
     private boolean mUserUnlocked = false;
 
@@ -217,7 +179,8 @@ public class TouchInteractionHandler extends ContextWrapper {
             PerDisplayRepository<RecentsAnimationDeviceState> deviceStateRepository,
             PerDisplayRepository<TaskAnimationManager> taskAnimationManagerRepository,
             PerDisplayRepository<RotationTouchHelper> rotationTouchHelperRepository,
-            PerDisplayRepository<RecentsWindowManager> recentsWindowManagerRepository,
+            PerDisplayRepository<RecentsSurfaceManager> recentsSurfaceManagerRepository,
+            PerDisplayRepository<WidgetPickerTracker> widgetPickerTrackerRepository,
             @Ui CoroutineDispatcher uiCoroutineDispatcher,
             LockedUserState lockedUserState,
             ScreenOnTracker screenOnTracker,
@@ -225,14 +188,15 @@ public class TouchInteractionHandler extends ContextWrapper {
             DisplayController displayController,
             PostUnlockObject<OverviewCommandHelper> overviewCommandHelper,
             PostUnlockObject<OverviewComponentObserver> overviewComponentObserver,
+            PostUnlockObject<ActivityPreloadUtil> activityPreloadUtil,
             AllAppsActionManager allAppsActionManager,
             TaskbarManager taskbarManager,
             ActiveTrackpadList activeTrackpadList,
             DisplayModel.Factory<InputResource> displayModelFactory,
-            DesktopVisibilityController desktopVisibilityController,
             DesktopState desktopState,
             @Ui Executor uiExecutor,
-            @Named(CONNECTION_CLEANER) ThreadSafeRunnableList cleanupTasks
+            @Named(CONNECTION_CLEANER) ThreadSafeRunnableList cleanupTasks,
+            TaskViewUtils taskViewUtils
     ) {
         super(context);
         Log.d(TAG, "onCreate: user=" + getUserId()
@@ -243,7 +207,8 @@ public class TouchInteractionHandler extends ContextWrapper {
         mDeviceStateRepository = deviceStateRepository;
         mTaskAnimationManagerRepository = taskAnimationManagerRepository;
         mRotationTouchHelperRepository = rotationTouchHelperRepository;
-        mRecentsWindowManagerRepository = recentsWindowManagerRepository;
+        mRecentsSurfaceManagerRepository = recentsSurfaceManagerRepository;
+        mWidgetPickerTrackerRepository = widgetPickerTrackerRepository;
         mDisplayModelFactory = displayModelFactory;
         mUiCoroutineDispatcher = uiCoroutineDispatcher;
         mLockedUserState = lockedUserState;
@@ -251,13 +216,16 @@ public class TouchInteractionHandler extends ContextWrapper {
         mOverviewCommandHelper = overviewCommandHelper;
         mAllAppsActionManager = allAppsActionManager;
         mOverviewComponentObserver = overviewComponentObserver;
+        mActivityPreloadUtil = activityPreloadUtil;
+        mTaskViewUtils = taskViewUtils;
 
         mDesktopState = desktopState;
         mMainChoreographer = Choreographer.getInstance();
         mTaskbarManager = taskbarManager;
 
-        mDesktopAppLaunchTransitionManager =
-                new DesktopAppLaunchTransitionManager(this, systemUiProxy, displayController);
+        mDesktopAppLaunchTransitionManager = new DesktopAppLaunchTransitionManager(
+                this, systemUiProxy, displayController,
+                createTaskbarIconLocator(taskbarManager.getWeakTaskbarProvider()));
         mDesktopAppLaunchTransitionManager.registerTransitions();
         mInputConsumer = InputConsumerController.getRecentsAnimationInputConsumer();
 
@@ -272,8 +240,6 @@ public class TouchInteractionHandler extends ContextWrapper {
                     }
                     return null;
                 }));
-
-        mDesktopVisibilityController = desktopVisibilityController;
 
         // Call runOnUserUnlocked() before any other callbacks to ensure everything is initialized.
         lockedUserState.runOnUserUnlocked(mUserUnlockedRunnable);
@@ -314,16 +280,27 @@ public class TouchInteractionHandler extends ContextWrapper {
     public void initInputMonitor(String reason) {
         disposeEventHandlers("Initializing input monitor due to: " + reason);
         RecentsAnimationDeviceState deviceState = mDeviceStateRepository.get(DEFAULT_DISPLAY);
-        if (deviceState.isButtonNavMode()
+        boolean isButtonNavWithoutTrackpad = deviceState.isButtonNavMode()
                 && !deviceState.supportsAssistantGestureInButtonNav()
-                && (!mTrackpadsConnected.getConnected().getValue())) {
+                && !mTrackpadsConnected.getConnected().getValue();
+
+        if (!hide3buttonNavOnExternalDisplay() && isButtonNavWithoutTrackpad) {
             return;
         }
-        mInputResourceDisplayModel =
-                mDisplayModelFactory.newModel(mUiCoroutineDispatcher, InputResource::new);
-        mInputResourceDisplayModel.initializeDisplays();
 
-        mRotationTouchHelperRepository.get(DEFAULT_DISPLAY).updateGestureTouchRegions();
+        mInputResourceDisplayModel = mDisplayModelFactory.newModel(
+                mUiCoroutineDispatcher,
+                displayId -> {
+                    if (displayId == DEFAULT_DISPLAY) {
+                        if (isButtonNavWithoutTrackpad) {
+                            return null;
+                        }
+                        mRotationTouchHelperRepository.get(DEFAULT_DISPLAY)
+                                .updateGestureTouchRegions();
+                    }
+                    return new InputResource(displayId);
+                });
+        mInputResourceDisplayModel.initializeDisplays();
     }
 
     /**
@@ -334,7 +311,9 @@ public class TouchInteractionHandler extends ContextWrapper {
         resetHomeBounceSeenOnQuickstepEnabledFirstTime();
     }
     private void onNightModeChanged() {
-        ActivityPreloadUtil.preloadOverviewForTIS(this, false /* fromInit */);
+        if (mActivityPreloadUtil.getIfReady() instanceof ActivityPreloadUtil activityPreloadUtil) {
+            activityPreloadUtil.preloadOverviewForTIS(this, false /* fromInit */);
+        }
     }
 
     @UiThread
@@ -398,15 +377,6 @@ public class TouchInteractionHandler extends ContextWrapper {
                 mTaskbarManager.setRecentsViewContainer(newOverviewContainer);
             }
         }
-        mRecentsWindowManagerRepository.forEach(
-                /* createIfAbsent= */ false, RecentsWindowManager::cleanUpSurfaceControlViewHost);
-        if (isHomeAndOverviewSame) {
-            TaskStackChangeListeners.getInstance().unregisterTaskStackListener(
-                    mHomeIntentStartedListener);
-        } else {
-            TaskStackChangeListeners.getInstance().registerTaskStackListener(
-                    mHomeIntentStartedListener);
-        }
     }
 
     @UiThread
@@ -458,8 +428,6 @@ public class TouchInteractionHandler extends ContextWrapper {
         }
         mDesktopAppLaunchTransitionManager = null;
         mLockedUserState.removeOnUserUnlockedRunnable(mUserUnlockedRunnable);
-        TaskStackChangeListeners.getInstance().unregisterTaskStackListener(
-                mHomeIntentStartedListener);
     }
 
     protected void onScreenOnChanged(boolean isOn) {
@@ -507,6 +475,12 @@ public class TouchInteractionHandler extends ContextWrapper {
             return;
         }
 
+        WidgetPickerTracker widgetPickerTracker = mWidgetPickerTrackerRepository.get(displayId);
+        if (widgetPickerTracker == null) {
+            Log.d(TAG, "WidgetPickerTracker not available for displayId " + displayId);
+            return;
+        }
+
         NavigationMode currentNavMode = deviceState.getMode();
         NavigationMode gestureStartNavMode = inputResource.gestureStartNavMode;
 
@@ -539,11 +513,21 @@ public class TouchInteractionHandler extends ContextWrapper {
             return;
         }
         if (action == ACTION_DOWN || isHoverActionWithoutConsumer) {
+            inputResource.shouldIgnoreTrackpadInterrupt =
+                    inputResource.gestureState.shouldIgnoreNewGesture();
             taskAnimationManager.notifyNewGestureStart();
         }
         if (taskAnimationManager.shouldIgnoreMotionEvents()) {
             if (action == ACTION_DOWN || isHoverActionWithoutConsumer) {
                 ActiveGestureProtoLogProxy.logOnInputIgnoringFollowingEvents(displayId);
+            }
+            return;
+        }
+        if (inputResource.shouldIgnoreTrackpadInterrupt) {
+            if (action == ACTION_DOWN || isHoverActionWithoutConsumer) {
+                TestLogging.recordEvent(TestProtocol.SEQUENCE_PILFER, "pilferPointers");
+                inputResource.inputMonitorCompat.pilferPointers();
+                ActiveGestureProtoLogProxy.logOnInputIgnoringTrackpadGestureInterrupt(displayId);
             }
             return;
         }
@@ -611,6 +595,14 @@ public class TouchInteractionHandler extends ContextWrapper {
                         displayId, inputResource.gestureState, getTrackpadGestureType(event));
                 inputResource.consumer.onConsumerAboutToBeSwitched();
                 inputResource.gestureState = newGestureState;
+                DesktopVisibilityController desktopVisibilityController =
+                        DesktopVisibilityController.INSTANCE.get(this);
+                boolean isInDesktopMode = enableHomeAsDefaultDeskForRecents()
+                        ? newGestureState.getRunningTask().isDesktopTask()
+                        : desktopVisibilityController.isInDesktopMode(displayId);
+                boolean isInDesktopModeAndNotInOverview = enableHomeAsDefaultDeskForRecents()
+                        ? isInDesktopMode && !newGestureState.getContainerInterface().isInOverview()
+                        : desktopVisibilityController.isInDesktopModeAndNotInOverview(displayId);
                 inputResource.consumer = newConsumer(
                         this,
                         mUserUnlocked,
@@ -628,7 +620,9 @@ public class TouchInteractionHandler extends ContextWrapper {
                         event,
                         rotationTouchHelper,
                         mDesktopState,
-                        mDesktopVisibilityController);
+                        isInDesktopMode,
+                        isInDesktopModeAndNotInOverview,
+                        widgetPickerTracker);
                 inputResource.uncheckedConsumer = inputResource.consumer;
             } else if ((deviceState.isFullyGesturalNavMode() || isTrackpadMultiFingerSwipe(event))
                     && deviceState.canTriggerAssistantAction(event)) {
@@ -758,7 +752,7 @@ public class TouchInteractionHandler extends ContextWrapper {
                     ? previousTaskInfo
                     : TopTaskTracker.INSTANCE.get(this).getCachedTopTask(false, displayId);
             gestureState.updateRunningTask(taskInfo);
-            gestureState.updateLastStartedTaskIds(previousGestureState.getLastStartedTaskIds());
+            gestureState.setLastStartedTasks(previousGestureState.getLastStartedTasks());
             gestureState.updatePreviouslyAppearedTaskIds(
                     previousGestureState.getPreviouslyAppearedTaskIds());
             gestureState.setTaskbarAlreadyOpen(previousGestureState.isTaskbarAlreadyOpen());
@@ -767,7 +761,8 @@ public class TouchInteractionHandler extends ContextWrapper {
             gestureState = new GestureState(
                     mOverviewComponentObserver.get(),
                     displayId,
-                    ActiveGestureLog.INSTANCE.incrementLogId());
+                    ActiveGestureLog.INSTANCE.incrementLogId()
+            );
             taskInfo = TopTaskTracker.INSTANCE.get(this).getCachedTopTask(false, displayId);
             gestureState.updateRunningTask(taskInfo);
             TaskbarUiState uiState = TaskbarUiStateMonitor.INSTANCE.get(this)
@@ -793,8 +788,8 @@ public class TouchInteractionHandler extends ContextWrapper {
     public AbsSwipeUpHandler.Factory getSwipeUpHandlerFactory(int displayId) {
         BaseContainerInterface<?, ?> containerInterface =
                 mOverviewComponentObserver.get().getContainerInterface(displayId);
-        if (containerInterface instanceof FallbackWindowInterface) {
-            return mRecentsWindowSwipeHandlerFactory;
+        if (containerInterface instanceof RecentsSurfaceInterface) {
+            return mRecentsSurfaceSwipeHandlerFactory;
         } else if (containerInterface instanceof LauncherActivityInterface) {
             return mLauncherSwipeHandlerFactory;
         } else {
@@ -830,6 +825,7 @@ public class TouchInteractionHandler extends ContextWrapper {
                         mTaskbarManager,
                         CompoundString.NO_OP);
         inputResource.gestureState = DEFAULT_STATE;
+        inputResource.shouldIgnoreTrackpadInterrupt = false;
         // By default, use batching of the input events, but check receiver before using in the rare
         // case that the monitor was disposed before the swipe settled
         inputResource.inputEventReceiver.setBatchingEnabled(true);
@@ -861,7 +857,7 @@ public class TouchInteractionHandler extends ContextWrapper {
             return;
         }
 
-        ActivityPreloadUtil.preloadOverviewForTIS(this, false /* fromInit */);
+        mActivityPreloadUtil.get().preloadOverviewForTIS(this, false /* fromInit */);
     }
 
     private static boolean isTablet(Configuration config) {
@@ -913,7 +909,7 @@ public class TouchInteractionHandler extends ContextWrapper {
         ActiveGestureLog.INSTANCE.dump("", pw);
         RecentsModel.INSTANCE.get(this).dump("", pw);
         mTaskbarManager.dumpLogs("", pw);
-        mDesktopVisibilityController.dumpLogs("", pw);
+        DesktopVisibilityController.INSTANCE.get(this).dumpLogs("", pw);
         pw.println("ContextualSearchStateManager:");
         ContextualSearchStateManager.INSTANCE.get(this).dump("\t", pw);
         mSystemUiProxy.dump(pw);
@@ -941,7 +937,9 @@ public class TouchInteractionHandler extends ContextWrapper {
                 taskAnimationManager.isRecentsAnimationRunning(),
                 mInputConsumer,
                 MSDLPlayerWrapper.INSTANCE.get(this),
-                displayId);
+                displayId,
+                DesktopVisibilityController.INSTANCE.get(this),
+                mTaskViewUtils);
     }
 
     private @Nullable AbsSwipeUpHandler<?, ?, ?> createFallbackSwipeHandler(
@@ -963,31 +961,36 @@ public class TouchInteractionHandler extends ContextWrapper {
                 taskAnimationManager.isRecentsAnimationRunning(),
                 mInputConsumer,
                 MSDLPlayerWrapper.INSTANCE.get(this),
-                displayId);
+                displayId,
+                DesktopVisibilityController.INSTANCE.get(this),
+                mTaskViewUtils);
     }
 
-    private @Nullable AbsSwipeUpHandler<?, ?, ?> createRecentsWindowSwipeHandler(
+    private @Nullable AbsSwipeUpHandler<?, ?, ?> createRecentsSurfaceSwipeHandler(
             GestureState gestureState, long touchTimeMs) {
         int displayId = gestureState.getDisplayId();
         TaskAnimationManager taskAnimationManager = mTaskAnimationManagerRepository.get(displayId);
         RecentsAnimationDeviceState deviceState = mDeviceStateRepository.get(displayId);
         RotationTouchHelper rotationTouchHelper = mRotationTouchHelperRepository.get(displayId);
-        RecentsWindowManager recentsWindowManager = mRecentsWindowManagerRepository.get(displayId);
+        RecentsSurfaceManager recentsSurfaceManager =
+                mRecentsSurfaceManagerRepository.get(displayId);
         if (taskAnimationManager == null || deviceState == null || rotationTouchHelper == null
-                || recentsWindowManager == null) {
+                || recentsSurfaceManager == null) {
             Log.d(TAG, "displayId " + displayId + " not valid");
             return null;
         }
-        return new RecentsWindowSwipeHandler(recentsWindowManager,
+        return new RecentsSurfaceSwipeHandler(recentsSurfaceManager,
                 taskAnimationManager,
                 deviceState,
                 rotationTouchHelper,
-                recentsWindowManager,
+                recentsSurfaceManager,
                 gestureState,
                 taskAnimationManager.isRecentsAnimationRunning(),
                 mInputConsumer,
                 MSDLPlayerWrapper.INSTANCE.get(this),
-                displayId);
+                displayId,
+                DesktopVisibilityController.INSTANCE.get(this),
+                mTaskViewUtils);
     }
 
     public class InputResource implements DisplayModel.DisplayResource {
@@ -1000,10 +1003,12 @@ public class TouchInteractionHandler extends ContextWrapper {
         private @NonNull InputConsumer uncheckedConsumer = InputConsumer.DEFAULT_NO_OP;
         private @NonNull InputConsumer consumer = InputConsumer.DEFAULT_NO_OP;
         private @NonNull GestureState gestureState = DEFAULT_STATE;
+        private boolean shouldIgnoreTrackpadInterrupt = false;
 
         private InputResource(int displayId) {
             this.displayId = displayId;
-            inputMonitorCompat = new InputMonitorCompat("swipe-up", displayId);
+            inputMonitorCompat =
+                    new InputMonitorCompat("swipe-up", displayId, TouchInteractionHandler.this);
             inputEventReceiver = inputMonitorCompat.getInputReceiver(
                     Looper.getMainLooper(),
                     TouchInteractionHandler.this.mMainChoreographer,

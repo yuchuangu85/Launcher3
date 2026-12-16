@@ -19,6 +19,7 @@ package com.android.launcher3.dagger
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Display
 import android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -34,16 +35,22 @@ import com.android.app.displaylib.PerDisplayInstanceProviderWithTeardown
 import com.android.app.displaylib.PerDisplayInstanceRepositoryImpl
 import com.android.app.displaylib.PerDisplayRepository
 import com.android.app.displaylib.createDisplayLibComponent
+import com.android.launcher3.OverviewFlags.enableEnforceMainThreadRecents
 import com.android.launcher3.concurrent.annotations.Background
 import com.android.launcher3.concurrent.annotations.BackgroundContext
+import com.android.launcher3.concurrent.annotations.Ui
 import com.android.launcher3.concurrent.annotations.UiContext
+import com.android.launcher3.secondarydisplay.SecondaryDisplayLauncher
 import com.android.launcher3.taskbar.customization.TaskbarFeatureEvaluator
+import com.android.launcher3.util.ContextTracker.ActivityTracker
 import com.android.launcher3.util.LooperExecutor
 import com.android.quickstep.RecentsAnimationDeviceState
+import com.android.quickstep.RecentsSurfaceInterface
 import com.android.quickstep.RotationTouchHelper
 import com.android.quickstep.TaskAnimationManager
-import com.android.quickstep.window.RecentsWindowManager
-import com.android.quickstep.window.RecentsWindowTracker
+import com.android.quickstep.util.WidgetPickerTracker
+import com.android.quickstep.window.RecentsSurfaceManager
+import com.android.quickstep.window.RecentsSurfaceTracker
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -81,8 +88,31 @@ object PerDisplayObjectsModule {
     @Provides
     @PerDisplaySingleton
     @WindowContext
-    fun provideWindowContext(@ApplicationContext context: Context, display: Display) =
-        context.createWindowContext(display, TYPE_APPLICATION_OVERLAY, /* options= */ null)
+    fun provideWindowContext(
+        @ApplicationContext context: Context,
+        display: Display,
+        @Ui mainExecutor: LooperExecutor,
+    ): Context {
+        if (enableEnforceMainThreadRecents()) {
+            check(Looper.myLooper() == Looper.getMainLooper()) {
+                "RecentsSurfaceContext must be created on the main thread"
+            }
+            return context.createWindowContext(
+                display,
+                TYPE_APPLICATION_OVERLAY,
+                /* options= */ null,
+            )
+        } else {
+            return mainExecutor.executeSynchronously {
+                context.createWindowContext(display, TYPE_APPLICATION_OVERLAY, /* options= */ null)
+            }
+        }
+    }
+
+    @Provides
+    @PerDisplaySingleton
+    fun provideSecondaryDisplayLauncherTracker(): ActivityTracker<SecondaryDisplayLauncher> =
+        ActivityTracker()
 }
 
 @Module
@@ -96,6 +126,7 @@ object PerDisplayRepositoriesModule {
         instanceFactory: PerDisplayComponent.Factory,
         @DisplaysWithDecorations
         displaysWithDecorationsLifecycleManager: DisplayInstanceLifecycleManager,
+        @DisplayLibBackground bgApplicationScope: CoroutineScope,
     ): PerDisplayRepository<PerDisplayComponent> {
         val instanceProvider =
             object : PerDisplayInstanceProviderWithTeardown<PerDisplayComponent> {
@@ -109,6 +140,7 @@ object PerDisplayRepositoriesModule {
             "PerDisplayComponentRepo",
             instanceProvider,
             displaysWithDecorationsLifecycleManager,
+            bgApplicationScope,
         )
     }
 
@@ -135,21 +167,35 @@ object PerDisplayRepositoriesModule {
 
     @Provides
     @LauncherAppSingleton
-    fun provideRecentsWindowManagerRepo(
-        repositoryFactory: PerDisplayComponentRepository.Factory<RecentsWindowManager>
-    ): PerDisplayRepository<RecentsWindowManager> =
+    fun provideRecentsSurfaceManagerRepo(
+        repositoryFactory: PerDisplayComponentRepository.Factory<RecentsSurfaceManager>
+    ): PerDisplayRepository<RecentsSurfaceManager> =
         repositoryFactory.createOptional(
-            "RecentsWindowManagerRepo",
-            objectGetter = { it.recentsWindowManager },
-            optionalObjectGetter = { it.fallbackWindowInterface.createdContainer },
+            "RecentsSurfaceManagerRepo",
+            objectGetter = { it.recentsSurfaceManager },
+            optionalObjectGetter = { it.recentsSurfaceInterface.createdContainer },
         )
 
     @Provides
     @LauncherAppSingleton
-    fun provideRecentsWindowTrackerRepo(
-        repositoryFactory: PerDisplayComponentRepository.Factory<RecentsWindowTracker>
-    ): PerDisplayRepository<RecentsWindowTracker> =
-        repositoryFactory.create("RecentsWindowTrackerRepo") { it.recentsWindowTracker }
+    fun provideRecentsSurfaceInterfaceRepo(
+        repositoryFactory: PerDisplayComponentRepository.Factory<RecentsSurfaceInterface>
+    ): PerDisplayRepository<RecentsSurfaceInterface> =
+        repositoryFactory.create("RecentsSurfaceInterfaceRepo") { it.recentsSurfaceInterface }
+
+    @Provides
+    @LauncherAppSingleton
+    fun provideRecentsSurfaceTrackerRepo(
+        repositoryFactory: PerDisplayComponentRepository.Factory<RecentsSurfaceTracker>
+    ): PerDisplayRepository<RecentsSurfaceTracker> =
+        repositoryFactory.create("RecentsSurfaceTrackerRepo") { it.recentsSurfaceTracker }
+
+    @Provides
+    @LauncherAppSingleton
+    fun provideWidgetPickerTrackerRepo(
+        repositoryFactory: PerDisplayComponentRepository.Factory<WidgetPickerTracker>
+    ): PerDisplayRepository<WidgetPickerTracker> =
+        repositoryFactory.create("WidgetPickerTrackerRepo") { it.widgetPickerTracker }
 
     @Provides
     @LauncherAppSingleton
@@ -207,18 +253,27 @@ object PerDisplayScopedProviderModule {
         component.rotationTouchHelper
 
     @Provides
-    fun provideRecentsWindowManager(component: PerDisplayComponent): RecentsWindowManager =
-        component.recentsWindowManager
+    fun provideRecentsSurfaceManager(component: PerDisplayComponent): RecentsSurfaceManager =
+        component.recentsSurfaceManager
 
     @Provides
-    fun provideRecentsWindowTracker(component: PerDisplayComponent): RecentsWindowTracker =
-        component.recentsWindowTracker
+    fun provideRecentsSurfaceTracker(component: PerDisplayComponent): RecentsSurfaceTracker =
+        component.recentsSurfaceTracker
+
+    @Provides
+    fun provideWidgetPickerTracker(component: PerDisplayComponent): WidgetPickerTracker =
+        component.widgetPickerTracker
+
+    @Provides
+    fun provideSecondaryDisplayLauncherTracker(
+        component: PerDisplayComponent
+    ): ActivityTracker<SecondaryDisplayLauncher> = component.secondaryDisplayLauncherTracker
 
     @Provides
     fun provideTaskbarFeatureEvaluator(
         @DisplayId displayId: Int,
         repo: PerDisplayRepository<TaskbarFeatureEvaluator>,
-    ): TaskbarFeatureEvaluator = requireNotNull(repo[displayId])
+    ): TaskbarFeatureEvaluator = repo.getOrDefault(displayId)
 }
 
 /**

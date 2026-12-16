@@ -1,5 +1,8 @@
 package com.android.launcher3.util;
 
+import java.util.Objects;
+
+
 /**
  * Base class which represents an area on the grid.
  */
@@ -44,5 +47,19 @@ public class CellAndSpan {
 
     public String toString() {
         return "(" + cellX + ", " + cellY + ": " + spanX + ", " + spanY + ")";
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof CellAndSpan)) return false;
+        CellAndSpan that = (CellAndSpan) o;
+        return cellX == that.cellX && cellY == that.cellY
+                && spanX == that.spanX && spanY == that.spanY;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(cellX, cellY, spanX, spanY);
     }
 }

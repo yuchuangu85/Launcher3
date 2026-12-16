@@ -16,17 +16,21 @@
 
 package com.android.launcher3.backuprestore
 
+import android.content.Context
 import android.platform.test.flag.junit.SetFlagsRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
 import com.android.launcher3.LauncherAppState
+import com.android.launcher3.LauncherFiles
 import com.android.launcher3.LauncherPrefs
+import com.android.launcher3.dagger.LauncherComponentProvider
 import com.android.launcher3.model.ModelDelegate
-import com.android.launcher3.provider.RestoreDbTask
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.android.launcher3.util.SandboxApplication
 import com.android.launcher3.util.TestUtil
 import com.android.launcher3.util.rule.BackAndRestoreRule
+import com.google.common.truth.Truth.assertThat
+import java.util.stream.Collectors
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,10 +67,20 @@ class BackupAndRestoreDBSelectionTest {
 
     @Test
     fun testExistingDbsAndRemovingDbs() {
-        var existingDbs = RestoreDbTask.existingDbs(context)
-        assert(existingDbs.size == 4)
-        RestoreDbTask.removeOldDBs(context, "launcher_4_by_4.db")
-        existingDbs = RestoreDbTask.existingDbs(context)
-        assert(existingDbs.size == 1)
+        assertThat(context.existingDbs().size).isEqualTo(4)
+        val restoreDbTaskFactory = LauncherComponentProvider.get(context).restoreDbTaskFactory
+        restoreDbTaskFactory.removeOldDBs("launcher_4_by_4.db")
+
+        assertThat(context.existingDbs().size).isEqualTo(1)
+    }
+
+    companion object {
+        /** Returns a list of paths of the existing launcher dbs. */
+        private fun Context.existingDbs(): List<String> {
+            // At this point idp.dbFile contains the name of the dbFile from the previous phone
+            return LauncherFiles.GRID_DB_FILES.stream()
+                .filter { dbName: String? -> getDatabasePath(dbName).exists() }
+                .collect(Collectors.toList())
+        }
     }
 }

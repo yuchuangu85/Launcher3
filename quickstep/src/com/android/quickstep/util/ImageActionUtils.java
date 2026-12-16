@@ -47,7 +47,6 @@ import androidx.annotation.WorkerThread;
 import androidx.core.content.FileProvider;
 
 import com.android.internal.util.ScreenshotRequest;
-import com.android.launcher3.BuildConfig;
 import com.android.quickstep.SystemUiProxy;
 import com.android.systemui.shared.recents.model.Task;
 
@@ -63,7 +62,7 @@ import java.util.function.Supplier;
  */
 public class ImageActionUtils {
 
-    private static final String AUTHORITY = BuildConfig.APPLICATION_ID + ".overview.fileprovider";
+    private static final String AUTHORITY_SUFFIX = ".overview.fileprovider";
     private static final long FILE_LIFE = 1000L /*ms*/ * 60L /*s*/ * 60L /*m*/ * 24L /*h*/;
     private static final String SUB_FOLDER = "Overview";
     private static final String BASE_NAME = "overview_image_";
@@ -218,7 +217,8 @@ public class ImageActionUtils {
             Log.e(tag, "Error saving image", e);
         }
 
-        return FileProvider.getUriForFile(context, AUTHORITY, file);
+        String authority = context.getPackageName() + AUTHORITY_SUFFIX;
+        return FileProvider.getUriForFile(context, authority, file);
     }
 
     /**
@@ -250,14 +250,6 @@ public class ImageActionUtils {
             return Bitmap.createBitmap(picture, crop.width(), crop.height(),
                     Bitmap.Config.ARGB_8888);
         }
-    }
-
-    /**
-     * Gets the intent used to share image with custom actions.
-     */
-    @WorkerThread
-    private static Intent[] getShareIntentForImageUri(Uri uri, Intent intent) {
-        return getShareIntentForImageUri(uri, intent, /* customActions= */ null);
     }
 
     /**

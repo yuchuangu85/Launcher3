@@ -17,12 +17,14 @@
 package com.android.launcher3.taskbar
 
 import android.content.Context
+import android.util.Size
 import android.view.View
 import android.view.View.OnLayoutChangeListener
-import android.view.View.VISIBLE
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout.INVISIBLE
 import com.android.launcher3.BubbleTextView
+import com.android.launcher3.Utilities
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.taskbar.TaskbarViewDragDropController.PinnedAppsContainerDelegate
 
@@ -30,7 +32,7 @@ import com.android.launcher3.taskbar.TaskbarViewDragDropController.PinnedAppsCon
 abstract class PinnedAppsDragHelper(
     private val context: Context,
     private val container: ViewGroup,
-    protected val iconSize: Int,
+    protected val iconSize: Size,
 ) : PinnedAppsContainerDelegate {
 
     protected var dropSpotIndex = -1
@@ -63,8 +65,8 @@ abstract class PinnedAppsDragHelper(
         return dropIndex
     }
 
-    open fun createGhostViewLayoutParams(iconSize: Int): ViewGroup.LayoutParams =
-        TaskbarView.TaskbarLayoutParams(0, 0)
+    open fun createGhostViewLayoutParams(iconSize: Size): ViewGroup.LayoutParams =
+        FrameLayout.LayoutParams(0, 0)
 
     abstract fun createViewForItem(item: ItemInfo): BubbleTextView?
 
@@ -72,7 +74,15 @@ abstract class PinnedAppsDragHelper(
 
     open fun hasHiddenChild(): Boolean = indexOfChildHiddenForDrag >= 0
 
-    override fun getPinIndex(startingIndex: Int): Int = startingIndex + dropSpotIndex
+    open fun getNumberOfVisibleHotseatItems(): Int =
+        container.childCount - (if (hasHiddenChild()) 1 else 0)
+
+    override fun getPinIndex(startingIndex: Int): Int {
+        if (Utilities.isRtl(context.resources)) {
+            return startingIndex + getNumberOfVisibleHotseatItems() - dropSpotIndex - 1
+        }
+        return startingIndex + dropSpotIndex
+    }
 
     override fun updateForDroppedItem(item: ItemInfo): Boolean {
         if (dropSpotIndex == -1) {

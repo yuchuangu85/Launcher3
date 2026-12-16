@@ -28,6 +28,7 @@ class HomeScreenFilesRenameDialogViewModel(
     activityContext: ActivityContext,
     file: HomeScreenFile,
     provider: HomeScreenFilesProvider,
+    onDismiss: (() -> Unit)? = null,
 ) :
     DialogViewModel<HomeScreenFilesRenameDialogViewModel>(
         title =
@@ -68,9 +69,9 @@ class HomeScreenFilesRenameDialogViewModel(
                         }
                     }
                 }
-
                 return@onPositiveButtonClick true
             },
+        onDismiss = onDismiss,
     ) {
 
     // The name which a [file] should be renamed to. Updated via user interaction with the dialog.

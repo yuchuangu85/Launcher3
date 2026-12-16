@@ -18,8 +18,8 @@ package com.android.launcher3.widget;
 
 import static com.android.launcher3.anim.AnimatorListeners.forEndCallback;
 import static com.android.launcher3.graphics.PreloadIconDelegate.newPendingIcon;
-import static com.android.launcher3.model.data.LauncherAppWidgetInfo.FLAG_PROVIDER_NOT_READY;
 import static com.android.launcher3.icons.cache.CacheLookupFlag.DEFAULT_LOOKUP_FLAG;
+import static com.android.launcher3.model.data.LauncherAppWidgetInfo.FLAG_PROVIDER_NOT_READY;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 
 import android.animation.ObjectAnimator;
@@ -42,14 +42,17 @@ import android.text.TextUtils;
 import android.util.SizeF;
 import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.View.OnClickListener;
+import android.view.ViewGroup;
 import android.widget.RemoteViews;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.android.launcher3.DeviceProfile;
+import com.android.launcher3.Flags;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.R;
@@ -63,6 +66,7 @@ import com.android.launcher3.util.SafeCloseable;
 import com.android.launcher3.util.Themes;
 import com.android.launcher3.util.ViewEx;
 import com.android.launcher3.widget.ListenableAppWidgetHost.ProviderChangedListener;
+import com.android.launcher3.widget.util.WidgetAnimations;
 
 import java.util.List;
 
@@ -117,7 +121,7 @@ public class PendingAppWidgetHostView extends LauncherAppWidgetHostView
                 context.getResources().getText(R.string.gadget_complete_setup_text),
                 previewDrawable);
         super.updateAppWidget(null);
-        setOnClickListener(mActivityContext.getItemOnClickListener());
+        setOnClickListener(activityContext.getItemOnClickListener());
 
         if (info.pendingItemInfo == null) {
             info.pendingItemInfo = new PackageItemInfo(info.providerName.getPackageName(),
@@ -173,7 +177,7 @@ public class PendingAppWidgetHostView extends LauncherAppWidgetHostView
         mPaint.setColor(Themes.getAttrColor(getContext(), android.R.attr.textColorPrimary));
         mPaint.setTextSize(TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_PX,
-                mActivityContext.getDeviceProfile().getWorkspaceProfile().getIconTextSizePx(),
+                activityContext.getDeviceProfile().getWorkspaceProfile().getIconTextSizePx(),
                 getResources().getDisplayMetrics()));
 
         setWillNotDraw(false);
@@ -241,16 +245,59 @@ public class PendingAppWidgetHostView extends LauncherAppWidgetHostView
             // This occurs when LauncherAppWidgetHostView is used to render a preview layout.
             return;
         }
-        if (mActivityContext instanceof Launcher launcher) {
-            // Remove and rebind the current widget (which was inflated in the wrong
-            // orientation), but don't delete it from the database
-            launcher.removeItem(this, info, false  /* deleteFromDb */,
+        if (activityContext instanceof Launcher launcher) {
+            Drawable snapshot = captureSnapshotOfCurrentView();
+            launcher.getActivityComponent().getItemDeleteHandler().removeItem(
+                    info,
+                    false  /* deleteFromDb */,
                     "widget removed because of configuration change");
             launcher.bindAppWidget(info);
-            animateShowReinflatedWidget(
-                    launcher.getWorkspace().getWidgetForAppWidgetId(info.appWidgetId));
 
+            View reInflatedWidget = launcher.getWorkspace()
+                    .getWidgetForAppWidgetId(info.appWidgetId);
+            if (reInflatedWidget != null) {
+                if (Flags.enableSeamlessWidgetTransition() && snapshot != null) {
+                    animateCrossFadeToNewWidget(reInflatedWidget, snapshot);
+                } else {
+                    animateShowReinflatedWidget(reInflatedWidget);
+                }
+            }
         }
+    }
+
+    private Drawable captureSnapshotOfCurrentView() {
+        Drawable snapshot = null;
+        if (Flags.enableSeamlessWidgetTransition()) {
+            snapshot = ViewEx.captureSnapshotAsDrawable(
+                    this, "PendingWidgetFadeOut",
+                    getWidth(), getHeight());
+            snapshot.setBounds(0, 0, getWidth(), getHeight());
+            snapshot.setAlpha(255);
+        }
+        return snapshot;
+    }
+
+    private void animateCrossFadeToNewWidget(@NonNull View reInflatedWidget,
+                                             @NonNull Drawable snapshot) {
+        // 1. Add loader snapshot to the PARENT's overlay so it doesn't get scaled
+        ViewGroup parent = (ViewGroup) reInflatedWidget.getParent();
+        if (parent == null) return;
+
+        // Offset the bounds to match the OLD widget's position within the parent
+        snapshot.setBounds(
+                getLeft(),
+                getTop(),
+                getRight(),
+                getBottom()
+        );
+
+        WidgetAnimations.animateCrossFadeToNewWidget(
+                parent,
+                reInflatedWidget,
+                snapshot,
+                null /* onComplete */
+        );
+
     }
 
     private void animateShowReinflatedWidget(View reInflatedWidget) {
@@ -280,7 +327,8 @@ public class PendingAppWidgetHostView extends LauncherAppWidgetHostView
 
     @Override
     protected View getDefaultView() {
-        View defaultView = mInflater.inflate(R.layout.appwidget_not_ready, this, false);
+        View defaultView = LayoutInflater.from(getContext())
+                .inflate(R.layout.appwidget_not_ready, this, false);
         defaultView.setOnClickListener(this);
         applyState();
         invalidate();
@@ -385,7 +433,7 @@ public class PendingAppWidgetHostView extends LauncherAppWidgetHostView
     }
 
     private void updateDrawableBounds() {
-        DeviceProfile grid = mActivityContext.getDeviceProfile();
+        DeviceProfile grid = activityContext.getDeviceProfile();
         int paddingTop = getPaddingTop();
         int paddingBottom = getPaddingBottom();
         int paddingLeft = getPaddingLeft();

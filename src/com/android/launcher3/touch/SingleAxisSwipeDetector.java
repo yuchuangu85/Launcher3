@@ -106,7 +106,16 @@ public class SingleAxisSwipeDetector extends BaseSwipeDetector {
 
     public SingleAxisSwipeDetector(@NonNull Context context, @NonNull Listener l,
             @NonNull Direction dir) {
-        super(context, ViewConfiguration.get(context),  Utilities.isRtl(context.getResources()));
+        this(context, l, dir, /* ignoreMouseDrag= */ false);
+    }
+
+    public SingleAxisSwipeDetector(@NonNull Context context, @NonNull Listener l,
+            @NonNull Direction dir, boolean ignoreMouseDrag) {
+        super(
+                context,
+                ViewConfiguration.get(context),
+                Utilities.isRtl(context.getResources()),
+                ignoreMouseDrag);
         mListener = l;
         mDir = dir;
     }
@@ -114,7 +123,13 @@ public class SingleAxisSwipeDetector extends BaseSwipeDetector {
     @VisibleForTesting
     protected SingleAxisSwipeDetector(@NonNull Context context, @NonNull ViewConfiguration config,
             @NonNull Listener l, @NonNull Direction dir, boolean isRtl) {
-        super(context, config, isRtl);
+        this(context, config, l, dir, isRtl, /* ignoreMouseDrag= */ false);
+    }
+
+    @VisibleForTesting
+    protected SingleAxisSwipeDetector(@NonNull Context context, @NonNull ViewConfiguration config,
+            @NonNull Listener l, @NonNull Direction dir, boolean isRtl, boolean ignoreMouseDrag) {
+        super(context, config, isRtl, ignoreMouseDrag);
         mListener = l;
         mDir = dir;
     }

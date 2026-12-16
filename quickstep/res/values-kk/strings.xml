@@ -26,6 +26,7 @@
     <string name="recent_task_option_external_display" msgid="4533840664313389484">"Сыртқы дисплейге ауыстыру"</string>
     <string name="recent_task_option_remove_task" msgid="803559928027541555">"Өшіру"</string>
     <string name="recent_task_desktop" msgid="8081113562549637334">"Жұмыс үстелі"</string>
+    <string name="desktop_move_task_failed" msgid="3604872113388427313">"Тапсырма жылжытылмады."</string>
     <string name="recents_empty_message" msgid="7040467240571714191">"Соңғы элементтер жоқ"</string>
     <string name="accessibility_app_usage_settings" msgid="6312864233673544149">"Қолданбаны пайдалану параметрлері"</string>
     <string name="recents_clear_all" msgid="5328176793634888831">"Барлығын өшіру"</string>
@@ -94,10 +95,11 @@
     <string name="allset_subtitle_expressive" msgid="419688197551192358">"Жаңа <xliff:g id="DEVICE">%1$s</xliff:g> дайын!"</string>
     <string name="allset_subtitle_expressive_gesture_navigation" msgid="8931442349501593934">"Құрылғыны (<xliff:g id="DEVICE">%1$s</xliff:g>) пайдалана бастау үшін жоғары сырғытыңыз."</string>
     <string name="allset_subtitle_expressive_button_navigation" msgid="5219509605046028014">"<xliff:g id="DEVICE">%1$s</xliff:g> қолдануды бастау үшін түртіңіз."</string>
-    <string name="allset_navigation_settings_expressive" msgid="3745595273748356"><annotation id="link">"Өту жолын таңдау"</annotation></string>
+    <string name="allset_navigation_settings_expressive" msgid="3745595273748356"><annotation id="link">"Навигация жолын таңдау"</annotation></string>
     <string name="allset_hint_expressive" msgid="756856423510976261">"Жоғары сырғытыңыз"</string>
     <string name="allset_button_hint_expressive" msgid="667643693410494225">"Негізгі экран түймесін түртіңіз"</string>
     <string name="allset_device_type_tablet" msgid="2173392009787325894">"планшет"</string>
+    <string name="allset_device_type_other" msgid="4056566500902646563">"құрылғы"</string>
     <string name="allset_device_type_phone" msgid="6842334562074507337">"телефон"</string>
     <string name="action_share" msgid="2648470652637092375">"Бөлісу"</string>
     <string name="action_screenshot" msgid="8171125848358142917">"Скриншот"</string>
@@ -109,6 +111,8 @@
     <string name="toast_split_select_cont_desc" msgid="2119685056059607602">"Экранды бөлу режимінен шығу"</string>
     <string name="toast_split_app_unsupported" msgid="2360229567007828914">"Экранды бөлу үшін басқа қолданбаны таңдаңыз."</string>
     <string name="blocked_by_policy" msgid="2071401072261365546">"Бұл әрекетке қолданба не ұйым рұқсат етпейді."</string>
+    <string name="blocked_by_app_lock" msgid="8123990905378474461">"Қолданба құлпы өшірген."</string>
+    <string name="app_screenshot_unavailable" msgid="8508161790303378800">"Қолданбаның скриншоты қолжетімді емес."</string>
     <string name="split_widgets_not_supported" msgid="1355743038053053866">"Виджеттерге қазір қолдау көрсетілмейді. Басқа қолданба таңдаңыз."</string>
     <string name="action_image_copy" msgid="6877540054727709339">"Көшіру"</string>
     <string name="action_image_save" msgid="6205538612408306742">"Сақтау"</string>
@@ -117,13 +121,13 @@
     <string name="taskbar_edu_pinning_animation_description" msgid="8148601093590683880">"Тапсырмалар жолағы экранның төменгі жағында үнемі көрініп тұруы үшін, оны ауыстырғышпен бекіту жолы көрсетілген анимация"</string>
     <string name="taskbar_edu_bubbles_animation_description" msgid="421866726938396813">"Қалқыма терезені тапсырмалар жолағынан сүйреу арқылы жасау жолы көрсетілген анимация"</string>
     <string name="taskbar_edu_split_screen_animation_description" msgid="371796444988899166">"Қолданбаны тапсырмалар жолағынан ашық қолданба үстіне сүйреп қою арқылы бөлінген экран жасау жолы көрсетілген анимация"</string>
-    <string name="taskbar_edu_suggested_app_animation_description" msgid="3443453246478079085">"Құрылғыдағы ұсынылған қолданбаларға кіру жолы көрсетілген анимация"</string>
+    <string name="taskbar_edu_recent_apps_animation_description" msgid="2013985270979564024">"Құрылғыңыздағы соңғы қолданбаларға кіру жолы көрсетілген анимация."</string>
     <string name="taskbar_edu_suggested_search_animation_description" msgid="1874284242557104818">"Әрекет пернесін басып тұрып, элемент кіретін аймақты таңдау арқылы экрандағы элементті іздеу жолы көрсетілген анимация"</string>
     <string name="taskbar_edu_a11y_title" msgid="5417986057866415355">"Тапсырмалар жолағы: үйрену"</string>
     <string name="taskbar_edu_splitscreen" msgid="5605512479258053350">"2 қолданбаны бір мезгілде пайдалану үшін қолданбаны шетке сүйреңіз."</string>
     <string name="taskbar_edu_bubbles" msgid="5179266214319135127">"Қалқып тұруы үшін, төменгі бұрыштарға сүйреңіз"</string>
     <string name="taskbar_edu_stashing" msgid="911857479758694381">"Тапсырмалар жолағын көрсету үшін жоғары баяу сырғытыңыз"</string>
-    <string name="taskbar_edu_suggestions" msgid="8215044496435527982">"Іс-әрекеттеріңізге негізделген қолданба ұсыныстарын алыңыз."</string>
+    <string name="taskbar_edu_recents" msgid="273999183482480932">"Соңғы пайдаланылған қолданбаларды жылдам ашу"</string>
     <string name="taskbar_edu_pinning" msgid="6708550858580071558">"Тапсырмалар жолағын бекіту үшін бөлгішті ұзақ басып тұрыңыз."</string>
     <string name="taskbar_edu_features" msgid="3320337287472848162">"Тапсырмалар жолағында мүмкіндік көп"</string>
     <string name="taskbar_edu_pinning_title" msgid="210102174154211712">"Тапсырмалар жолағын әрдайым көрсету"</string>
@@ -145,12 +149,12 @@
     <string name="taskbar_a11y_title" msgid="6432169809852243110">"Тапсырмалар жолағы"</string>
     <string name="bubble_bar_a11y_title" msgid="7743340801055597168">"Қалқыма терезелер жолағы"</string>
     <string name="taskbar_phone_a11y_title" msgid="4933360237131229395">"Навигация жолағы"</string>
-    <string name="always_show_taskbar" msgid="3608801276107751229">"Тапсырма жолағын үнемі көрсету"</string>
     <string name="change_navigation_mode" msgid="9088393078736808968">"Навигация режимін өзгерту"</string>
     <string name="taskbar_divider_a11y_title" msgid="6608690309720242080">"Тапсырмалар жолағын бөлгіш"</string>
     <string name="taskbar_recents_overflow_a11y_title" msgid="8005941062446304304">"Басқа соңғы қолданбалар"</string>
     <string name="taskbar_pinned_overflow_a11y_title" msgid="2314810718333302626">"Басқа қолданбалар"</string>
     <string name="taskbar_drag_to_unpin_title" msgid="7652941692376783721">"Өшіру"</string>
+    <string name="taskbar_app_pair_split_selection_error_toast" msgid="4798342802006531737">"Қолданбаларды жұптау арқылы бөлу мүмкін емес. Басқа қолданбаны таңдаңыз."</string>
     <string name="move_drop_target_top_or_left" msgid="2988702185049595807">"Жоғары/солға жылжыту"</string>
     <string name="move_drop_target_bottom_or_right" msgid="5431393418797620162">"Төмен/оңға жылжыту"</string>
     <string name="open_app_as_a_bubble" msgid="6642626287247807473">"Қолданбаны қалқыма терезе түрінде ашу"</string>
@@ -158,8 +162,6 @@
     <string name="action_move_item_right" msgid="682950193875586183">"Элементті оңға жылжыту"</string>
     <string name="quick_switch_pane_title" msgid="4677158207760585812">"Соңғы қолданбалар"</string>
     <string name="quick_switch_content_description" msgid="2851244536728720005">"Соңғы қолданбалар тізімі"</string>
-    <string name="quick_switch_overflow" msgid="3679780650881041632">"{count,plural, =1{қосымша қолданба}other{қосымша қолданба}}"</string>
-    <string name="quick_switch_desktop" msgid="8393802056024499749">"Компьютер"</string>
     <string name="quick_switch_split_task" msgid="5598194724255333896">"<xliff:g id="APP_NAME_1">%1$s</xliff:g> және <xliff:g id="APP_NAME_2">%2$s</xliff:g>"</string>
     <string name="quick_switch_task_with_position_in_parent" msgid="9082434281522648105">"<xliff:g id="TASK_DESCRIPTION">%1$s</xliff:g>, <xliff:g id="INDEX_IN_PARENT">%2$d</xliff:g>/<xliff:g id="TOTAL_TASKS">%3$d</xliff:g> элемент. Таңдау үшін перне тағайындауларын босатыңыз."</string>
     <string name="quick_switch_scroll_arrow_left" msgid="6527033155534184309">"Солға айналдыру"</string>
@@ -171,7 +173,10 @@
     <string name="bubble_bar_action_move_left" msgid="3306922475737714758">"Солға жылжыту"</string>
     <string name="bubble_bar_action_move_right" msgid="3455099638571411251">"Оңға жылжыту"</string>
     <string name="bubble_bar_action_dismiss_all" msgid="3290722022983403060">"Барлығын жабу"</string>
+    <string name="bubble_bar_action_move_to_fullscreen" msgid="8399608430372421663">"Толық экранға ауысу"</string>
     <string name="search_gesture_feature_title" msgid="1294044108313175306">"Қоршау арқылы іздеу"</string>
+    <string name="ose_pkg_suspended_toast_hint" msgid="4025972702179287797">"<xliff:g id="APP_NAME">%1$s</xliff:g> қолданба кідіртілді."</string>
+    <string name="scroll_to_minus_one_action" msgid="5747889343646649247">"<xliff:g id="APP_NAME">%1$s</xliff:g> қолданбасын көрсету үшін айналдыру"</string>
     <string name="header_app_icon_description" msgid="2184625881433608027">"Қолданба белгішесі"</string>
     <string name="header_default_app_title" msgid="8308052350689531566">"Қолданба атауы"</string>
     <string name="header_close_icon_description" msgid="9216416109255777643">"Жабу"</string>
@@ -179,12 +184,4 @@
     <string name="nudge_a11y_close" msgid="4513937143817625570">"Жабу"</string>
     <string name="nudge_a11y_image" msgid="117910310515857252">"Еске салғыш суреті"</string>
     <string name="running_app_description" msgid="1309281047289078871">"<xliff:g id="APP_TITLE">%1$s</xliff:g> <xliff:g id="RUNNING_STATE">%2$s</xliff:g>"</string>
-    <string name="ambientcue_first_time_edu_icon_description" msgid="899917821554299010">"Белгіше"</string>
-    <string name="ambientcue_first_time_edu_title" msgid="2018548669156363447">"Пайдалы ұсыныстар алыңыз"</string>
-    <string name="ambientcue_first_time_edu_text" msgid="4645551981871066999">"Экранда орындап жатқан әрекетіңізге сәйкес ақпарат пен әрекеттерді белсене ұсыну үшін жасанды интеллектіні пайдаланамыз"</string>
-    <string name="underlay_close_button_content_description" msgid="5386282762373529057">"Жабу"</string>
-    <string name="ambient_cue_expand_action" msgid="3718141784327417087">"жаю"</string>
-    <string name="ambient_cue_icon_content_description" msgid="6470228671884918485">"Қоршаған орта ұсыныстарының белгішесі"</string>
-    <string name="ambientcue_long_press_edu_text" msgid="2399090372677751105">"Ұсыныстар қалай жасалатынын көру үшін басып тұрыңыз"</string>
-    <string name="ambient_cue_autofill_action" msgid="5880997492149716614">"автотолтыру"</string>
 </resources>

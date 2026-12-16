@@ -17,8 +17,7 @@
 package com.android.quickstep.recents.domain.usecase
 
 import android.os.UserHandle
-import com.android.launcher3.Flags.enableRefactorDigitalWellbeingToast
-import com.android.launcher3.util.OverviewReleaseFlags.enableLaterIsLockedCheck
+import com.android.launcher3.OverviewFlags.enableLaterIsLockedCheck
 import com.android.quickstep.recents.data.RecentTasksRepository
 import com.android.quickstep.recents.data.UserLockedStateRepository
 import com.android.quickstep.recents.domain.model.TaskModel
@@ -40,14 +39,10 @@ constructor(
             val packageName = task.topComponent.packageName
 
             val remainingDuration =
-                if (enableRefactorDigitalWellbeingToast()) {
-                    getRemainingAppTimerDurationUseCase(
-                        packageName = packageName,
-                        userHandle = UserHandle(task.key.userId),
-                    )
-                } else {
-                    null
-                }
+                getRemainingAppTimerDurationUseCase(
+                    packageName = packageName,
+                    userHandle = UserHandle(task.key.userId),
+                )
 
             val isLocked =
                 if (enableLaterIsLockedCheck())
@@ -66,6 +61,7 @@ constructor(
                 isMinimized = task.isMinimized,
                 remainingAppDuration = remainingDuration,
                 isAppLocked = task.isAppLockEnabled,
+                systemBarsAppearance = task.taskDescription?.systemBarsAppearance,
             )
         }
 }

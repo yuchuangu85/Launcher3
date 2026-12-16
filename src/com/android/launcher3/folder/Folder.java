@@ -18,7 +18,6 @@ package com.android.launcher3.folder;
 
 import static android.text.TextUtils.isEmpty;
 
-import static com.android.launcher3.Flags.blurOnMoreSurfaces;
 import static com.android.launcher3.Flags.enableWorkspaceSelection;
 import static com.android.launcher3.LauncherAnimUtils.SPRING_LOADED_EXIT_DELAY;
 import static com.android.launcher3.LauncherState.EDIT_MODE;
@@ -29,8 +28,7 @@ import static com.android.launcher3.folder.FolderGridOrganizer.createFolderGridO
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_FOLDER_LABEL_UPDATED;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_ITEM_DROP_COMPLETED;
 import static com.android.launcher3.model.data.FolderInfo.willAcceptItemType;
-import static com.android.launcher3.pageindicators.PaginationArrow.DISABLED_ARROW_OPACITY;
-import static com.android.launcher3.pageindicators.PaginationArrow.FULLY_OPAQUE;
+import static com.android.launcher3.pageindicators.HorizontalPagerDotsView.replaceWithComposeIfNeeded;
 import static com.android.launcher3.testing.shared.TestProtocol.FOLDER_OPENED_MESSAGE;
 import static com.android.launcher3.util.window.RefreshRateTracker.getSingleFrameMs;
 
@@ -63,6 +61,7 @@ import android.view.View;
 import android.view.ViewDebug;
 import android.view.WindowInsets;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.AnimationUtils;
 import android.view.inputmethod.EditorInfo;
 import android.widget.LinearLayout;
@@ -76,7 +75,6 @@ import androidx.core.content.res.ResourcesCompat;
 
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.Alarm;
-import com.android.launcher3.BoxSelectionHelper;
 import com.android.launcher3.CellLayout;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.DragSource;
@@ -92,13 +90,18 @@ import com.android.launcher3.accessibility.AccessibleDragListenerAdapter;
 import com.android.launcher3.accessibility.FolderAccessibilityHelper;
 import com.android.launcher3.anim.KeyboardInsetAnimationCallback;
 import com.android.launcher3.compat.AccessibilityManagerCompat;
-import com.android.launcher3.config.FeatureFlags;
+import com.android.launcher3.composelib.components.Direction;
 import com.android.launcher3.dagger.LauncherComponentProvider;
-import com.android.launcher3.dragndrop.DragController.DragListener;
+import com.android.launcher3.dragndrop.DragController.DragSessionListener;
 import com.android.launcher3.dragndrop.DragOptions;
+import com.android.launcher3.dragndrop.ResizeParams;
+import com.android.launcher3.dragndrop.SystemDragItemInfo;
+import com.android.launcher3.dragndrop.SystemDragItemInfo.ItemInfoPayload;
+import com.android.launcher3.dragndrop.SystemDragItemInfo.Payload;
 import com.android.launcher3.graphics.PathWrapper;
 import com.android.launcher3.graphics.ShapeDelegate;
 import com.android.launcher3.graphics.ThemeManager;
+import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils;
 import com.android.launcher3.logger.LauncherAtom.FromState;
 import com.android.launcher3.logger.LauncherAtom.ToState;
 import com.android.launcher3.logging.StatsLogManager;
@@ -107,13 +110,15 @@ import com.android.launcher3.model.data.FolderInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.WorkspaceItemFactory;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
-import com.android.launcher3.pageindicators.PageIndicatorDots;
+import com.android.launcher3.pageindicators.HorizontalPagerDotsWithArrowsView;
+import com.android.launcher3.pageindicators.PageIndicator;
 import com.android.launcher3.pageindicators.PaginationArrow;
-import com.android.launcher3.touch.CustomActionsListener;
+import com.android.launcher3.selection.BoxSelectionHelper;
 import com.android.launcher3.touch.CustomEventsTouchHandler;
 import com.android.launcher3.touch.CustomTouchDelegate;
 import com.android.launcher3.util.BlurBackgroundHelper;
 import com.android.launcher3.util.LauncherBindableItemsContainer;
+import com.android.launcher3.util.Themes;
 import com.android.launcher3.util.Thunk;
 import com.android.launcher3.views.ActivityContext;
 import com.android.launcher3.views.BaseDragLayer;
@@ -136,7 +141,7 @@ import java.util.stream.Stream;
  */
 public class Folder extends AbstractFloatingView implements ClipPathView, DragSource,
         View.OnLongClickListener, DropTarget, TextView.OnEditorActionListener,
-        View.OnFocusChangeListener, DragListener, ExtendedEditText.OnBackKeyListener,
+        View.OnFocusChangeListener, DragSessionListener, ExtendedEditText.OnBackKeyListener,
         LauncherBindableItemsContainer, CustomTouchDelegate {
     private static final String TAG = "Launcher.Folder";
     private static final boolean DEBUG = false;
@@ -189,7 +194,16 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
      * Checks if {@code o} is an {@link ItemInfo} type that can be placed in folders.
      */
     public static boolean willAccept(Object o) {
-        return o instanceof ItemInfo info && willAcceptItemType(info.itemType);
+        if (!(o instanceof ItemInfo info)) {
+            return false;
+        }
+
+        final int itemType =
+                info instanceof SystemDragItemInfo systemDragInfo
+                    ? Objects.requireNonNullElse(systemDragInfo.getItemTypeHint(), info.itemType)
+                    : info.itemType;
+
+        return willAcceptItemType(itemType);
     }
 
     private Alarm mReorderAlarm = new Alarm(getContext().getMainLooper());
@@ -218,7 +232,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     @Thunk
     FolderPagedView mContent;
     private FolderNameEditText mFolderName;
-    private PageIndicatorDots mPageIndicator;
+    private PageIndicator mPageIndicator;
     private PaginationArrow mLeftArrow;
     private PaginationArrow mRightArrow;
 
@@ -313,11 +327,24 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
         mBlurBackgroundHelper =
                 mActivityContext.getActivityComponent().getBlurBackgroundHelper();
+
+        mBackground.setColor(getBackgroundColor());
     }
 
     @Override
     public Drawable getBackground() {
         return mBackground;
+    }
+
+    public int getBackgroundColor() {
+        if (BlurBackgroundHelper.Companion.isHomescreenBlurFlagEnabled()) {
+            boolean useFolderBlurFallback = !mBlurBackgroundHelper.isBlurEnabled()
+                    || Utilities.shouldReduceWorkspaceBlurUsage(mActivityContext.asContext());
+            return BlurBackgroundHelper.Companion.getBlurPanelColorWithSE0(
+                    mActivityContext.asContext(), !useFolderBlurFallback);
+        } else {
+            return Themes.getAttrColor(mActivityContext.asContext(), R.attr.folderBackgroundColor);
+        }
     }
 
     @Override
@@ -333,9 +360,40 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                 paddingLeftRight,
                 0
         );
-        mContent.setFolder(this);
 
-        mPageIndicator = findViewById(R.id.folder_page_indicator);
+        mLeftArrow = findViewById(R.id.left_indicator_arrow);
+        mRightArrow = findViewById(R.id.right_indicator_arrow);
+        mRightArrow.setOnClickListener(
+                v -> mContent.snapToPage(mContent.getCurrentPage() + 1));
+        mLeftArrow.setOnClickListener(
+                v -> mContent.snapToPage(mContent.getCurrentPage() - 1));
+
+        View oldPageIndicator = findViewById(R.id.folder_page_indicator);
+        if (oldPageIndicator != null) {
+            int spacing = getResources().getDimensionPixelSize(
+                    R.dimen.page_indicator_dots_horizontal_padding);
+            oldPageIndicator.setPadding(
+                    spacing,
+                    oldPageIndicator.getPaddingTop(),
+                    spacing,
+                    oldPageIndicator.getPaddingBottom());
+        }
+        mPageIndicator = replaceWithComposeIfNeeded(oldPageIndicator, true);
+        mPageIndicator.setArrowClickListener(
+                direction -> {
+                    if (direction == Direction.START) {
+                        mLeftArrow.performClick();
+                    } else {
+                        mRightArrow.performClick();
+                    }
+                });
+
+        if (mPageIndicator instanceof HorizontalPagerDotsWithArrowsView) {
+            mLeftArrow.setVisibility(GONE);
+            mRightArrow.setVisibility(GONE);
+        }
+
+        mContent.setFolder(this);
         mFooter = findViewById(R.id.folder_footer);
         mFooterHeight = dp.getFolderProfile().getFooterHeightPx();
         mFolderName = findViewById(R.id.folder_name);
@@ -352,13 +410,6 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mFolderName.forceDisableSuggestions(true);
         mKeyboardInsetAnimationCallback = new KeyboardInsetAnimationCallback(this);
         setWindowInsetsAnimationCallback(mKeyboardInsetAnimationCallback);
-
-        mLeftArrow = findViewById(R.id.left_indicator_arrow);
-        mRightArrow = findViewById(R.id.right_indicator_arrow);
-        mRightArrow.setOnClickListener(
-                v -> mContent.snapToPage(mContent.getCurrentPage() + 1));
-        mLeftArrow.setOnClickListener(
-                v -> mContent.snapToPage(mContent.getCurrentPage() - 1));
     }
 
     /**
@@ -366,8 +417,12 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
      * arrows if pointer is enabled and indicator is visible.
      */
     public void onIndicatorVisibilityChanged() {
-        mLeftArrow.setVisibility(mPageIndicator.getVisibility());
-        mRightArrow.setVisibility(mPageIndicator.getVisibility());
+        // When using the Compose indicator, arrows are internalized within the Compose view.
+        // We skip updating the legacy arrow views to prevent them from being re-shown.
+        if (!(mPageIndicator instanceof HorizontalPagerDotsWithArrowsView)) {
+            mLeftArrow.setVisibility(mPageIndicator.getVisibility());
+            mRightArrow.setVisibility(mPageIndicator.getVisibility());
+        }
 
         if (mPageIndicator.getVisibility() == View.VISIBLE) {
             ((MarginLayoutParams) mFolderName.getLayoutParams()).setMarginEnd(
@@ -395,10 +450,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
      * one end or the other.
      */
     public void updateArrowAlphas() {
-        mLeftArrow.setAlpha(
-                0 == mContent.getCurrentPage() ? DISABLED_ARROW_OPACITY : FULLY_OPAQUE);
-        mRightArrow.setAlpha(mContent.getPageCount() == mContent.getCurrentPage() + 1
-                ? DISABLED_ARROW_OPACITY : FULLY_OPAQUE);
+        mLeftArrow.setEnabled(0 != mContent.getCurrentPage());
+        mRightArrow.setEnabled(mContent.getPageCount() != mContent.getCurrentPage() + 1);
     }
 
     @Override
@@ -423,7 +476,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             mEmptyCellRank = item.rank;
             mCurrentDragView = v;
 
-            addDragListener(options);
+            addDragSessionListener(options);
             callBeginDragShared(v, options);
         }
         return true;
@@ -438,12 +491,13 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mLauncherDelegate.beginDragShared(v, this, options);
     }
 
-    void addDragListener(DragOptions options) {
-        mActivityContext.getDragController().addDragListener(this);
+    void addDragSessionListener(DragOptions options) {
+        mActivityContext.getDragController().addDragSessionListener(this);
         if (!options.isAccessibleDrag) {
             return;
         }
-        mActivityContext.getDragController().addDragListener(new AccessibleDragListenerAdapter(
+        mActivityContext.getDragController().addDragSessionListener(
+                new AccessibleDragListenerAdapter(
                 mContent, FolderAccessibilityHelper::new) {
             @Override
             protected void enableAccessibleDrag(boolean enable,
@@ -457,7 +511,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     }
 
     @Override
-    public void onDragStart(DropTarget.DragObject dragObject, DragOptions options) {
+    public void onDragSessionStart(DropTarget.DragObject dragObject, DragOptions options) {
         if (dragObject.dragSource != this) {
             return;
         }
@@ -472,12 +526,12 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     }
 
     @Override
-    public void onDragEnd() {
+    public void onDragSessionEnd() {
         if (mIsExternalDrag && mIsDragInProgress) {
             completeDragExit();
         }
         mIsDragInProgress = false;
-        mActivityContext.getDragController().removeDragListener(this);
+        mActivityContext.getDragController().removeDragSessionListener(this);
     }
 
     public void startEditingFolderName() {
@@ -506,7 +560,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
         sendCustomAccessibilityEvent(
                 this, AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
-                getContext().getString(R.string.folder_renamed, newTitle));
+                getContext().getString(
+                        HomeScreenFilesUtils.isFeatureEnabled()
+                        ? R.string.app_group_renamed
+                        : R.string.folder_renamed, newTitle));
 
         // This ensures that focus is gained every time the field is clicked, which selects all
         // the text and brings up the soft keyboard if necessary.
@@ -542,6 +599,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                 this.setTranslationY(folderHeightFromBottom - keyboardInsets.bottom
                         - mFolderName.getPaddingBottom());
             }
+        }
+        if (mBlurBackgroundHelper.isBlurEnabled()) {
+            mBlurBackgroundHelper.setFolderTranslationYFromIme(getTranslationY());
+            invalidate();
         }
 
         return windowInsets;
@@ -580,7 +641,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     @Override
     public View focusSearch(int direction) {
         // When the folder is focused, further focus search should be within the folder contents.
-        return FocusFinder.getInstance().findNextFocus(this, null, direction);
+        return FocusFinder.getInstance().findNextFocus(this, this, direction);
     }
 
     /**
@@ -725,7 +786,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
         // Since this folder opened by another controller, it might not get onDrop or
         // onDropComplete. Perform cleanup once drag-n-drop ends.
-        mActivityContext.getDragController().addDragListener(this);
+        mActivityContext.getDragController().addDragSessionListener(this);
 
         ArrayList<ItemInfo> items = new ArrayList<>(mInfo.getContents());
         mEmptyCellRank = items.size();
@@ -755,7 +816,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         Folder openFolder = getOpen(mActivityContext);
         closeOpenFolder(openFolder);
 
-        if (blurOnMoreSurfaces()) {
+        if (BlurBackgroundHelper.Companion.isHomescreenBlurFlagEnabled()) {
             mBlurBackgroundHelper.prepareToOpenFolder(this);
         }
 
@@ -772,21 +833,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         if (getParent() == null) {
             dragLayer.addView(this);
             mActivityContext.getDragController().addDropTarget(this);
-        } else {
-            if (FeatureFlags.IS_STUDIO_BUILD) {
-                Log.e(TAG, "Opening folder (" + this + ") which already has a parent:"
-                        + getParent());
-            }
         }
-
-        Log.d("b/383526431", "animateOpen: content child count before: "
-                + mContent.getTotalChildCount());
 
         mContent.completePendingPageChanges();
         mContent.setCurrentPage(pageNo);
-
-        Log.d("b/383526431", "animateOpen: content child count after pending page"
-                + " changes: " + mContent.getTotalChildCount());
 
         // This is set to true in close(), but isn't reset to false until onDropCompleted(). This
         // leads to an inconsistent state if you drag out of the folder and drag back in without
@@ -794,9 +844,6 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mDeleteFolderOnDropCompleted = false;
 
         cancelRunningAnimations();
-        Log.d("b/383526431", "animateOpen: content child count after cancelling"
-                + " animation: " + mContent.getTotalChildCount());
-
         AnimatorSet animatorSet = getFolderAnimationManager()
                 .createAnimatorSet(/* isOpening */ true);
 
@@ -942,11 +989,6 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             closeComplete(false);
             post(this::announceAccessibilityChanges);
         }
-
-        // Notify the accessibility manager that this folder "window" has disappeared and no
-        // longer occludes the workspace items
-        mActivityContext.getDragLayer().sendAccessibilityEvent(
-                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
     }
 
     private void cancelRunningAnimations() {
@@ -1005,8 +1047,15 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     @Override
     protected Pair<View, String> getAccessibilityTarget() {
-        return Pair.create(mContent, mIsOpen ? mContent.getAccessibilityDescription()
-                : getContext().getString(R.string.folder_closed));
+        View target = mIsOpen ? mContent : mFolderIcon;
+        if (target == null) {
+            return super.getAccessibilityTarget();
+        }
+        return Pair.create(target, mIsOpen
+                ? mContent.getAccessibilityDescription()
+                : getContext().getString(HomeScreenFilesUtils.isFeatureEnabled()
+                        ? R.string.app_group_closed
+                        : R.string.folder_closed));
     }
 
     @Override
@@ -1019,6 +1068,22 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mIsOpen = false;
         mBlurBackgroundHelper.folderCloseComplete();
 
+        if (mFolderIcon != null) {
+            mFolderIcon.setVisibility(View.VISIBLE);
+            mFolderIcon.setIconVisible(true);
+            mFolderIcon.mFolderName.getFloatingViewTextAlpha().setValue(1f);
+            if (wasAnimated) {
+                mFolderIcon.animateBgShadowAndStroke();
+                mFolderIcon.onFolderClose(mContent.getCurrentPage());
+                if (mFolderIcon.hasDot()) {
+                    mFolderIcon.animateDotScale(0f, 1f);
+                }
+            }
+            mFolderIcon.requestFocus();
+            mFolderIcon.performAccessibilityAction(
+                    AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+        }
+
         // TODO: Clear all active animations.
         BaseDragLayer parent = (BaseDragLayer) getParent();
         if (parent != null) {
@@ -1026,20 +1091,6 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         }
         mActivityContext.getDragController().removeDropTarget(this);
         clearFocus();
-        if (mFolderIcon != null) {
-            mFolderIcon.setVisibility(View.VISIBLE);
-            mFolderIcon.setIconVisible(true);
-            mFolderIcon.mFolderName.getFloatingViewTextAlpha().setValue(
-                    1f);
-            if (wasAnimated) {
-                mFolderIcon.animateBgShadowAndStroke();
-                mFolderIcon.onFolderClose(mContent.getCurrentPage());
-                if (mFolderIcon.hasDot()) {
-                    mFolderIcon.animateDotScale(0f, 1f);
-                }
-                mFolderIcon.requestFocus();
-            }
-        }
 
         if (mRearrangeOnClose) {
             rearrangeChildren();
@@ -1067,7 +1118,20 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     @Override
     public boolean acceptDrop(DragObject d) {
-        return willAcceptItemType(d.dragInfo.itemType);
+        int itemType = d.dragInfo.itemType;
+        if (d.dragInfo instanceof SystemDragItemInfo systemDragInfo) {
+            final Payload payload = systemDragInfo.getPayload();
+            if (!payload.isAcceptable()) {
+                Log.e(TAG, "System-level drag-and-drop not acceptable");
+                return false;
+            }
+            if (!(payload instanceof ItemInfoPayload itemInfoPayload)) {
+                Log.e(TAG, "System-level drag-and-drop did not contain item info");
+                return false;
+            }
+            itemType = itemInfoPayload.getItemInfo().itemType;
+        }
+        return willAcceptItemType(itemType);
     }
 
     public void onDragEnter(DragObject d) {
@@ -1162,6 +1226,16 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         }
     };
 
+    /**
+     * Cancels the pending drag exit alarm and completes the drag exit.
+     */
+    public void completeDragExitIfScheduled() {
+        if (mOnExitAlarm.alarmPending()) {
+            mOnExitAlarm.cancelAlarm();
+            completeDragExit();
+        }
+    }
+
     public void completeDragExit() {
         if (mIsOpen) {
             close(true);
@@ -1210,7 +1284,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     }
 
     @Override
-    public void onDropCompleted(final View target, final DragObject d,
+    public void onDropCompleted(final @Nullable View target, final DragObject d,
             final boolean success) {
         if (success) {
             if (getItemCount() <= 1) {
@@ -1455,6 +1529,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             this.setNextFocusRightId(firstChild.getId());
             this.setNextFocusLeftId(firstChild.getId());
             this.setNextFocusUpId(firstChild.getId());
+            this.setNextFocusForwardId(firstChild.getId());
             // When pressing shift+tab in the above state, give the focus to the last item.
             setOnKeyListener(new OnKeyListener() {
                 @Override
@@ -1474,6 +1549,12 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     @Override
     public void onDrop(DragObject d, DragOptions options) {
+        if (d.dragInfo instanceof SystemDragItemInfo systemDragInfo
+                && systemDragInfo.getPayload() instanceof ItemInfoPayload payload) {
+            d.dragInfo = payload.getItemInfo();
+            d.resizeParams = ResizeParams.forItemInfo(d.dragInfo);
+        }
+
         // If the icon was dropped while the page was being scrolled, we need to compute
         // the target location again such that the icon is placed of the final page.
         if (!mContent.rankOnCurrentPage(mEmptyCellRank)) {
@@ -1627,8 +1708,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         }
 
         // Optimistically update the UI that the folder has changed.
-        mActivityContext.getModelWriter().getNotifier()
-            .notifyItemModifiedOptimistically(mInfo);
+        mActivityContext.getModelWriter().updateItemInDatabase(mInfo);
         mFolderIcon.onItemsChanged(animate);
     }
 
@@ -1636,8 +1716,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     public void removeFolderContent(boolean animate, ItemInfo... items) {
         List<ItemInfo> itemArray = Arrays.asList(items);
         if (mInfo.getContents().removeAll(itemArray)) {
-            mActivityContext.getModelWriter().getNotifier()
-                .notifyItemModifiedOptimistically(mInfo);
+            mActivityContext.getModelWriter().updateItemInDatabase(mInfo);
         }
 
         if (!mSuppressContentUpdate) {
@@ -2128,18 +2207,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     }
 
     @Override
-    public boolean onDelegateTouchEvent(MotionEvent ev) {
-        return mCustomEventsTouchHandler.onDelegateTouchEvent(ev);
-    }
-
-    @Override
-    public void setCustomActionsListener(CustomActionsListener listener) {
-        mCustomEventsTouchHandler.setCustomActionsListener(listener);
-    }
-
-    @Override
-    public CustomActionsListener getCustomActionsListener() {
-        return mCustomEventsTouchHandler.getCustomActionsListener();
+    public CustomEventsTouchHandler getCustomTouchHandler() {
+        return mCustomEventsTouchHandler;
     }
 
     /**

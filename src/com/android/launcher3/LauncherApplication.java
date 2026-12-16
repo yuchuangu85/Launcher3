@@ -76,7 +76,7 @@ public class LauncherApplication extends Application implements AppFunctionConfi
     public AppFunctionConfiguration getAppFunctionConfiguration() {
         Log.d("LauncherApp", "getAppFunctionConfiguration");
         AppFunctionConfiguration.Builder builder = new AppFunctionConfiguration.Builder();
-        if (Flags.condoPlanner()) {
+        if (Flags.condoPlannerFunctions()) {
             builder.addEnclosingClassFactory(WorkspaceAppFunctions.class,
                     () -> getAppComponent().getWorkspaceAppFunctions());
         }

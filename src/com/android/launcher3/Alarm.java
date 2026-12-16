@@ -22,6 +22,8 @@ import android.os.SystemClock;
 
 import androidx.annotation.VisibleForTesting;
 
+import javax.inject.Inject;
+
 public class Alarm implements Runnable{
     // if we reach this time and the alarm hasn't been cancelled, call the listener
     private long mAlarmTriggerTime;
@@ -35,6 +37,7 @@ public class Alarm implements Runnable{
     private boolean mAlarmPending = false;
     private long mLastSetTimeout;
 
+    @Inject
     public Alarm() {
         this(Looper.myLooper());
     }

@@ -95,7 +95,7 @@ interface RecentsPagedOrientationHandler : PagedOrientationHandler {
 
     fun getDistanceToBottomOfRect(dp: DeviceProfile, rect: Rect): Int
 
-    fun getSplitPositionOptions(dp: DeviceProfile): List<SplitPositionOption>
+    fun getSplitPositionOption(dp: DeviceProfile): SplitPositionOption
 
     /** @param placeholderHeight height of placeholder view in portrait, width in landscape */
     fun getInitialSplitPlaceholderBounds(

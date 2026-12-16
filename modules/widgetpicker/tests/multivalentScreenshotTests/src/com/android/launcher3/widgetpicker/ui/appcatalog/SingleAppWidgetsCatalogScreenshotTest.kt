@@ -22,6 +22,7 @@ import com.android.launcher3.widgetpicker.dagger.DaggerScreenshotTestComponent
 import com.android.launcher3.widgetpicker.goldenpathmanager.WidgetPickerGoldenPathManager
 import com.android.launcher3.widgetpicker.shared.model.CloseBehavior
 import com.android.launcher3.widgetpicker.shared.model.WidgetHostInfo
+import com.android.launcher3.widgetpicker.ui.CreateButtonProvider
 import com.android.launcher3.widgetpicker.ui.NoOpWidgetPickerCuiReporter
 import com.android.launcher3.widgetpicker.ui.WidgetInteractionInfo
 import com.android.launcher3.widgetpicker.ui.WidgetPickerEventListeners
@@ -31,6 +32,7 @@ import com.android.launcher3.widgetpicker.ui.testdata.ScreenshotTestWidgetAppIco
 import com.android.launcher3.widgetpicker.ui.testdata.ScreenshotTestWidgetUsersRepository
 import com.android.launcher3.widgetpicker.ui.testdata.ScreenshotTestWidgetsRepository
 import com.android.launcher3.widgetpicker.ui.theme.WidgetPickerTheme
+import com.android.systemui.dynamiccolors.DynamicColorsVersion
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -46,7 +48,7 @@ import platform.test.screenshot.DesktopMinimal
 import platform.test.screenshot.DeviceEmulationSpec
 import platform.test.screenshot.Displays
 import platform.test.screenshot.getEmulatedDevicePathConfig
-import platform.test.screenshot.utils.compose.ComposeScreenshotTestRule
+import platform.test.screenshot.utils.compose.createComposeScreenshotTestRule
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(ParameterizedAndroidJunit4::class)
@@ -55,19 +57,21 @@ class SingleAppWidgetsCatalogScreenshotTest(emulationSpec: DeviceEmulationSpec) 
 
     @get:Rule(order = 1)
     val screenshotRule =
-        ComposeScreenshotTestRule(
+        createComposeScreenshotTestRule(
             emulationSpec,
             WidgetPickerGoldenPathManager(getEmulatedDevicePathConfig(emulationSpec)),
+            dynamicColorsVersion = DynamicColorsVersion.V1,
         )
 
     private val testData =
         ScreenshotTestData(
-            screenWidth = emulationSpec.display.width,
-            screenHeight = emulationSpec.display.height,
+            screenWidth = emulationSpec.display.naturalWidth,
+            screenHeight = emulationSpec.display.naturalHeight,
         )
     private val usersRepository = ScreenshotTestWidgetUsersRepository()
     private val widgetsRepository = ScreenshotTestWidgetsRepository(testData)
     private val widgetAppIconsRepository = ScreenshotTestWidgetAppIconsRepository(testData)
+    private val createButtonProvider = CreateButtonProvider()
 
     private val testDispatcher = UnconfinedTestDispatcher()
     private val testScope = TestScope(testDispatcher)
@@ -83,6 +87,7 @@ class SingleAppWidgetsCatalogScreenshotTest(emulationSpec: DeviceEmulationSpec) 
                 widgetUsersRepository = usersRepository,
                 widgetAppIconsRepository = widgetAppIconsRepository,
                 widgetsRepository = widgetsRepository,
+                createButtonProvider = createButtonProvider,
                 widgetHostInfo =
                     if (isDesktop) {
                         WidgetHostInfo().copy(closeBehavior = CloseBehavior.CLOSE_BUTTON)
@@ -94,29 +99,28 @@ class SingleAppWidgetsCatalogScreenshotTest(emulationSpec: DeviceEmulationSpec) 
     }
 
     @Test
-    fun singleAppCatalog() =
-        testScope.runTest {
-            val testAppId = testData.widgetApps()[0].id
-            val widgetPickerComponent = createWidgetPickerComponent()
-            screenshotRule.screenshotTest(
-                goldenIdentifier = "singleAppCatalog",
-                beforeScreenshot = {
-                    advanceUntilIdle()
-                    runCurrent()
-                },
-            ) {
-                WidgetPickerTheme {
-                    widgetPickerComponent
-                        .getSingleAppWidgetsCatalog()
-                        .Content(
-                            widgetAppId = testAppId,
-                            eventListeners = NoOpEventListener,
-                            cuiReporter = NoOpWidgetPickerCuiReporter(),
-                            hostStateProvider = NoOpWidgetPickerHostStateProvider(),
-                        )
-                }
+    fun singleAppCatalog() = testScope.runTest {
+        val testAppId = testData.widgetApps()[0].id
+        val widgetPickerComponent = createWidgetPickerComponent()
+        screenshotRule.screenshotTest(
+            goldenIdentifier = "singleAppCatalog",
+            beforeScreenshot = {
+                advanceUntilIdle()
+                runCurrent()
+            },
+        ) {
+            WidgetPickerTheme {
+                widgetPickerComponent
+                    .getSingleAppWidgetsCatalog()
+                    .Content(
+                        widgetAppId = testAppId,
+                        eventListeners = NoOpEventListener,
+                        cuiReporter = NoOpWidgetPickerCuiReporter(),
+                        hostStateProvider = NoOpWidgetPickerHostStateProvider(),
+                    )
             }
         }
+    }
 
     companion object {
         private val NoOpEventListener =

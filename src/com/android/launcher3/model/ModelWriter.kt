@@ -23,7 +23,6 @@ import com.android.launcher3.LauncherModel
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.Utilities
 import com.android.launcher3.celllayout.CellPosMapper
-import com.android.launcher3.config.FeatureFlags
 import com.android.launcher3.model.BgDataModel.Callbacks
 import com.android.launcher3.model.BgDataModel.ModificationSource
 import com.android.launcher3.model.IModelWriter.ChangeLog
@@ -32,7 +31,6 @@ import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.provider.LauncherDbUtils.itemIdMatch
-import com.android.launcher3.ui.DefaultLauncherUiStateNotifier
 import com.android.launcher3.ui.LauncherUiStateNotifier
 import com.android.launcher3.util.ContentWriter
 import com.android.launcher3.util.Executors
@@ -307,7 +305,6 @@ open class ModelWriter(
             // check all the data is consistent
             if (
                 !Utilities.IS_DEBUG_DEVICE &&
-                    !FeatureFlags.IS_STUDIO_BUILD &&
                     modelItem is WorkspaceItemInfo &&
                     item is WorkspaceItemInfo
             ) {

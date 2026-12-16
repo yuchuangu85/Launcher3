@@ -33,14 +33,15 @@ import com.android.launcher3.dagger.PerDisplayModule
 import com.android.launcher3.graphics.theme.ThemePreference
 import com.android.launcher3.model.ModelInitializer
 import com.android.launcher3.model.data.LoaderParams
-import com.android.launcher3.organizer.dagger.NoOpGeneratorModule
-import com.android.launcher3.organizer.dagger.NoOpOrganizerModule
+import com.android.launcher3.organizer.NoOpGeneratorModule
+import com.android.launcher3.organizer.NoOpOrganizerModule
 import com.android.launcher3.provider.LauncherDbUtils.selectionForWorkspaceScreen
 import com.android.launcher3.qsb.OseWidgetManager
 import com.android.launcher3.util.SandboxContext
 import com.android.launcher3.widget.LauncherWidgetHolder
-import com.android.launcher3.widget.LauncherWidgetHolder.WidgetHolderFactory
+import com.android.launcher3.widget.ListenableAppWidgetHost
 import com.android.launcher3.widget.LocalColorExtractor
+import com.android.launcher3.widget.WidgetHostProvider
 import com.android.launcher3.widget.util.WidgetSizeHandler
 import com.android.launcher3.widgetpicker.NoOpWidgetPickerModule
 import com.android.launcher3.workspacefunctions.NoOpWorkspaceFunctionsModule
@@ -106,13 +107,17 @@ constructor(
 
         if (layoutXml.isNullOrEmpty()) {
             mDbDir = null
-            initDaggerComponent(builder.bindWidgetsFactory(base.appComponent.widgetHolderFactory))
+            initDaggerComponent(
+                builder.bindWidgetHostProvider(base.appComponent.widgetHostProvider)
+            )
         } else {
             mDbDir = File(base.filesDir, randomUid)
             emptyDbDir()
             mDbDir.mkdirs()
             initDaggerComponent(
-                builder.bindWidgetsFactory { NonPrimaryWidgetHolder(it, widgetHostId) }
+                builder.bindWidgetHostProvider(
+                    NonPrimaryHostProvider(ListenableAppWidgetHost(this, widgetHostId))
+                )
             )
             appComponent.layoutParserFactory.overrideXmlLayout(layoutXml)
         }
@@ -167,11 +172,8 @@ constructor(
         }
     }
 
-    private class NonPrimaryWidgetHolder(context: Context, hostId: Int) :
-        LauncherWidgetHolder(context, hostId) {
-
-        override fun startListeningForSharedUpdate() = startListening()
-    }
+    private class NonPrimaryHostProvider(override val host: ListenableAppWidgetHost) :
+        WidgetHostProvider()
 
     @Module
     abstract class PreviewModule {
@@ -203,7 +205,7 @@ constructor(
         interface Builder : LauncherAppComponent.Builder {
             @BindsInstance fun bindPrefs(prefs: LauncherPrefs): Builder
 
-            @BindsInstance fun bindWidgetsFactory(holderFactory: WidgetHolderFactory): Builder
+            @BindsInstance fun bindWidgetHostProvider(hostProvider: WidgetHostProvider): Builder
 
             @BindsInstance fun bindLoaderParams(params: LoaderParams): Builder
 

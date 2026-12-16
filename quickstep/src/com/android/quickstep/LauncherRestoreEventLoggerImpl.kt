@@ -5,10 +5,15 @@ import android.app.backup.BackupRestoreEventLogger
 import android.app.backup.BackupRestoreEventLogger.BackupRestoreDataType
 import android.app.backup.BackupRestoreEventLogger.BackupRestoreError
 import android.content.Context
+import android.os.UserHandle
 import androidx.annotation.VisibleForTesting
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.backuprestore.LauncherRestoreEventLogger
+import com.android.launcher3.backuprestore.toAccountTypeString
 import com.android.launcher3.dagger.ApplicationContext
+import com.android.launcher3.logging.FileLog
+import com.android.launcher3.pm.UserCache
+import com.android.launcher3.provider.RestoreStateManager
 import javax.inject.Inject
 
 /**
@@ -18,7 +23,11 @@ import javax.inject.Inject
  */
 class LauncherRestoreEventLoggerImpl
 @Inject
-constructor(@ApplicationContext private val context: Context) : LauncherRestoreEventLogger() {
+constructor(
+    @ApplicationContext context: Context,
+    userCache: UserCache,
+    private val restoreStateManager: RestoreStateManager,
+) : LauncherRestoreEventLogger(context, userCache) {
     companion object {
         const val TAG = "LauncherRestoreEventLoggerImpl"
 
@@ -31,10 +40,29 @@ constructor(@ApplicationContext private val context: Context) : LauncherRestoreE
         @BackupRestoreDataType private const val DATA_TYPE_CUSTOM_APPWIDGET = "custom_widget"
         @BackupRestoreDataType private const val DATA_TYPE_DEEP_SHORTCUT = "deep_shortcut"
         @BackupRestoreDataType private const val DATA_TYPE_APP_PAIR = "app_pair"
+        @BackupRestoreDataType private const val DATA_TYPE_GENERIC_ERROR = "generic_error"
     }
 
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
     val restoreEventLogger: BackupRestoreEventLogger = BackupManager(context).delayedRestoreLogger
+
+    @VisibleForTesting
+    fun getMetadataPrefix(
+        user: UserHandle? = null,
+        isManagedProfile: Boolean = false,
+        isArchived: Boolean = false,
+    ): String {
+        val type =
+            when {
+                user != null -> {
+                    val info = userCache.getUserInfo(user)
+                    info?.type?.toAccountTypeString() ?: "UNKNOWN"
+                }
+                isManagedProfile -> "MANAGED"
+                else -> "MAIN"
+            }
+        return "[isDeferred=${restoreStateManager.isDeferred()}, accountType=$type, isArchived=$isArchived] "
+    }
 
     /**
      * For logging when multiple items of a given data type failed to restore.
@@ -42,12 +70,22 @@ constructor(@ApplicationContext private val context: Context) : LauncherRestoreE
      * @param dataType The data type that was not restored.
      * @param count the number of data items that were not restored.
      * @param error error type for why the data was not restored.
+     * @param user The user handle for the items that failed to restore.
+     * @param isManagedProfile Manual override to indicate if the items belong to a managed profile.
+     * @param isArchived Manual override to indicate if the items are pre-archived.
      */
     override fun logLauncherItemsRestoreFailed(
         @BackupRestoreDataType dataType: String,
         count: Int,
         @BackupRestoreError error: String?,
+        user: UserHandle?,
+        isManagedProfile: Boolean,
+        isArchived: Boolean,
     ) {
+        FileLog.e(
+            TAG,
+            "${getMetadataPrefix(user, isManagedProfile, isArchived)}Failed to restore $count $dataType: $error",
+        )
         restoreEventLogger.logItemsRestoreFailed(dataType, count, error)
     }
 
@@ -58,6 +96,7 @@ constructor(@ApplicationContext private val context: Context) : LauncherRestoreE
      * @param count the number of data items restored.
      */
     override fun logLauncherItemsRestored(@BackupRestoreDataType dataType: String, count: Int) {
+        FileLog.d(TAG, "${getMetadataPrefix()}Successfully restored $count $dataType")
         restoreEventLogger.logItemsRestored(dataType, count)
     }
 
@@ -77,6 +116,10 @@ constructor(@ApplicationContext private val context: Context) : LauncherRestoreE
      * @param count number of items that restored.
      */
     override fun logFavoritesItemsRestored(favoritesId: Int, count: Int) {
+        FileLog.d(
+            TAG,
+            "${getMetadataPrefix()}Successfully restored $count items of type $favoritesId",
+        )
         restoreEventLogger.logItemsRestored(favoritesIdToDataType(favoritesId), count)
     }
 
@@ -85,11 +128,22 @@ constructor(@ApplicationContext private val context: Context) : LauncherRestoreE
      *
      * @param favoritesId The id of the item type from [Favorites] that was not restored.
      * @param error error type for why the data was not restored.
+     * @param user The user handle for the item that failed to restore.
+     * @param isManagedProfile Manual override to indicate if the item belongs to a managed profile.
+     * @param isArchived Manual override to indicate if the items are pre-archived.
      */
     override fun logSingleFavoritesItemRestoreFailed(
         favoritesId: Int,
         @BackupRestoreError error: String?,
+        user: UserHandle?,
+        isManagedProfile: Boolean,
+        isArchived: Boolean,
     ) {
+        FileLog.e(
+            TAG,
+            "${getMetadataPrefix(user, isManagedProfile, isArchived)}Failed to restore item type " +
+                "${Favorites.itemTypeToString(favoritesId)}: $error",
+        )
         restoreEventLogger.logItemsRestoreFailed(favoritesIdToDataType(favoritesId), 1, error)
     }
 
@@ -99,17 +153,30 @@ constructor(@ApplicationContext private val context: Context) : LauncherRestoreE
      * @param favoritesId The id of the item type from [Favorites] that was not restored.
      * @param count number of items that failed to restore.
      * @param error error type for why the data was not restored.
+     * @param user The user handle for the items that failed to restore.
+     * @param isManagedProfile Manual override to indicate if the items belong to a work profile.
+     * @param isArchived Manual override to indicate if the items are pre-archived.
      */
     override fun logFavoritesItemsRestoreFailed(
         favoritesId: Int,
         count: Int,
         @BackupRestoreError error: String?,
+        user: UserHandle?,
+        isManagedProfile: Boolean,
+        isArchived: Boolean,
     ) {
-        restoreEventLogger.logItemsRestoreFailed(
-            favoritesIdToDataType(favoritesId),
-            count,
-            error,
+        FileLog.e(
+            TAG,
+            "${getMetadataPrefix(user, isManagedProfile, isArchived)}Failed to restore $count items of type " +
+                "${Favorites.itemTypeToString(favoritesId)}: $error",
         )
+        restoreEventLogger.logItemsRestoreFailed(favoritesIdToDataType(favoritesId), count, error)
+    }
+
+    /** {@inheritDoc} */
+    override fun logGenericRestoreError(@BackupRestoreError error: String?) {
+        FileLog.e(TAG, "${getMetadataPrefix()}Generic restore error: $error")
+        restoreEventLogger.logItemsRestoreFailed(DATA_TYPE_GENERIC_ERROR, 1, error)
     }
 
     /**

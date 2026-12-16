@@ -30,16 +30,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEditable
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextRange
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.launcher3.widgetpicker.ui.theme.WidgetPickerTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -131,6 +136,61 @@ class WidgetsSearchBarTest {
             composeTestRule.onNode(hasText(SEARCH_MODE_TEXT)).assertExists()
         }
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun recreateSearchBar_textAndCursorPositionPreserved() {
+        testScope.runTest {
+            val restorationTester = StateRestorationTester(composeTestRule)
+            restorationTester.setContent {
+                var input by rememberSaveable { mutableStateOf("") }
+                var isSearching by rememberSaveable { mutableStateOf(true) }
+
+                WidgetPickerTheme {
+                    WidgetsSearchBar(
+                        text = input,
+                        isSearching = isSearching,
+                        onSearch = { input = it },
+                        onToggleSearchMode = { isSearching = it },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            testScope.runCurrent()
+            composeTestRule.waitForIdle()
+
+            // Type some text
+            composeTestRule
+                .onNode(isEditable())
+                .assertExists()
+                .assertIsFocused()
+                .performTextInput(RESULT_TEXT)
+
+            testScope.runCurrent()
+            composeTestRule.waitForIdle()
+
+            // Verify cursor is at the end of the typed text
+            composeTestRule
+                .onNode(isEditable())
+                .assert(hasTextSelection(TextRange(RESULT_TEXT.length)))
+
+            // Simulate recreation (e.g. fold/unfold)
+            restorationTester.emulateSavedInstanceStateRestore()
+
+            testScope.runCurrent()
+            composeTestRule.waitForIdle()
+
+            // Check that the text is still present and cursor is still at the end
+            composeTestRule
+                .onNode(isEditable())
+                .assertExists()
+                .assert(hasTextSelection(TextRange(RESULT_TEXT.length)))
+        }
+    }
+
+    private fun hasTextSelection(expectedRange: TextRange): SemanticsMatcher =
+        SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, expectedRange)
 
     @Composable
     fun WidgetsSearchBarTestContent(isSearching: Boolean, onToggleSearchMode: (Boolean) -> Unit) {

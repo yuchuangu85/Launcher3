@@ -27,6 +27,8 @@ import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.InvariantDeviceProfile.DeviceType
 import com.android.launcher3.InvariantDeviceProfile.TYPE_DESKTOP
 import com.android.launcher3.R
+import com.android.launcher3.deviceprofile.parser.DeviceTypedMap.INDEX_DEFAULT
+import com.android.launcher3.deviceprofile.parser.DeviceTypedMap.INDEX_TWO_PANEL_PORTRAIT
 import com.android.launcher3.deviceprofile.parser.DeviceTypedMap.parseTypedMap
 import com.android.launcher3.display.LauncherDisplayInfo
 import com.android.launcher3.testing.shared.ResourceUtils.INVALID_RESOURCE_HANDLE
@@ -96,16 +98,21 @@ class GridOption private constructor(ta: TypedArray, displayInfo: LauncherDispla
     @JvmField
     val allAppsStyle: Int =
         ta.getResourceId(R.styleable.GridDisplayOption_allAppsStyle, R.style.AllAppsStyleDefault)
-    @JvmField val numAllAppsColumns: Int
+
+    private val numAllAppsColumns: Int
+    // If non-negative, the index of workspace row with which the top of the all apps container
+    // should be aligned with.
+    @JvmField val allAppsAlignedWithWorkspaceRow: Int
+
+    init {
+        val allAppsSize = ta.getDefinedAllAppsSizeOrDefault(displayInfo, numColumns)
+        numAllAppsColumns = allAppsSize.numColumns
+        allAppsAlignedWithWorkspaceRow = allAppsSize.alignWithWorkspaceRow
+    }
+
     @JvmField
     val numAllAppsRowsForCellHeightCalculation: Int =
         ta.getInt(R.styleable.GridDisplayOption_numAllAppsRowsForCellHeightCalculation, numRows)
-    @JvmField val numDatabaseAllAppsColumns: Int
-    @JvmField
-    val numHotseatIcons: Int = ta.getInt(R.styleable.GridDisplayOption_numHotseatIcons, numColumns)
-    @JvmField
-    val numDatabaseHotseatIcons: Int =
-        ta.getInt(R.styleable.GridDisplayOption_numExtendedHotseatIcons, 2 * numHotseatIcons)
 
     @JvmField
     val inlineQsb: BooleanArray =
@@ -125,71 +132,88 @@ class GridOption private constructor(ta: TypedArray, displayInfo: LauncherDispla
             R.dimen.taskbar_button_margin_default,
         )
 
-    @JvmField
-    val isScalable: Boolean = ta.getBoolean(R.styleable.GridDisplayOption_isScalable, false)
     @JvmField val mIsDualGrid = ta.getBoolean(R.styleable.GridDisplayOption_isDualGrid, false)
     @JvmField
     val devicePaddingId: Int = ta.getResourceId(R.styleable.GridDisplayOption_devicePaddingId)
-    @JvmField
-    val workspaceSpecsId: Int =
-        ta.getResourceId(R.styleable.GridDisplayOption_workspaceSpecsId, INVALID_RESOURCE_HANDLE)
-    @JvmField
-    val workspaceSpecsTwoPanelId: Int =
-        ta.getResourceId(R.styleable.GridDisplayOption_workspaceSpecsTwoPanelId, workspaceSpecsId)
-    @JvmField
-    val allAppsSpecsId: Int = ta.getResourceId(R.styleable.GridDisplayOption_allAppsSpecsId)
-    @JvmField
-    val allAppsSpecsTwoPanelId: Int =
-        ta.getResourceId(R.styleable.GridDisplayOption_allAppsSpecsTwoPanelId, allAppsSpecsId)
-    @JvmField val folderSpecsId: Int = ta.getResourceId(R.styleable.GridDisplayOption_folderSpecsId)
-    @JvmField
-    val folderSpecsTwoPanelId: Int =
-        ta.getResourceId(R.styleable.GridDisplayOption_folderSpecsTwoPanelId, folderSpecsId)
-    @JvmField
-    val hotseatSpecsId: Int = ta.getResourceId(R.styleable.GridDisplayOption_hotseatSpecsId)
-    @JvmField
-    val hotseatSpecsTwoPanelId: Int =
-        ta.getResourceId(R.styleable.GridDisplayOption_hotseatSpecsTwoPanelId, hotseatSpecsId)
-    @JvmField
-    val workspaceCellSpecsId: Int =
-        ta.getResourceId(
-            R.styleable.GridDisplayOption_workspaceCellSpecsId,
-            INVALID_RESOURCE_HANDLE,
-        )
-    @JvmField
-    val workspaceCellSpecsTwoPanelId: Int =
-        ta.getResourceId(
-            R.styleable.GridDisplayOption_workspaceCellSpecsTwoPanelId,
-            workspaceCellSpecsId,
-        )
-    @JvmField
-    val allAppsCellSpecsId: Int =
-        ta.getResourceId(R.styleable.GridDisplayOption_allAppsCellSpecsId, INVALID_RESOURCE_HANDLE)
-    @JvmField
-    val allAppsCellSpecsTwoPanelId: Int =
-        ta.getResourceId(
-            R.styleable.GridDisplayOption_allAppsCellSpecsTwoPanelId,
-            allAppsCellSpecsId,
-        )
+
+    val displayOptionSpec =
+        DisplayOptionSpec(
+                typeIndex = INDEX_DEFAULT,
+                numShownHotseatIcons =
+                    ta.getInt(R.styleable.GridDisplayOption_numHotseatIcons, numColumns),
+                numAllAppsColumns = numAllAppsColumns,
+                hotseatSpecsId = ta.getResourceId(R.styleable.GridDisplayOption_hotseatSpecsId),
+                workspaceCellSpecsId =
+                    ta.getResourceId(R.styleable.GridDisplayOption_workspaceCellSpecsId),
+                workspaceSpecsId = ta.getResourceId(R.styleable.GridDisplayOption_workspaceSpecsId),
+                allAppsSpecsId = ta.getResourceId(R.styleable.GridDisplayOption_allAppsSpecsId),
+                folderSpecsId = ta.getResourceId(R.styleable.GridDisplayOption_folderSpecsId),
+                allAppsCellSpecsId =
+                    ta.getResourceId(R.styleable.GridDisplayOption_allAppsCellSpecsId),
+                taskbarAlignmentMap =
+                    ta.parseTypedMap(
+                            false,
+                            R.styleable.GridDisplayOption_startAlignTaskbar,
+                            R.styleable.GridDisplayOption_startAlignTaskbarLandscape,
+                            R.styleable.GridDisplayOption_startAlignTaskbarTwoPanelPortrait,
+                            R.styleable.GridDisplayOption_startAlignTaskbarTwoPanelLandscape,
+                        ) { i, v ->
+                            getBoolean(i, v)
+                        }
+                        .toBooleanArray(),
+            )
+            .ensureValid()
+
+    val twoPanelDisplayOptionSpec =
+        DisplayOptionSpec(
+                typeIndex = INDEX_TWO_PANEL_PORTRAIT,
+                numShownHotseatIcons =
+                    ta.getInt(
+                        R.styleable.GridDisplayOption_numExtendedHotseatIcons,
+                        2 * displayOptionSpec.numShownHotseatIcons,
+                    ),
+                numAllAppsColumns =
+                    ta.getInt(
+                        R.styleable.GridDisplayOption_numExtendedAllAppsColumns,
+                        2 * numAllAppsColumns,
+                    ),
+                hotseatSpecsId =
+                    ta.getResourceId(
+                        R.styleable.GridDisplayOption_hotseatSpecsTwoPanelId,
+                        displayOptionSpec.hotseatSpecsId,
+                    ),
+                workspaceCellSpecsId =
+                    ta.getResourceId(
+                        R.styleable.GridDisplayOption_workspaceCellSpecsTwoPanelId,
+                        displayOptionSpec.workspaceCellSpecsId,
+                    ),
+                workspaceSpecsId =
+                    ta.getResourceId(
+                        R.styleable.GridDisplayOption_workspaceSpecsTwoPanelId,
+                        displayOptionSpec.workspaceSpecsId,
+                    ),
+                allAppsSpecsId =
+                    ta.getResourceId(
+                        R.styleable.GridDisplayOption_allAppsSpecsTwoPanelId,
+                        displayOptionSpec.allAppsSpecsId,
+                    ),
+                folderSpecsId =
+                    ta.getResourceId(
+                        R.styleable.GridDisplayOption_folderSpecsTwoPanelId,
+                        displayOptionSpec.folderSpecsId,
+                    ),
+                allAppsCellSpecsId =
+                    ta.getResourceId(
+                        R.styleable.GridDisplayOption_allAppsCellSpecsTwoPanelId,
+                        displayOptionSpec.allAppsCellSpecsId,
+                    ),
+                taskbarAlignmentMap = displayOptionSpec.taskbarAlignmentMap,
+            )
+            .ensureValid()
 
     @JvmField
     val isFixedLandscape: Boolean =
         ta.getBoolean(R.styleable.GridDisplayOption_isFixedLandscape, false)
-
-    // If non-negative, the index of workspace row with which the top of the all apps container
-    // should be aligned with.
-    @JvmField val allAppsAlignedWithWorkspaceRow: Int
-
-    init {
-        val allAppsSize = ta.getDefinedAllAppsSizeOrDefault(displayInfo, numColumns)
-        numAllAppsColumns = allAppsSize.numColumns
-        allAppsAlignedWithWorkspaceRow = allAppsSize.alignWithWorkspaceRow
-        numDatabaseAllAppsColumns =
-            ta.getInt(
-                R.styleable.GridDisplayOption_numExtendedAllAppsColumns,
-                2 * numAllAppsColumns,
-            )
-    }
 
     override fun toString(): String {
         return ("GridConfig{" +

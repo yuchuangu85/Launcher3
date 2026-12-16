@@ -24,6 +24,7 @@ import androidx.annotation.VisibleForTesting
 import com.android.launcher3.util.Executors
 import com.android.wm.shell.shared.IFocusTransitionListener.Stub
 import com.android.wm.shell.shared.IShellTransitions
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Class to track focus state of displays and windows */
 class FocusState {
@@ -35,9 +36,9 @@ class FocusState {
             listeners.forEach { it.onFocusedDisplayChanged(value) }
         }
 
-    private var listeners = mutableSetOf<FocusChangeListener>()
+    private val listeners = CopyOnWriteArrayList<FocusChangeListener>()
 
-    fun addListener(l: FocusChangeListener) = listeners.add(l)
+    fun addListener(l: FocusChangeListener) = listeners.addIfAbsent(l)
 
     fun removeListener(l: FocusChangeListener) = listeners.remove(l)
 

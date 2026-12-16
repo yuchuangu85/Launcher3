@@ -29,6 +29,7 @@ import android.graphics.Rect;
 import android.os.SystemProperties;
 import android.view.MotionEvent;
 import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
 
 import androidx.annotation.AnyThread;
 
@@ -62,8 +63,6 @@ public class TaskbarDragLayerController implements TaskbarControllers.LoggableTa
     private final AnimatedFloat mNotificationShadeBgTaskbar = new AnimatedFloat(
             this::updateBackgroundAlpha);
     private final AnimatedFloat mImeBgTaskbar = new AnimatedFloat(this::updateBackgroundAlpha);
-    private final AnimatedFloat mAssistantBgTaskbar = new AnimatedFloat(
-            this::updateBackgroundAlpha);
     private final AnimatedFloat mBgTaskbarRecreate = new AnimatedFloat(
             this::updateBackgroundAlpha);
     // Used to hide our background color when someone else (e.g. ScrimView) is handling it.
@@ -143,7 +142,6 @@ public class TaskbarDragLayerController implements TaskbarControllers.LoggableTa
         mKeyguardBgTaskbar.value = 1;
         mNotificationShadeBgTaskbar.value = 1;
         mImeBgTaskbar.value = 1;
-        mAssistantBgTaskbar.value = 1;
         mBgTaskbarRecreate.value = 1;
         mBgOverride.value = 1;
         updateBackgroundAlpha();
@@ -199,10 +197,6 @@ public class TaskbarDragLayerController implements TaskbarControllers.LoggableTa
         return mImeBgTaskbar;
     }
 
-    public AnimatedFloat getAssistantBgTaskbar() {
-        return mAssistantBgTaskbar;
-    }
-
     public AnimatedFloat getTaskbarBackgroundOffset() {
         return mBgOffset;
     }
@@ -235,7 +229,7 @@ public class TaskbarDragLayerController implements TaskbarControllers.LoggableTa
         final float bgNavbar = mBgNavbar.value;
         final float bgTaskbar = mBgTaskbar.value * mKeyguardBgTaskbar.value
                 * mNotificationShadeBgTaskbar.value * mImeBgTaskbar.value
-                * mAssistantBgTaskbar.value * mBgTaskbarRecreate.value;
+                * mBgTaskbarRecreate.value;
         mLastSetBackgroundAlpha = mBgOverride.value * Math.max(bgNavbar, bgTaskbar);
         mBackgroundRendererAlpha.setValue(mLastSetBackgroundAlpha);
 
@@ -324,7 +318,6 @@ public class TaskbarDragLayerController implements TaskbarControllers.LoggableTa
         pw.println(prefix + "\t\tmKeyguardBgTaskbar=" + mKeyguardBgTaskbar.value);
         pw.println(prefix + "\t\tmNotificationShadeBgTaskbar=" + mNotificationShadeBgTaskbar.value);
         pw.println(prefix + "\t\tmImeBgTaskbar=" + mImeBgTaskbar.value);
-        pw.println(prefix + "\t\tmAssistantBgTaskbar=" + mAssistantBgTaskbar.value);
         pw.println(prefix + "\t\tmBgTaskbarRecreate=" + mBgTaskbarRecreate.value);
     }
 
@@ -344,8 +337,9 @@ public class TaskbarDragLayerController implements TaskbarControllers.LoggableTa
         /**
          * Called when an IME inset is changed.
          */
-        public void onImeInsetChanged() {
+        public void onImeInsetChanged(WindowInsets insets) {
             mControllers.taskbarStashController.onImeInsetChanged();
+            mControllers.navbarButtonsViewController.onImeInsetChanged(insets);
         }
 
         /**
@@ -395,6 +389,7 @@ public class TaskbarDragLayerController implements TaskbarControllers.LoggableTa
                 // the touch. (Gesture Navigation handles this in AbsSwipeUpHandler.)
                 mControllers.uiController.endAnimationToHotseat();
             }
+            mControllers.taskbarDragController.onDragLayerDispatchTouchEvent(ev);
         }
     }
 }

@@ -62,8 +62,7 @@ public abstract class ButtonDropTarget extends TextView
     public static final int TOOLTIP_LEFT = 1;
     public static final int TOOLTIP_RIGHT = 2;
 
-    protected final ActivityContext mActivityContext;
-    protected final DropTargetHandler mDropTargetHandler;
+    protected final Launcher mLauncher;
     protected DropTargetBar mDropTargetBar;
     private MSDLPlayerWrapper mMSDLPlayerWrapper;
 
@@ -96,8 +95,7 @@ public abstract class ButtonDropTarget extends TextView
 
     public ButtonDropTarget(Context context, AttributeSet attrs, int defStyle) {
         super(context, attrs, defStyle);
-        mActivityContext = ActivityContext.lookupContext(context);
-        mDropTargetHandler = mActivityContext.getDropTargetHandler();
+        mLauncher = ActivityContext.lookupContext(context);
         mMSDLPlayerWrapper = MSDLPlayerWrapper.INSTANCE.get(context);
 
         Resources resources = getResources();
@@ -154,9 +152,7 @@ public abstract class ButtonDropTarget extends TextView
     @Override
     public final void onDragEnter(DragObject d) {
         // Perform Haptic feedback
-        if (Flags.msdlFeedback()) {
-            mMSDLPlayerWrapper.playToken(MSDLToken.SWIPE_THRESHOLD_INDICATOR);
-        }
+        mMSDLPlayerWrapper.playToken(MSDLToken.SWIPE_THRESHOLD_INDICATOR);
         if (!mAccessibleDrag && !mTextVisible) {
             // Show tooltip
             hideTooltip();
@@ -210,7 +206,6 @@ public abstract class ButtonDropTarget extends TextView
                 || (options.isMouseDrag && Flags.enableCursorDrivenWorkflows())) {
             mActive = false;
         } else {
-            setupItemInfo(dragObject.dragInfo);
             mActive = supportsDrop(dragObject.dragInfo);
         }
         setVisibility(mActive ? View.VISIBLE : View.GONE);
@@ -224,11 +219,6 @@ public abstract class ButtonDropTarget extends TextView
         return supportsDrop(dragObject.dragInfo);
     }
 
-    /**
-     * Setups button for the specified ItemInfo.
-     */
-    protected abstract void setupItemInfo(ItemInfo info);
-
     protected abstract boolean supportsDrop(ItemInfo info);
 
     /**
@@ -239,7 +229,7 @@ public abstract class ButtonDropTarget extends TextView
     @Override
     public boolean isDropEnabled() {
         return mActive && (mAccessibleDrag ||
-                mActivityContext.getDragController().getDistanceDragged()
+                mLauncher.getDragController().getDistanceDragged()
                         >= mDragDistanceThreshold);
     }
 
@@ -260,7 +250,7 @@ public abstract class ButtonDropTarget extends TextView
             return;
         }
 
-        final DragLayer dragLayer = mDropTargetHandler.getDragLayer();
+        final DragLayer dragLayer = mLauncher.getDragLayer();
         final DragView dragView = d.dragView;
         final Rect to = getIconRect(d);
         final float scale = (float) to.width() / dragView.getMeasuredWidth();
@@ -271,7 +261,7 @@ public abstract class ButtonDropTarget extends TextView
         Runnable onAnimationEndRunnable = () -> {
             completeDrop(d);
             mDropTargetBar.onDragEnd();
-            mDropTargetHandler.onDropAnimationComplete();
+            mLauncher.getStateManager().goToState(LauncherState.NORMAL);
         };
 
 
@@ -280,8 +270,6 @@ public abstract class ButtonDropTarget extends TextView
                 Interpolators.DECELERATE_2, onAnimationEndRunnable,
                 DragLayer.ANIMATION_END_DISAPPEAR, null);
     }
-
-    public abstract int getAccessibilityAction();
 
     @Override
     public void prepareAccessibilityDrop() { }
@@ -295,10 +283,10 @@ public abstract class ButtonDropTarget extends TextView
     public void getHitRectRelativeToDragLayer(android.graphics.Rect outRect) {
         super.getHitRect(outRect);
         outRect.bottom +=
-                mActivityContext.getDeviceProfile().getDropTargetProfile().getDragPaddingPx();
+                mLauncher.getDeviceProfile().getDropTargetProfile().getDragPaddingPx();
 
         sTempCords[0] = sTempCords[1] = 0;
-        mActivityContext.getDragLayer().getDescendantCoordRelativeToSelf(this, sTempCords);
+        mLauncher.getDragLayer().getDescendantCoordRelativeToSelf(this, sTempCords);
         outRect.offsetTo(sTempCords[0], sTempCords[1]);
     }
 
@@ -307,7 +295,7 @@ public abstract class ButtonDropTarget extends TextView
         int viewHeight = dragObject.dragView.getMeasuredHeight();
         int drawableWidth = mDrawable.getIntrinsicWidth();
         int drawableHeight = mDrawable.getIntrinsicHeight();
-        DragLayer dragLayer = mDropTargetHandler.getDragLayer();
+        DragLayer dragLayer = mLauncher.getDragLayer();
 
         // Find the rect to animate to (the view is center aligned)
         Rect to = new Rect();
@@ -348,7 +336,7 @@ public abstract class ButtonDropTarget extends TextView
 
     @Override
     public void onClick(View v) {
-        mDropTargetHandler.onClick(this);
+        mLauncher.getAccessibilityDelegate().handleAccessibleDrop(this, null);
     }
 
     public void setTextVisible(boolean isVisible) {

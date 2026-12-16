@@ -22,14 +22,12 @@ import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import static com.android.launcher3.util.Executors.getTaskbarUiThread;
 
 import android.view.View;
-import android.view.ViewGroup;
 
 import androidx.annotation.AnyThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.UiThread;
 
-import com.android.launcher3.Flags;
 import com.android.launcher3.LauncherSettings.Favorites;
 import com.android.launcher3.celllayout.CellInfo;
 import com.android.launcher3.dagger.LauncherComponentProvider;
@@ -42,8 +40,6 @@ import com.android.launcher3.model.data.WorkspaceChangeEvent.FullRefresh;
 import com.android.launcher3.model.data.WorkspaceChangeEvent.RemoveEvent;
 import com.android.launcher3.model.data.WorkspaceChangeEvent.UpdateEvent;
 import com.android.launcher3.model.data.WorkspaceData;
-import com.android.launcher3.taskbar.TaskbarView.TaskbarLayoutParams;
-import com.android.launcher3.taskbar.customization.util.TaskbarIconContainerLayoutParams;
 import com.android.launcher3.taskbar.handoff.HandoffSuggestion;
 import com.android.launcher3.util.IntSparseArrayMap;
 import com.android.launcher3.util.ItemInfoMatcher;
@@ -77,6 +73,8 @@ public class TaskbarModelCallbacks implements
     // Used to defer any UI updates during the SUW unstash animation.
     private boolean mDeferUpdatesForSUW;
     private Runnable mDeferredUpdates;
+
+    private boolean mIsDragAndDropCommit; // Model update due to a completed drag-n-drop operation.
 
     public TaskbarModelCallbacks(
             TaskbarActivityContext context, TaskbarView container) {
@@ -178,7 +176,14 @@ public class TaskbarModelCallbacks implements
      * @param updates List of item updates to be applied.
      */
     public void updateItemsForDragAndDrop(@NonNull Set<ItemInfo> updates) {
-        getTaskbarUiThread().execute(() -> bindWorkspaceItemsUpdated(updates));
+        getTaskbarUiThread().execute(() -> {
+            mIsDragAndDropCommit = true;
+            try {
+                bindWorkspaceItemsUpdated(updates);
+            } finally {
+                mIsDragAndDropCommit = false;
+            }
+        });
     }
 
     @UiThread
@@ -212,16 +217,21 @@ public class TaskbarModelCallbacks implements
         // This method is passed as ItemOperator to mapOverItems(), which is already run on taskbar
         // ui thread.
         Preconditions.assertTaskbarUiThread();
-        ViewGroup.LayoutParams layoutParams = view.getLayoutParams();
-        if (Flags.enableTaskbarIconContainer()) {
-            return layoutParams instanceof TaskbarIconContainerLayoutParams tlp
-                    ? tlp.getBindInfo()
-                    : null;
+        if (!(view.getTag() instanceof ItemInfo info)) return null;
 
-        }
-        return layoutParams instanceof TaskbarLayoutParams tlp
-                ? tlp.bindInfo
-                : null;
+        int boundIndex = mHotseatItems.indexOfValue(info);
+        if (boundIndex == -1) return null;
+
+        int screenId = mHotseatItems.keyAt(boundIndex);
+        return new CellInfo(
+                view,
+                screenId,
+                CONTAINER_HOTSEAT,
+                info.cellX,
+                info.cellY,
+                info.spanX,
+                info.spanY
+        );
     }
 
     @AnyThread
@@ -236,6 +246,12 @@ public class TaskbarModelCallbacks implements
         // TaskbarViewController
         Preconditions.assertTaskbarUiThread();
         return mContainer.mapOverItems(mContainer, op);
+    }
+
+    @Override
+    public void bindItemRemoved(@NonNull ItemInfo item) {
+        handleItemsRemoved(info -> info == item);
+        commitItemsToUI();
     }
 
     @AnyThread
@@ -319,10 +335,14 @@ public class TaskbarModelCallbacks implements
             List<HandoffSuggestion> handoffSuggestions,
             boolean forceUpdateHotseat) {
         Preconditions.assertTaskbarUiThread();
+        // Drag-n-drop already handles reorder transitions. This transition would conflict, because
+        // it animates scale and alpha of added/removed icons, which we do not want for drag-n-drop.
+        if (!mIsDragAndDropCommit) {
+            mControllers.taskbarViewController.beginDelayedTransition();
+        }
         mContainer.updateItems(
                 hotseatItemInfos, recentTasks, handoffSuggestions, forceUpdateHotseat);
         mControllers.taskbarViewController.updateIconViewsRunningStates();
-        mControllers.taskbarPopupController.setTaskbarInfoList(mHotseatItems);
     }
 
     /**

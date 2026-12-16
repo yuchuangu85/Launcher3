@@ -17,8 +17,14 @@
 package com.android.launcher3.appfunctions.workspace.validators
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.android.launcher3.appfunctions.workspace.AppInFolderSpec
 import com.android.launcher3.appfunctions.workspace.ErrorCode
+import com.android.launcher3.appfunctions.workspace.HotseatItemSpec
+import com.android.launcher3.appfunctions.workspace.HotseatSpec
 import com.android.launcher3.appfunctions.workspace.ItemSelectorSpec
+import com.android.launcher3.appfunctions.workspace.WorkspaceItemSpec
+import com.android.launcher3.appfunctions.workspace.WorkspaceScreenSpec
+import com.android.launcher3.appfunctions.workspace.WorkspaceSpec
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
@@ -69,7 +75,7 @@ class ItemSelectorValidatorTest {
 
     @Test
     fun validate_withIncompleteCoordinates_returnsInvalid(): Unit = runBlocking {
-        val selector = createSelector(screenIndex = 0, x = 1) // missing y
+        val selector = createSelector(screenIndex = 0, x = 1)
         val validator = ItemSelectorValidator(selector)
 
         val result = validator.validate()
@@ -81,23 +87,168 @@ class ItemSelectorValidatorTest {
     }
 
     @Test
-    fun validate_withIncompleteComponent_returnsInvalid(): Unit = runBlocking {
-        val selector = createSelector(packageName = "com.pkg") // missing className
-        val validator = ItemSelectorValidator(selector)
+    fun findItem_byLabel_findsCorrectItem(): Unit = runBlocking {
+        val workspace =
+            createWorkspace(
+                screens =
+                    listOf(
+                        WorkspaceScreenSpec(
+                            items = listOf(WorkspaceItemSpec(x = 0, y = 0, label = "Gmail"))
+                        )
+                    )
+            )
+        val selector = createSelector(label = "gmail")
 
-        val result = validator.validate()
+        val item = selector.findItem(workspace)
 
-        assertThat(result).isInstanceOf(ValidationResult.Invalid::class.java)
+        assertThat(item).isNotNull()
+        assertThat(item?.label).isEqualTo("Gmail")
     }
 
     @Test
-    fun validate_emptySelector_returnsInvalid(): Unit = runBlocking {
-        val selector = createSelector()
-        val validator = ItemSelectorValidator(selector)
+    fun findItem_byComponent_findsCorrectItem(): Unit = runBlocking {
+        val workspace =
+            createWorkspace(
+                screens =
+                    listOf(
+                        WorkspaceScreenSpec(
+                            items =
+                                listOf(
+                                    WorkspaceItemSpec(
+                                        x = 0,
+                                        y = 0,
+                                        packageName = "com.pkg",
+                                        className = "com.cls",
+                                    )
+                                )
+                        )
+                    )
+            )
+        val selector = createSelector(packageName = "com.pkg", className = "com.cls")
 
-        val result = validator.validate()
+        val item = selector.findItem(workspace)
 
-        assertThat(result).isInstanceOf(ValidationResult.Invalid::class.java)
+        assertThat(item).isNotNull()
+        assertThat(item?.packageName).isEqualTo("com.pkg")
+    }
+
+    @Test
+    fun findItem_nestedInFolder_findsFolderAsItem(): Unit = runBlocking {
+        val workspace =
+            createWorkspace(
+                screens =
+                    listOf(
+                        WorkspaceScreenSpec(
+                            items =
+                                listOf(
+                                    WorkspaceItemSpec(
+                                        x = 1,
+                                        y = 1,
+                                        items =
+                                            listOf(
+                                                AppInFolderSpec(
+                                                    packageName = "com.inner",
+                                                    className = "com.cls",
+                                                    label = "Inner",
+                                                )
+                                            ),
+                                    )
+                                )
+                        )
+                    )
+            )
+        val selector = createSelector(label = "Inner")
+
+        val item = selector.findItem(workspace)
+
+        assertThat(item).isNotNull()
+        assertThat(item?.packageName).isEqualTo("com.inner")
+        assertThat(item?.x).isEqualTo(1)
+        assertThat(item?.y).isEqualTo(1)
+    }
+
+    @Test
+    fun findItem_inHotseat_findsCorrectItem(): Unit = runBlocking {
+        val workspace =
+            createWorkspace(
+                hotseat =
+                    HotseatSpec(
+                        items =
+                            listOf(
+                                HotseatItemSpec(
+                                    packageName = "com.dock",
+                                    className = "com.cls",
+                                    label = "DockApp",
+                                )
+                            )
+                    )
+            )
+        val selector = createSelector(label = "DockApp")
+
+        val item = selector.findItem(workspace)
+
+        assertThat(item).isNotNull()
+        assertThat(item?.label).isEqualTo("DockApp")
+        assertThat(item?.x).isEqualTo(-1)
+    }
+
+    @Test
+    fun findItem_byHotseatRank_findsCorrectItem(): Unit = runBlocking {
+        val workspace =
+            createWorkspace(
+                hotseat =
+                    HotseatSpec(
+                        items =
+                            listOf(HotseatItemSpec(label = "App0"), HotseatItemSpec(label = "App1"))
+                    )
+            )
+        val selector = createSelector(hotseatRank = 1)
+
+        val item = selector.findItem(workspace)
+
+        assertThat(item).isNotNull()
+        assertThat(item?.label).isEqualTo("App1")
+    }
+
+    @Test
+    fun findItem_byCoordinatesAndComponent_findsOnlyWhenBothMatch(): Unit = runBlocking {
+        val workspace =
+            createWorkspace(
+                screens =
+                    listOf(
+                        WorkspaceScreenSpec(
+                            items =
+                                listOf(
+                                    WorkspaceItemSpec(
+                                        x = 0,
+                                        y = 0,
+                                        packageName = "com.pkg",
+                                        className = "com.cls",
+                                    )
+                                )
+                        )
+                    )
+            )
+
+        val selectorValid =
+            createSelector(
+                screenIndex = 0,
+                x = 0,
+                y = 0,
+                packageName = "com.pkg",
+                className = "com.cls",
+            )
+        assertThat(selectorValid.findItem(workspace)).isNotNull()
+
+        val selectorInvalid =
+            createSelector(
+                screenIndex = 0,
+                x = 0,
+                y = 0,
+                packageName = "com.wrong",
+                className = "com.cls",
+            )
+        assertThat(selectorInvalid.findItem(workspace)).isNull()
     }
 
     private fun createSelector(
@@ -107,14 +258,20 @@ class ItemSelectorValidatorTest {
         y: Int? = null,
         hotseatRank: Int? = null,
         packageName: String? = null,
-        className: String? = null
-    ) = ItemSelectorSpec(
-        label = label,
-        screenIndex = screenIndex,
-        x = x,
-        y = y,
-        hotseatRank = hotseatRank,
-        packageName = packageName,
-        className = className
-    )
+        className: String? = null,
+    ) =
+        ItemSelectorSpec(
+            label = label,
+            screenIndex = screenIndex,
+            x = x,
+            y = y,
+            hotseatRank = hotseatRank,
+            packageName = packageName,
+            className = className,
+        )
+
+    private fun createWorkspace(
+        screens: List<WorkspaceScreenSpec> = emptyList(),
+        hotseat: HotseatSpec = HotseatSpec(emptyList()),
+    ) = WorkspaceSpec(screens = screens, hotseat = hotseat, rows = null, columns = null)
 }

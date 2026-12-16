@@ -21,6 +21,7 @@ import static android.view.MotionEvent.ACTION_MOVE;
 import static android.view.MotionEvent.ACTION_POINTER_UP;
 import static android.view.MotionEvent.ACTION_UP;
 
+import static com.android.launcher3.Flags.doubleTapToSleep;
 import static com.android.launcher3.Flags.enableWorkspaceSelection;
 import static com.android.launcher3.LauncherState.ALL_APPS;
 import static com.android.launcher3.LauncherState.NORMAL;
@@ -31,6 +32,10 @@ import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCH
 
 import android.graphics.PointF;
 import android.graphics.Rect;
+import android.net.Uri;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.GestureDetector;
 import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
@@ -39,16 +44,18 @@ import android.view.View;
 import android.view.View.OnTouchListener;
 import android.view.ViewConfiguration;
 
+import com.android.internal.R;
 import com.android.launcher3.AbstractFloatingView;
-import com.android.launcher3.BoxSelectionHelper;
 import com.android.launcher3.CellLayout;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.Workspace;
 import com.android.launcher3.dragndrop.DragLayer;
 import com.android.launcher3.logger.LauncherAtom;
+import com.android.launcher3.selection.BoxSelectionHelper;
 import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.TestProtocol;
+import com.android.launcher3.util.SettingsCache;
 import com.android.launcher3.util.TouchUtil;
 
 /**
@@ -76,8 +83,14 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
 
     private int mLongPressState = STATE_CANCELLED;
 
+    private static final Uri DOUBLE_TAP_TO_SLEEP_URI =
+            Settings.Secure.getUriFor(Settings.Secure.DOUBLE_TAP_TO_SLEEP);
+
     private final GestureDetector mGestureDetector;
     private final BoxSelectionHelper mBoxSelectionHelper;
+    private final SettingsCache mSettingsCache;
+    private final PowerManager mPowerManager;
+    private final boolean mSupportDoubleTapSleep;
 
     public WorkspaceTouchListener(Launcher launcher, Workspace<?> workspace) {
         mLauncher = launcher;
@@ -89,6 +102,13 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
         mBoxSelectionHelper = enableWorkspaceSelection()
                 ? new BoxSelectionHelper(launcher, workspace)
                 : null;
+        mSettingsCache = SettingsCache.INSTANCE.get(workspace.getContext());
+        mPowerManager = workspace.getContext().getSystemService(PowerManager.class);
+        mSupportDoubleTapSleep = workspace.getContext().getResources().getBoolean(
+                R.bool.config_supportDoubleTapSleep);
+        if (mSupportDoubleTapSleep) {
+            mSettingsCache.getListenableRef(DOUBLE_TAP_TO_SLEEP_URI);
+        }
     }
 
     @Override
@@ -231,5 +251,22 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
                 cancelLongPress();
             }
         }
+    }
+
+    @Override
+    public boolean onDoubleTapEvent(MotionEvent event) {
+        if (mSupportDoubleTapSleep
+                && event.getActionMasked() == ACTION_UP
+                && mLongPressState != STATE_PENDING_PARENT_INFORM
+                && mLongPressState != STATE_COMPLETED
+                && mPowerManager != null && doubleTapToSleep()
+                && mSettingsCache.getValue(DOUBLE_TAP_TO_SLEEP_URI)) {
+            mLauncher.onDoubleTapToSleep((int) event.getRawX(), (int) event.getRawY());
+            mPowerManager.goToSleep(SystemClock.uptimeMillis(),
+                    PowerManager.GO_TO_SLEEP_REASON_DOUBLE_TAP, 0);
+            cancelLongPress();
+            return true;
+        }
+        return false;
     }
 }

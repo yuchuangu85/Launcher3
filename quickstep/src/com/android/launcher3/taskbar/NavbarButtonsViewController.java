@@ -78,6 +78,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemProperties;
 import android.provider.Settings;
+import android.util.Log;
 import android.util.Property;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -88,6 +89,7 @@ import android.view.View;
 import android.view.View.OnAttachStateChangeListener;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
@@ -96,6 +98,7 @@ import android.widget.LinearLayout;
 import android.widget.Space;
 
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.LauncherAnimUtils;
@@ -117,6 +120,7 @@ import com.android.launcher3.util.SettingsCache;
 import com.android.launcher3.util.TouchController;
 import com.android.launcher3.util.window.WindowManagerProxy;
 import com.android.launcher3.views.BaseDragLayer;
+import com.android.systemui.animation.ViewRootSync;
 import com.android.systemui.shared.navigationbar.KeyButtonRipple;
 import com.android.systemui.shared.rotation.FloatingRotationButton;
 import com.android.systemui.shared.rotation.RotationButton;
@@ -172,7 +176,7 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
      * Flags where a UI could be over Taskbar surfaces, so the color override should be disabled.
      */
     private static final int FLAGS_ON_BACKGROUND_COLOR_OVERRIDE_DISABLED =
-            FLAG_NOTIFICATION_SHADE_EXPANDED | FLAG_VOICE_INTERACTION_WINDOW_SHOWING;
+            FLAG_NOTIFICATION_SHADE_EXPANDED;
 
     private static final String NAV_BUTTONS_SEPARATE_WINDOW_TITLE = "Taskbar Nav Buttons";
     private static final String SUW_THEME_SYSTEM_PROPERTY = "setupwizard.theme";
@@ -248,6 +252,8 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
 
     // Initialized in init.
     private TaskbarControllers mControllers;
+    private TaskbarInputDeviceMonitor mInputDeviceMonitor;
+    private TaskbarA11yShortcutMonitor mA11yShortcutMonitor;
     private boolean mIsImeRenderingNavButtons;
     private ImageView mA11yButton;
     private ImageView mMoreOptionsButton;
@@ -263,6 +269,8 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
     // Variables for moving nav buttons to a separate window above IME
     private boolean mAreNavButtonsInSeparateWindow = false;
     private BaseDragLayer<TaskbarActivityContext> mSeparateWindowParent; // Initialized in init.
+    private final Context mSeparateWindowContext;
+    private final WindowManager mSeparateWindowManager;
     private final ViewTreeObserver.OnComputeInternalInsetsListener mSeparateWindowInsetsComputer =
             this::onComputeInsetsForSeparateWindow;
     private final RecentsHitboxExtender mHitboxExtender = new RecentsHitboxExtender();
@@ -277,11 +285,15 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
     private @Nullable SafeCloseable mSettingCacheSafeCloseable;
 
     private final boolean mIsUserUnlocked;
+    private boolean mWasImeDocked = false;
+    private int mImeSwitcherButtonGravity = Gravity.CENTER;
 
     public NavbarButtonsViewController(TaskbarActivityContext context,
             @Nullable Context navigationBarPanelContext, NearestTouchFrame navButtonsView,
             Handler handler, TaskbarUiState taskbarUiState) {
         mContext = context;
+        mSeparateWindowContext = mContext.createWindowContext(TYPE_NAVIGATION_BAR_PANEL, null);
+        mSeparateWindowManager = mSeparateWindowContext.getSystemService(WindowManager.class);
         mNavigationBarPanelContext = navigationBarPanelContext;
         mWindowManagerProxy = WindowManagerProxy.INSTANCE.get(mContext);
         mNavButtonsView = navButtonsView;
@@ -320,6 +332,7 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
      */
     public void init(TaskbarControllers controllers) {
         mControllers = controllers;
+        mWasImeDocked = mContext.isImeDocked();
         setupController();
     }
 
@@ -349,10 +362,25 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
                     BUTTON_IME_SWITCH,
                     isThreeButtonNav ? mStartContextualContainer : mEndContextualContainer,
                     mControllers.navButtonController, R.id.ime_switcher);
+            mImeSwitcherButton.addOnLayoutChangeListener(
+                    (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                        notifyImeSwitcherButtonPosition();
+                    });
             // A11y and IME Switcher buttons overlap on phone mode, show only a11y if both visible.
             mPropertyHolders.add(new StatePropertyHolder(mImeSwitcherButton,
                     flags -> (flags & FLAG_IME_SWITCHER_BUTTON_VISIBLE) != 0
-                            && !(isPhoneMode && (flags & FLAG_A11Y_VISIBLE) != 0)));
+                            && !(isPhoneMode && (flags & FLAG_A11Y_VISIBLE) != 0)
+                            && (flags & FLAG_CUEBAR_VISIBLE) == 0));
+        } else {
+            mPropertyHolders.add(new StatePropertyHolder(
+                    mControllers.taskbarDragLayerController.getImeBgTaskbar(),
+
+                    flags -> {
+                        // Transient Taskbar should never hide its background over IME.
+                        if (mContext.isTransientTaskbar()) return true;
+                        // Hide Taskbar background if Taskbar is persistent and IME is docked.
+                        return (flags & FLAG_IME_VISIBLE) == 0 || !mWasImeDocked;
+                    }));
         }
 
         mPropertyHolders.add(new StatePropertyHolder(
@@ -411,6 +439,16 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
         if (alwaysShowButtons) {
             initButtons(mNavButtonContainer, mEndContextualContainer,
                     mControllers.navButtonController);
+            if (enableTaskbarA11yMoreOptionsButton.isTrue()) {
+                mInputDeviceMonitor = new TaskbarInputDeviceMonitor(mContext, (connected) -> {
+                    updateButtonLayoutSpacing();
+                    return kotlin.Unit.INSTANCE;
+                });
+                mA11yShortcutMonitor = new TaskbarA11yShortcutMonitor(mContext, () -> {
+                    updateButtonLayoutSpacing();
+                    return kotlin.Unit.INSTANCE;
+                });
+            }
             updateButtonLayoutSpacing();
             updateStateForFlag(FLAG_SMALL_SCREEN, isPhoneMode);
 
@@ -441,6 +479,14 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
         applyState();
         mPropertyHolders.forEach(StatePropertyHolder::endAnimation);
 
+        if (BubbleBarController.isBubbleBarEnabled()) {
+            mNavButtonsView.addOnLayoutChangeListener(
+                    (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                            onLayoutsUpdated());
+        }
+    }
+
+    private void initSeparateWindowParent() {
         // Initialize things needed to move nav buttons to separate window.
         mSeparateWindowParent = new BaseDragLayer<>(mContext, null, 0) {
             @Override
@@ -457,12 +503,26 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
             }
         };
         mSeparateWindowParent.recreateControllers();
-        if (BubbleBarController.isBubbleBarEnabled()) {
-            mNavButtonsView.addOnLayoutChangeListener(
-                    (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
-                            onLayoutsUpdated()
-            );
-        }
+
+        mSeparateWindowParent.addOnAttachStateChangeListener(new OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View view) {
+                mSeparateWindowParent.getViewTreeObserver().addOnComputeInternalInsetsListener(
+                        mSeparateWindowInsetsComputer);
+                ViewRootSync.synchronizeNextDraw(mContext.getDragLayer(), mSeparateWindowParent,
+                        () -> { });
+                mContext.getDragLayer().removeView(mNavButtonsView);
+                mSeparateWindowParent.addView(mNavButtonsView);
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View view) {
+                mSeparateWindowParent.removeOnAttachStateChangeListener(this);
+                mSeparateWindowParent.getViewTreeObserver().removeOnComputeInternalInsetsListener(
+                        mSeparateWindowInsetsComputer);
+                mSeparateWindowParent = null;
+            }
+        });
     }
 
     private void initButtons(ViewGroup navContainer, ViewGroup endContainer,
@@ -589,6 +649,30 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
         }
     }
 
+    private void notifyImeSwitcherButtonPosition() {
+        if (mImeSwitcherButton != null && mControllers != null
+                && mControllers.navButtonController != null) {
+            int[] location = mImeSwitcherButton.getLocationOnScreen();
+            int screenWidth = mContext.getDeviceProfile().getDeviceProperties().getWidthPx();
+            int screenHeight = mContext.getDeviceProfile().getDeviceProperties().getHeightPx();
+            int gravity = Gravity.BOTTOM;
+
+            if (location[0] + mImeSwitcherButton.getWidth() / 2 < screenWidth / 2) {
+                gravity |= Gravity.LEFT;
+            } else {
+                gravity |= Gravity.RIGHT;
+            }
+            if (location[1] + mImeSwitcherButton.getHeight() / 2 < screenHeight / 2) {
+                gravity = (gravity & ~Gravity.BOTTOM) | Gravity.TOP;
+            }
+
+            if (mImeSwitcherButtonGravity != gravity) {
+                mImeSwitcherButtonGravity = gravity;
+                mControllers.navButtonController.onImeSwitcherButtonLayoutChanged(gravity);
+            }
+        }
+    }
+
     /**
      * Method to determine whether the Navigation Bar is viewable in Setup Wizard
      *
@@ -697,8 +781,17 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
      * Dependencies: Feature flag must be on, AND A11y button must be visible.
      */
     private boolean isMoreOptionsButtonVisible() {
-        return enableTaskbarA11yMoreOptionsButton.isTrue()
-                && isA11yButtonVisible();
+        boolean flagEnabled = enableTaskbarA11yMoreOptionsButton.isTrue();
+        boolean a11yVisible = isA11yButtonVisible();
+        boolean hasMultipleShortcuts = mA11yShortcutMonitor != null
+                && mA11yShortcutMonitor.hasMultipleA11yShortcuts();
+        boolean deviceConnected = mInputDeviceMonitor != null
+                && mInputDeviceMonitor.isKeyboardOrPointerConnected();
+
+        return flagEnabled
+            && a11yVisible
+            && hasMultipleShortcuts
+            && deviceConnected;
     }
 
     /**
@@ -1234,6 +1327,14 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
     }
 
     public void onDestroy() {
+        if (mInputDeviceMonitor != null) {
+            mInputDeviceMonitor.destroy();
+            mInputDeviceMonitor = null;
+        }
+        if (mA11yShortcutMonitor != null) {
+            mA11yShortcutMonitor.destroy();
+            mA11yShortcutMonitor = null;
+        }
         mPropertyHolders.clear();
         if (mFloatingRotationButton != null) {
             mFloatingRotationButton.hide();
@@ -1265,28 +1366,12 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
             return;
         }
 
-        mSeparateWindowParent.addOnAttachStateChangeListener(new OnAttachStateChangeListener() {
-            @Override
-            public void onViewAttachedToWindow(View view) {
-                mSeparateWindowParent.getViewTreeObserver().addOnComputeInternalInsetsListener(
-                        mSeparateWindowInsetsComputer);
-            }
-
-            @Override
-            public void onViewDetachedFromWindow(View view) {
-                mSeparateWindowParent.removeOnAttachStateChangeListener(this);
-                mSeparateWindowParent.getViewTreeObserver().removeOnComputeInternalInsetsListener(
-                        mSeparateWindowInsetsComputer);
-            }
-        });
+        initSeparateWindowParent();
 
         mAreNavButtonsInSeparateWindow = true;
-        mContext.getDragLayer().removeView(mNavButtonsView);
-        mSeparateWindowParent.addView(mNavButtonsView);
         WindowManager.LayoutParams windowLayoutParams = mContext.createDefaultWindowLayoutParams(
                 TYPE_NAVIGATION_BAR_PANEL, NAV_BUTTONS_SEPARATE_WINDOW_TITLE);
-        mContext.addWindowView(mSeparateWindowParent, windowLayoutParams);
-
+        mSeparateWindowManager.addView(mSeparateWindowParent, windowLayoutParams);
     }
 
     /**
@@ -1298,9 +1383,14 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
         }
 
         mAreNavButtonsInSeparateWindow = false;
-        mContext.removeWindowView(mSeparateWindowParent);
+        ViewRootSync.synchronizeNextDraw(mContext.getDragLayer(), mSeparateWindowParent, () -> {
+            if (mSeparateWindowManager != null) {
+                mSeparateWindowManager.removeViewImmediate(mSeparateWindowParent);
+            }
+        });
         mSeparateWindowParent.removeView(mNavButtonsView);
         mContext.getDragLayer().addView(mNavButtonsView);
+
     }
 
     private void onComputeInsetsForSeparateWindow(ViewTreeObserver.InternalInsetsInfo insetsInfo) {
@@ -1315,6 +1405,17 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
     public void onUiControllerChanged() {
         updateNavButtonInAppDisplayProgressForSysui();
         updateNavButtonTranslationY();
+    }
+
+    /**
+     * Called when Ime insets change.
+     */
+    public void onImeInsetChanged(WindowInsets insets) {
+        boolean isImeDocked = mContext.isImeDocked(insets);
+        if (isImeDocked != mWasImeDocked) {
+            mWasImeDocked = isImeDocked;
+            applyState();
+        }
     }
 
     @Override
@@ -1386,9 +1487,19 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
         mHitboxExtender.onAnimationProgressToOverview(alignment);
     }
 
+    // TODO: Can be removed after 26Q2 release.
+    public boolean shouldSkipBubbleBarLocationUpdate(BubbleBarLocation location) {
+        return mControllers.bubbleControllers.isPresent() && location == BubbleBarLocation.DEFAULT
+                && !mControllers.bubbleControllers.get().bubbleBarViewController.hasBubbles();
+    }
+
     /** Adjusts navigation buttons layout accordingly to the bubble bar position. */
     @Override
     public void onBubbleBarLocationUpdated(BubbleBarLocation location) {
+        if (shouldSkipBubbleBarLocationUpdate(location)) {
+            Log.w("NavbarButtonsViewController", "Skipping bubble bar location update.");
+            return;
+        }
         boolean locationUpdated = location != mBubbleBarTargetLocation;
         if (locationUpdated) {
             cancelExistingNavBarAnimation();
@@ -1397,7 +1508,11 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
         }
         mNavButtonContainer.setTranslationX(getNavBarTranslationX(location));
         if (translateImeswitcher3buttonsWithBubble()) {
-            mStartContextualContainer.setTranslationX(getImeSwitcherTranslationX(location));
+            float newXOffset = getImeSwitcherTranslationX(location);
+            if (newXOffset != mStartContextualContainer.getTranslationX()) {
+                mStartContextualContainer.setTranslationX(newXOffset);
+                notifyImeSwitcherButtonPosition();
+            }
         }
         mBubbleBarTargetLocation = location;
         notifyRecentsButtonPosition();
@@ -1406,7 +1521,10 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
     /** Animates navigation buttons accordingly to the bubble bar position. */
     @Override
     public void onBubbleBarLocationAnimated(BubbleBarLocation location) {
-        if (location == mBubbleBarTargetLocation) return;
+        if (location == mBubbleBarTargetLocation || shouldSkipBubbleBarLocationUpdate(location)) {
+            Log.w("NavbarButtonsViewController", "Skipping bubble bar location update.");
+            return;
+        }
         cancelExistingNavBarAnimation();
         mBubbleBarTargetLocation = location;
         int finalX = getNavBarTranslationX(location);
@@ -1468,13 +1586,16 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
         return (int) navBarTargetStartX - mNavButtonContainer.getLeft();
     }
 
-    private float getImeSwitcherTranslationX(BubbleBarLocation location) {
+    @VisibleForTesting
+    float getImeSwitcherTranslationX(BubbleBarLocation location) {
         if (!mContext.isUserSetupComplete()) {
             // Skip additional translations on the nav bar container while in SUW layout
             return 0;
         }
 
-        if (location.isOnLeft(mNavButtonsView.isLayoutRtl())) {
+        boolean isRtl = mNavButtonsView.isLayoutRtl();
+        boolean hasOffset = location.isOnLeft(isRtl) == isRtl;
+        if (!hasOffset) {
             return 0;
         }
 

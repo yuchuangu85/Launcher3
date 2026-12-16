@@ -9,12 +9,17 @@ import android.content.Context;
 import android.content.Intent;
 import android.util.Log;
 
+import com.android.launcher3.backuprestore.LauncherRestoreEventLogger;
+import com.android.launcher3.dagger.LauncherComponentProvider;
 import com.android.launcher3.logging.FileLog;
-import com.android.launcher3.provider.RestoreDbTask;
+import com.android.launcher3.logging.KnownIssuesLogger;
+import com.android.launcher3.provider.RestoreStateManager;
 import com.android.launcher3.util.IntArray;
 import com.android.launcher3.widget.LauncherWidgetHolder;
 
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 
 public class AppWidgetsRestoredReceiver extends BroadcastReceiver {
 
@@ -41,9 +46,13 @@ public class AppWidgetsRestoredReceiver extends BroadcastReceiver {
                 FileLog.d(TAG, "onReceive: Valid Widget IDs received."
                         + " old IDs=" + Arrays.toString(oldIds)
                         + ", new IDs=" + Arrays.toString(newIds));
-                if (!RestoreDbTask.isPending(context)) {
-                    FileLog.w(TAG, "onReceive: Restored App Widget Ids received but Launcher"
-                            + " restore is not pending. New widget Ids might not get restored.");
+                final LauncherRestoreEventLogger restoreEventLogger =
+                        LauncherComponentProvider.get(context).getRestoreEventLogger();
+                if (hasDuplicates(oldIds) || hasDuplicates(newIds)) {
+                    KnownIssuesLogger.INSTANCE.logWidgetIdMapDuplicate(restoreEventLogger);
+                }
+                if (!RestoreStateManager.isPending(context)) {
+                    KnownIssuesLogger.INSTANCE.logWidgetIdMapLate(restoreEventLogger);
                 }
             } else {
                 Log.e(TAG, "onReceive: Invalid widget ids received for Launcher"
@@ -52,5 +61,18 @@ public class AppWidgetsRestoredReceiver extends BroadcastReceiver {
                         + ", oldIds=" + Arrays.toString(oldIds));
             }
         }
+    }
+
+    private static boolean hasDuplicates(int[] array) {
+        if (array == null || array.length <= 1) {
+            return false;
+        }
+        Set<Integer> set = new HashSet<>(array.length);
+        for (int id : array) {
+            if (!set.add(id)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

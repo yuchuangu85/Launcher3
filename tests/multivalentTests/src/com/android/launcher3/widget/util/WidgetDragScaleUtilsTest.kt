@@ -15,7 +15,6 @@
  */
 package com.android.launcher3.widget.util
 
-import android.content.Context
 import android.graphics.Point
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
@@ -25,12 +24,13 @@ import com.android.launcher3.R
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.util.TestActivityContext
 import com.google.common.truth.Truth.assertThat
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito
+import org.mockito.kotlin.any
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.spy
 import org.mockito.kotlin.whenever
@@ -48,14 +48,19 @@ class WidgetDragScaleUtilsTest {
         itemInfo = ItemInfo()
 
         deviceProfile =
-            Mockito.spy(LauncherAppState.getIDP(context).getDeviceProfile(context).copy())
+            Mockito.spy(LauncherAppState.getIDP(context).getDeviceProfile(context).deepCopy())
 
-        doReturn(0.8f).whenever(deviceProfile).getWorkspaceSpringLoadScale(any(Context::class.java))
+        doReturn(0.8f).whenever(deviceProfile).getWorkspaceSpringLoadScale(any())
         deviceProfile.workspaceProfile =
             deviceProfile.workspaceProfile.copy(
                 cellLayoutBorderSpacePx = Point(CELL_SPACING, CELL_SPACING)
             )
         deviceProfile.workspaceProfile.widgetPadding.setEmpty()
+    }
+
+    @After
+    fun tearDown() {
+        Mockito.reset(deviceProfile)
     }
 
     @Test
@@ -140,13 +145,13 @@ class WidgetDragScaleUtilsTest {
             )
 
         val effectiveWidthPx = draggedViewWidthPx + finalScalePx
-        val scaleFactor = (draggedViewWidthPx + finalScalePx) / draggedViewWidthPx
+        val scaleFactor = effectiveWidthPx / draggedViewWidthPx
         val effectiveHeightPx = scaleFactor * draggedViewHeightPx
         // Both original height and width were smaller than min size, scaling them down below min
         // size would have made them not visible under the finger. Here, as expected, widget is
         // at least as large as min size.
-        assertThat(effectiveWidthPx).isAtLeast(minSizePx)
-        assertThat(effectiveHeightPx).isAtLeast(minSizePx)
+        assertThat(Math.round(effectiveWidthPx)).isAtLeast(minSizePx)
+        assertThat(Math.round(effectiveHeightPx)).isAtLeast(minSizePx)
     }
 
     companion object {

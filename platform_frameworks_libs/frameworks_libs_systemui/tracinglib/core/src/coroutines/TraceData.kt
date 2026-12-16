@@ -18,11 +18,9 @@
 
 package com.android.app.tracing.coroutines
 
+import android.annotation.SuppressLint
 import android.os.Trace
-import com.android.app.tracing.beginSlice
-import com.android.app.tracing.coroutines.DebugSysProps.coroutineTracingEnabled
-import com.android.app.tracing.endSlice
-import com.android.systemui.util.Compile
+import com.android.app.tracing.coroutines.TracingProperties.coroutineTracingEnabled
 import java.util.ArrayDeque
 import kotlin.contracts.ExperimentalContracts
 import kotlin.math.max
@@ -40,7 +38,7 @@ internal typealias TraceSection = String
 @PublishedApi
 internal class TraceDataThreadLocal : ThreadLocal<TraceStorage?>() {
     override fun initialValue(): TraceStorage? {
-        return if (Compile.IS_DEBUG && coroutineTracingEnabled) {
+        return if (coroutineTracingEnabled) {
             TraceStorage()
         } else {
             null
@@ -156,6 +154,67 @@ internal class TraceStorage() {
 }
 
 /**
+ * Writes a trace message to indicate that a given section of code has begun running __on the
+ * current thread__. This must be followed by a corresponding call to [endSlice] in a reasonably
+ * short amount of time __on the same thread__ (i.e. _before_ the thread becomes idle again and
+ * starts running other, unrelated work).
+ *
+ * Calls to [beginSlice] and [endSlice] may be nested, and they will render in Perfetto as follows:
+ * ```
+ * Thread #1 | [==========================]
+ *           |       [==============]
+ *           |           [====]
+ * ```
+ *
+ * This function is provided for convenience to wrap a call to [Trace.traceBegin], which is more
+ * verbose to call than [Trace.beginSection], but has the added benefit of not throwing an
+ * [IllegalArgumentException] if the provided string is longer than 127 characters. We use the term
+ * "slice" instead of "section" to be consistent with Perfetto.
+ *
+ * # Avoiding malformed traces
+ *
+ * Improper usage of this API will lead to malformed traces with long slices that sometimes never
+ * end. This will look like the following:
+ * ```
+ * Thread #1 | [===================================================================== ...
+ *           |       [==============]         [====================================== ...
+ *           |           [=======]              [======]       [===================== ...
+ *           |                                                       [=======]
+ * ```
+ *
+ * To avoid this, [beginSlice] and [endSlice] should never be called from `suspend` blocks (instead,
+ * use [traceCoroutine] for tracing suspending functions). While it would be technically okay to
+ * call from a suspending function if that function were to only wrap non-suspending blocks with
+ * [beginSlice] and [endSlice], doing so is risky because suspend calls could be mistakenly added to
+ * that block as the code is refactored.
+ *
+ * Additionally, it is _not_ okay to call [beginSlice] when registering a callback and match it with
+ * a call to [endSlice] inside that callback, even if the callback runs on the same thread. Doing so
+ * would cause malformed traces because the [beginSlice] wasn't closed before the thread became idle
+ * and started running unrelated work.
+ *
+ * @param name The name of the code section to appear in the trace
+ * @see endSlice
+ * @see traceCoroutine
+ */
+@SuppressLint("UnclosedTrace")
+private fun beginSlice(traceTag: Long = Trace.TRACE_TAG_APP, name: String) {
+    Trace.traceBegin(traceTag, name)
+}
+
+/**
+ * Writes a trace message to indicate that a given section of code has ended. This call must be
+ * preceded by a corresponding call to [beginSlice]. See [beginSlice] for important information
+ * regarding usage.
+ *
+ * @see beginSlice
+ * @see traceCoroutine
+ */
+private fun endSlice(traceTag: Long = Trace.TRACE_TAG_APP) {
+    Trace.traceEnd(traceTag)
+}
+
+/**
  * Used for storing trace sections so that they can be added and removed from the currently running
  * thread when the coroutine is suspended and resumed.
  *
@@ -216,7 +275,7 @@ internal class TraceData(
         strictModeCheck()
         // Should never happen, but we should be defensive rather than crash the whole application
         slices.let {
-            if (it != null && !it.isEmpty()) {
+            if (!it.isNullOrEmpty()) {
                 it.pop()
                 endSlice()
                 return true

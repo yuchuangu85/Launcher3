@@ -22,7 +22,8 @@ import static com.android.launcher3.states.RotationHelper.deltaRotation;
 import static com.android.launcher3.touch.PagedOrientationHandler.MATRIX_POST_TRANSLATE;
 import static com.android.quickstep.util.RecentsOrientedState.postDisplayRotation;
 import static com.android.quickstep.util.RecentsOrientedState.preDisplayRotation;
-import static com.android.wm.shell.Flags.enableFlexibleTwoAppSplit;
+import static com.android.window.flags.Flags.enableRectMaximizedWindows;
+import static com.android.wm.shell.Flags.splitTighterInnerCornerRadius;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_BOTTOM_OR_RIGHT;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_TOP_OR_LEFT;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_UNDEFINED;
@@ -50,10 +51,11 @@ import com.android.launcher3.util.TraceHelper;
 import com.android.quickstep.BaseActivityInterface;
 import com.android.quickstep.BaseContainerInterface;
 import com.android.quickstep.DesktopFullscreenDrawParams;
-import com.android.quickstep.FallbackWindowInterface;
 import com.android.quickstep.FullscreenDrawParams;
+import com.android.quickstep.RecentsSurfaceInterface;
 import com.android.quickstep.TaskAnimationManager;
 import com.android.quickstep.util.SurfaceTransaction.SurfaceProperties;
+import com.android.systemui.shared.recents.model.Task;
 import com.android.systemui.shared.recents.model.ThumbnailData;
 import com.android.systemui.shared.recents.utilities.PreviewPositionHelper;
 import com.android.wm.shell.shared.split.SplitBounds;
@@ -102,6 +104,7 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
     public final AnimatedFloat taskSecondaryTranslation = new AnimatedFloat();
     public final AnimatedFloat taskGridTranslationX = new AnimatedFloat();
     public final AnimatedFloat taskGridTranslationY = new AnimatedFloat();
+    private float mWindowCornerRadius;
 
     // Carousel properties
     public final AnimatedFloat carouselScale = new AnimatedFloat();
@@ -140,12 +143,20 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
                 () -> new RecentsOrientedState(context, sizeStrategy));
         mOrientationState.setGestureActive(true);
         mCurrentFullscreenParams = mIsDesktopTask
-                ? new DesktopFullscreenDrawParams(context)
+                ? createDesktopFullscreenDrawParams(context)
                 : new FullscreenDrawParams(context);
         mOrientationStateId = mOrientationState.getStateId();
         Resources resources = context.getResources();
         mIsRecentsRtl = mOrientationState.getOrientationHandler().getRecentsRtlSetting(resources);
         carouselScale.value = 1f;
+    }
+
+    private DesktopFullscreenDrawParams createDesktopFullscreenDrawParams(Context context) {
+        if (enableRectMaximizedWindows()) {
+            return new DesktopFullscreenDrawParams(
+                    context, /* windowCornerRadiusProvider= */ c -> mWindowCornerRadius);
+        }
+        return new DesktopFullscreenDrawParams(context);
     }
 
     /**
@@ -240,8 +251,12 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
      * in split screen
      *
      * @param splitInfo set to {@code null} when not in staged split mode
+     * @param task set to {@code null} when not in a desk
      */
-    public void setPreview(RemoteAnimationTarget runningTarget, SplitBounds splitInfo) {
+    public void setPreview(
+            RemoteAnimationTarget runningTarget,
+            @Nullable SplitBounds splitInfo,
+            @Nullable Task task) {
         mSplitBounds = splitInfo;
         if (mSplitBounds == null) {
             setPreviewBounds(
@@ -254,11 +269,10 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
             setPreviewBounds(runningTarget.screenSpaceBounds, runningTarget.contentInsets);
             mSplitPosition = runningTarget.taskId == splitInfo.leftTopTaskId
                     ? SPLIT_POSITION_TOP_OR_LEFT : SPLIT_POSITION_BOTTOM_OR_RIGHT;
-            if (enableFlexibleTwoAppSplit()) {
-                mPositionHelper.setSplitBounds(mSplitBounds, mSplitPosition);
-            }
+            mPositionHelper.setSplitBounds(mSplitBounds, mSplitPosition);
         }
         calculateTaskSize();
+        setWindowCornerRadius(task != null ? task.cornerRadius : runningTarget.cornerRadius);
     }
 
     /**
@@ -271,6 +285,15 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
 
         mThumbnailPosition.set(bounds);
         mLayoutValid = false;
+    }
+
+    private void setWindowCornerRadius(float windowCornerRadius) {
+        if (!enableRectMaximizedWindows()) {
+            return;
+        }
+
+        mWindowCornerRadius = windowCornerRadius;
+        mCurrentFullscreenParams.updateCornerRadius(mContext);
     }
 
     /**
@@ -540,9 +563,21 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
     @Override
     public void onBuildTargetParams(
             SurfaceProperties builder, RemoteAnimationTarget app, TransformParams params) {
-        builder.setMatrix(mMatrix)
-                .setWindowCrop(mTmpCropRect)
-                .setCornerRadius(getCurrentCornerRadius());
+        builder.setMatrix(mMatrix).setWindowCrop(mTmpCropRect);
+
+        float windowRadius = getCurrentCornerRadius();
+        if (splitTighterInnerCornerRadius() && mSplitBounds != null) {
+            float dividerRadius = getCurrentDividerInnerCornerRadius();
+            boolean isTopLeft = mSplitPosition == SPLIT_POSITION_TOP_OR_LEFT;
+            float[] radii = SplitCornerRadiusUtil.INSTANCE.getSplitCornerRadii(
+                    !mSplitBounds.appsStackedVertically, isTopLeft, windowRadius, dividerRadius);
+
+            // Note: Framework expects radii in order [TL, TR, BL, BR],
+            // but SplitCornerRadiusUtil returns them clockwise [TL, TR, BR, BL].
+            builder.setCornerRadius(radii[0], radii[1], radii[3], radii[2]);
+        } else {
+            builder.setCornerRadius(windowRadius);
+        }
 
         if (mDrawsBelowRecents == null && mDrawAboveOtherApps == null) {
             // No reordering will be enforced.
@@ -560,7 +595,7 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
             baseLayer += 1000;
         }
         SurfaceControl overviewOverlay;
-        if (mSizeStrategy instanceof FallbackWindowInterface windowInterface
+        if (mSizeStrategy instanceof RecentsSurfaceInterface windowInterface
                 && (overviewOverlay = windowInterface.getOverviewOverlay()) != null
                 && app.taskInfo.getActivityType() != ACTIVITY_TYPE_HOME) {
             // the Overview surface will live on the overviewOverlayLayer meaning that we
@@ -576,7 +611,19 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
      * TaskView
      */
     public float getCurrentCornerRadius() {
-        float visibleRadius = mCurrentFullscreenParams.getCurrentCornerRadius();
+        return getCornerRadiusForValue(mCurrentFullscreenParams.getCurrentCornerRadius());
+    }
+
+    /**
+     * Returns the divider corner radius that should be applied to the target so that it matches
+     * the TaskView
+     */
+    float getCurrentDividerInnerCornerRadius() {
+        return getCornerRadiusForValue(
+                mCurrentFullscreenParams.getCurrentDividerInnerCornerRadius());
+    }
+
+    private float getCornerRadiusForValue(float visibleRadius) {
         mTempPoint[0] = visibleRadius;
         mTempPoint[1] = 0;
         mInversePositionMatrix.mapVectors(mTempPoint);

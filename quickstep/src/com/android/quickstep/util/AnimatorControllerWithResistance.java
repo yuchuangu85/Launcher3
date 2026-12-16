@@ -17,6 +17,7 @@ package com.android.quickstep.util;
 
 import static com.android.app.animation.Interpolators.DECELERATE;
 import static com.android.app.animation.Interpolators.LINEAR;
+import static com.android.launcher3.Flags.updateTrackpadGestureOverviewTransition;
 import static com.android.quickstep.views.RecentsView.RECENTS_SCALE_PROPERTY;
 import static com.android.quickstep.views.RecentsView.TASK_SECONDARY_TRANSLATION;
 
@@ -47,17 +48,20 @@ import com.android.quickstep.views.RecentsView;
 public class AnimatorControllerWithResistance {
 
     private enum RecentsResistanceParams {
-        FROM_APP(0.75f, 0.5f, 1f, false),
-        FROM_APP_TABLET(1f, 0.7f, 1f, true),
-        FROM_OVERVIEW(1f, 0.75f, 0.5f, false),
-        FROM_HOME(1f, 0.85f, 0.5f, false);
+        FROM_APP(0.75f, 0.5f, 1f, false, 1f),
+        FROM_APP_TABLET(1f, 0.7f, 1f, true, 1f),
+        FROM_APP_TRACKPAD(1f, 0.95f, 0f, true, 0.03f),
+        FROM_OVERVIEW(1f, 0.75f, 0.5f, false, 1f),
+        FROM_OVERVIEW_DESKTOP(1f, 0.95f, 0.15f, false, 1f),
+        FROM_HOME(1f, 0.85f, 0.5f, false, 1f);
 
         RecentsResistanceParams(float scaleStartResist, float scaleMaxResist,
-                float translationFactor, boolean stopScalingAtTop) {
+                float translationFactor, boolean stopScalingAtTop, float dampingMultiplier) {
             this.scaleStartResist = scaleStartResist;
             this.scaleMaxResist = scaleMaxResist;
             this.translationFactor = translationFactor;
             this.stopScalingAtTop = stopScalingAtTop;
+            this.dampingMultiplier = dampingMultiplier;
         }
 
         /**
@@ -81,6 +85,11 @@ public class AnimatorControllerWithResistance {
          * non-scaled version of TaskView's top.
          */
         public final boolean stopScalingAtTop;
+
+        /**
+         * How quickly the resistance ramps up against finger travel.
+         */
+        public final float dampingMultiplier;
     }
 
     private static final TimeInterpolator RECENTS_SCALE_RESIST_INTERPOLATOR = DECELERATE;
@@ -90,15 +99,19 @@ public class AnimatorControllerWithResistance {
 
     private final AnimatorPlaybackController mNormalController;
     private final AnimatorPlaybackController mResistanceController;
+    private float mDampingMultiplier = 1f;
 
     // Initialize to -1 so the first 0 gets applied.
     private float mLastNormalProgress = -1;
     private float mLastResistProgress;
 
     public AnimatorControllerWithResistance(AnimatorPlaybackController normalController,
-            AnimatorPlaybackController resistanceController) {
+            AnimatorPlaybackController resistanceController, float dampingMultiplier) {
         mNormalController = normalController;
         mResistanceController = resistanceController;
+        if (updateTrackpadGestureOverviewTransition()) {
+            mDampingMultiplier = dampingMultiplier;
+        }
     }
 
     public AnimatorPlaybackController getNormalController() {
@@ -119,7 +132,8 @@ public class AnimatorControllerWithResistance {
         if (maxProgress <= 1) {
             return;
         }
-        float resistProgress = progress <= 1 ? 0 : Utilities.getProgress(progress, 1, maxProgress);
+        float resistProgress = progress <= 1 ? 0
+                : Utilities.getProgress(progress, 1, maxProgress) * mDampingMultiplier;
         if (resistProgress != mLastResistProgress) {
             mLastResistProgress = resistProgress;
             mResistanceController.setPlayFraction(resistProgress);
@@ -156,9 +170,9 @@ public class AnimatorControllerWithResistance {
                 scaleProperty,
                 translationTarget,
                 translationProperty,
-                /* runningOverHome= */ false);
+                /* runningOverHome= */ false,
+                /* isTrackpad */ false);
     }
-
 
     /**
      * Applies resistance to recents when swiping up past its target position.
@@ -172,6 +186,7 @@ public class AnimatorControllerWithResistance {
      * @param translationTarget The target for the translationProperty.
      * @param translationProperty Animate the value to change the translation of the recents view.
      * @param runningOverHome Whether to use {@link RecentsResistanceParams#FROM_HOME}
+     * @param isTrackpad Whether to use {@link RecentsResistanceParams#FROM_APP_TRACKPAD}
      */
     public static <SCALE, TRANSLATION> AnimatorControllerWithResistance createForRecents(
             AnimatorPlaybackController normalController,
@@ -182,7 +197,8 @@ public class AnimatorControllerWithResistance {
             FloatProperty<SCALE> scaleProperty,
             TRANSLATION translationTarget,
             FloatProperty<TRANSLATION> translationProperty,
-            boolean runningOverHome) {
+            boolean runningOverHome,
+            boolean isTrackpad) {
         RecentsParams<SCALE, TRANSLATION> params = new RecentsParams<>(
                 context,
                 recentsOrientedState,
@@ -191,10 +207,22 @@ public class AnimatorControllerWithResistance {
                 scaleProperty,
                 translationTarget,
                 translationProperty,
-                runningOverHome ? RecentsResistanceParams.FROM_HOME : null);
+                getRecentsResistanceParam(runningOverHome, isTrackpad));
         PendingAnimation resistAnim = createRecentsResistanceAnim(params);
         AnimatorPlaybackController resistanceController = resistAnim.createPlaybackController();
-        return new AnimatorControllerWithResistance(normalController, resistanceController);
+        AnimatorControllerWithResistance controller = new AnimatorControllerWithResistance(
+                normalController, resistanceController, params.resistanceParams.dampingMultiplier);
+        return controller;
+    }
+
+    private static RecentsResistanceParams getRecentsResistanceParam(
+            boolean runningOverHome, boolean isTrackpad) {
+        if (runningOverHome) {
+            return RecentsResistanceParams.FROM_HOME;
+        } else if (updateTrackpadGestureOverviewTransition() && isTrackpad) {
+            return RecentsResistanceParams.FROM_APP_TRACKPAD;
+        }
+        return null;
     }
 
     /**
@@ -262,9 +290,14 @@ public class AnimatorControllerWithResistance {
     /**
      * Helper method to update or create a PendingAnimation suitable for animating
      * a RecentsView interaction that started from the overview state.
+     *
+     * @param launcher       The Quickstep Launcher activity instance.
+     * @param resistanceAnim Optional pending animation to update with resistance parameters.
+     * @param isDesktopMode  Whether to use a stiffer resistance profile for rejected desktop home
+     *                       gestures.
      */
     public static PendingAnimation createRecentsResistanceFromOverviewAnim(
-            Launcher launcher, @Nullable PendingAnimation resistanceAnim) {
+            Launcher launcher, @Nullable PendingAnimation resistanceAnim, boolean isDesktopMode) {
         RecentsView recentsView = launcher.getOverviewPanel();
         RecentsParams params = new RecentsParams(
                         launcher,
@@ -274,7 +307,8 @@ public class AnimatorControllerWithResistance {
                         RECENTS_SCALE_PROPERTY,
                         recentsView,
                         TASK_SECONDARY_TRANSLATION,
-                        RecentsResistanceParams.FROM_OVERVIEW)
+                        isDesktopMode ? RecentsResistanceParams.FROM_OVERVIEW_DESKTOP
+                            : RecentsResistanceParams.FROM_OVERVIEW)
                 .setResistAnim(resistanceAnim)
                 .setStartScale(recentsView.getScaleX());
         return createRecentsResistanceAnim(params);

@@ -84,4 +84,26 @@ class AllAppsListTest {
             assertEquals(2, appsList.data.size)
         }
     }
+
+    @Test
+    fun updatePackage_handles_duplicate_components() {
+        TestUtil.runOnExecutorSync(MODEL_EXECUTOR) {
+            val launcherApps = context.spyService(LauncherApps::class.java)
+            val allApps = launcherApps.getActivityList(TEST_PACKAGE, user)
+
+            // Create a list with duplicate activities
+            val duplicateList = listOf(allApps[0], allApps[0])
+
+            doReturn(duplicateList)
+                .whenever(launcherApps)
+                .getActivityList(TEST_PACKAGE, user)
+
+            // Verifies that Collectors.toMap does not throw an IllegalStateException
+            // when encountering duplicate keys.
+            appsList.updatePackage(context, TEST_PACKAGE, user)
+
+            // Verify that only one instance was added to the data list
+            assertEquals(1, appsList.data.size)
+        }
+    }
 }

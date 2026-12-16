@@ -15,6 +15,8 @@
  */
 package com.android.launcher3.taskbar
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Insets
@@ -42,7 +44,6 @@ import android.view.WindowInsets.Type.navigationBars
 import android.view.WindowInsets.Type.systemGestures
 import android.view.WindowInsets.Type.tappableElement
 import android.view.WindowManager
-import android.view.WindowManager.LayoutParams.TYPE_VOICE_INTERACTION
 import androidx.annotation.VisibleForTesting
 import androidx.core.graphics.toRegion
 import com.android.app.tracing.traceSection
@@ -51,20 +52,21 @@ import com.android.launcher3.DeviceProfile
 import com.android.launcher3.anim.AlphaUpdateListener
 import com.android.launcher3.folder.Folder
 import com.android.launcher3.taskbar.TaskbarControllers.LoggableTaskbarController
-import com.android.launcher3.taskbar.TaskbarInsetsController.DebugTouchableRegion.Companion.CUEBAR_IN_WINDOW
-import com.android.launcher3.taskbar.TaskbarInsetsController.DebugTouchableRegion.Companion.DEFAULT_TOUCH_REGION
-import com.android.launcher3.taskbar.TaskbarInsetsController.DebugTouchableRegion.Companion.DRAG_LAYER_INVISIBLE
-import com.android.launcher3.taskbar.TaskbarInsetsController.DebugTouchableRegion.Companion.FULLSCREEN_TASKBAR_WINDOW
-import com.android.launcher3.taskbar.TaskbarInsetsController.DebugTouchableRegion.Companion.ICONS_INVISIBLE
-import com.android.launcher3.taskbar.TaskbarInsetsController.DebugTouchableRegion.Companion.PHONE_MODE
-import com.android.launcher3.taskbar.TaskbarInsetsController.DebugTouchableRegion.Companion.SYSTEM_DRAG_IN_PROGRESS
-import com.android.launcher3.taskbar.TaskbarInsetsController.DebugTouchableRegion.Companion.SYSTEM_DRAG_TO_TASKBAR_IN_PROGRESS
-import com.android.launcher3.taskbar.TaskbarInsetsController.DebugTouchableRegion.Companion.SYSTEM_DRAG_TO_TASKBAR_WITH_FOLDER_IN_PROGRESS
-import com.android.launcher3.taskbar.TaskbarInsetsController.DebugTouchableRegion.Companion.SYSTEM_DRAG_TO_TASKBAR_WITH_OVERFLOW_IN_PROGRESS
-import com.android.launcher3.taskbar.TaskbarInsetsController.DebugTouchableRegion.Companion.TRANSIENT_IN_OVERVIEW
-import com.android.launcher3.taskbar.TaskbarInsetsController.DebugTouchableRegion.Companion.UI_CONTROLLER_UNTOUCHABLE
+import com.android.launcher3.taskbar.TaskbarInsetsController.CachedTouchableRegion.Companion.CUEBAR_IN_WINDOW
+import com.android.launcher3.taskbar.TaskbarInsetsController.CachedTouchableRegion.Companion.DEFAULT_TOUCH_REGION
+import com.android.launcher3.taskbar.TaskbarInsetsController.CachedTouchableRegion.Companion.DRAG_LAYER_INVISIBLE
+import com.android.launcher3.taskbar.TaskbarInsetsController.CachedTouchableRegion.Companion.FULLSCREEN_TASKBAR_WINDOW
+import com.android.launcher3.taskbar.TaskbarInsetsController.CachedTouchableRegion.Companion.ICONS_INVISIBLE
+import com.android.launcher3.taskbar.TaskbarInsetsController.CachedTouchableRegion.Companion.PHONE_MODE
+import com.android.launcher3.taskbar.TaskbarInsetsController.CachedTouchableRegion.Companion.SYSTEM_DRAG_IN_PROGRESS
+import com.android.launcher3.taskbar.TaskbarInsetsController.CachedTouchableRegion.Companion.SYSTEM_DRAG_TO_TASKBAR_IN_PROGRESS
+import com.android.launcher3.taskbar.TaskbarInsetsController.CachedTouchableRegion.Companion.SYSTEM_DRAG_TO_TASKBAR_WITH_FOLDER_IN_PROGRESS
+import com.android.launcher3.taskbar.TaskbarInsetsController.CachedTouchableRegion.Companion.SYSTEM_DRAG_TO_TASKBAR_WITH_OVERFLOW_IN_PROGRESS
+import com.android.launcher3.taskbar.TaskbarInsetsController.CachedTouchableRegion.Companion.TRANSIENT_IN_OVERVIEW
+import com.android.launcher3.taskbar.TaskbarInsetsController.CachedTouchableRegion.Companion.UI_CONTROLLER_UNTOUCHABLE
 import com.android.launcher3.testing.shared.ResourceUtils
 import com.android.launcher3.util.Executors
+import com.android.launcher3.util.RunnableList
 import com.android.wm.shell.Flags
 import java.io.PrintWriter
 import kotlin.jvm.optionals.getOrNull
@@ -95,7 +97,17 @@ class TaskbarInsetsController(val context: TaskbarActivityContext) : LoggableTas
             context,
             this::onTaskbarOrBubblebarWindowHeightOrInsetsChanged,
         )
-    @VisibleForTesting val debugTouchableRegion = DebugTouchableRegion()
+    @VisibleForTesting val cachedTouchableRegion = CachedTouchableRegion()
+
+    private var layoutCalled = false
+    private val relayoutRunnable = Runnable {
+        if (layoutCalled) return@Runnable
+        layoutCalled = true
+        context.dragLayer.requestLayout()
+        context.mainThreadHandler.post { layoutCalled = false }
+    }
+    private var lastSubscribedList: RunnableList? = null
+    private var wasFullscreen = false
 
     // Initialized in init.
     private lateinit var controllers: TaskbarControllers
@@ -144,45 +156,9 @@ class TaskbarInsetsController(val context: TaskbarActivityContext) : LoggableTas
                 }
             }
 
-            val bubbleControllers = controllers.bubbleControllers.getOrNull()
-            val taskbarTouchableHeight = taskbarStashController.touchableHeight
-            // reset touch bounds
-            defaultTouchableRegion.setEmpty()
-            // when the shade is expanded, it takes the touches
-            val validShadeState =
-                !context.isNotificationShadeExpanded ||
-                    context.isTaskbarTouchableBehindNotificationShade()
-            if (bubbleControllers != null && validShadeState) {
-                val bubbleBarViewController = bubbleControllers.bubbleBarViewController
-                val isBubbleBarVisible =
-                    if (Flags.fixBubbleInsetsWhenInvisible()) {
-                        bubbleBarViewController.isBubbleBarAndContainerVisible
-                    } else {
-                        bubbleControllers.bubbleStashController.isBubbleBarVisible()
-                    }
-                val isAnimatingNewBubble = bubbleBarViewController.isAnimatingNewBubble
-                // if bubble bar is visible or animating new bubble, add bar bounds to the touch
-                // region
-                if (isBubbleBarVisible || isAnimatingNewBubble) {
-                    defaultTouchableRegion.addBoundsToRegion(
-                        bubbleBarViewController.bubbleBarBounds
-                    )
-                    defaultTouchableRegion.addBoundsToRegion(bubbleBarViewController.flyoutBounds)
-                }
-            }
-            if (
-                validShadeState &&
-                    (taskbarStashController.isInApp ||
-                        controllers.uiController.isInOverviewUi ||
-                        context.showDesktopTaskbarForFreeformDisplay())
-            ) {
-                // only add the taskbar touch region if not on home, and when taskbar is not shown
-                // on home
-                val bottom = windowLayoutParams.height
-                val top = bottom - taskbarTouchableHeight
-                val right = context.deviceProfile.deviceProperties.widthPx
-                defaultTouchableRegion.addBoundsToRegion(Rect(/* left= */ 0, top, right, bottom))
-            }
+            updateDefaultTouchableRegion()
+
+            val contentHeight = controllers.taskbarStashController.contentHeightToReportToApps
 
             // Pre-calculate insets for different providers across different rotations for this
             // gravity
@@ -190,15 +166,78 @@ class TaskbarInsetsController(val context: TaskbarActivityContext) : LoggableTas
                 // Add insets for navbar rotated params
                 val layoutParams = windowLayoutParams.paramsForRotation[rotation]
                 for (provider in layoutParams.providedInsets) {
-                    setProviderInsets(provider, layoutParams.gravity, rotation)
+                    setProviderInsets(
+                        provider,
+                        contentHeight,
+                        tappableHeight,
+                        layoutParams.gravity,
+                        rotation,
+                    )
                 }
             }
             // Also set the parent providers (i.e. not in paramsForRotation).
             for (provider in windowLayoutParams.providedInsets) {
-                setProviderInsets(provider, windowLayoutParams.gravity, context.display.rotation)
+                setProviderInsets(
+                    provider,
+                    contentHeight,
+                    tappableHeight,
+                    windowLayoutParams.gravity,
+                    context.display.rotation,
+                )
             }
-            context.notifyUpdateLayoutParams()
+
+            val sharedState = controllers.sharedState
+            val reportedInsetsChanged =
+                (sharedState?.lastTappableHeightReportedToApps != tappableHeight) or
+                    (sharedState?.lastContentHeightReportedToApps != contentHeight)
+            sharedState?.lastTappableHeightReportedToApps = tappableHeight
+            sharedState?.lastContentHeightReportedToApps = contentHeight
+
+            context.notifyUpdateLayoutParams(reportedInsetsChanged)
         }
+
+    public fun updateDefaultTouchableRegion() {
+        val bubbleControllers = controllers.bubbleControllers.getOrNull()
+        val taskbarStashController = controllers.taskbarStashController
+        val taskbarTouchableHeight = taskbarStashController.touchableHeight
+        // reset touch bounds
+        defaultTouchableRegion.setEmpty()
+        // when the shade is expanded, it takes the touches
+        if (
+            context.isNotificationShadeExpanded &&
+                !context.isTaskbarTouchableBehindNotificationShade()
+        ) {
+            return
+        }
+        if (bubbleControllers != null) {
+            val bubbleBarViewController = bubbleControllers.bubbleBarViewController
+            val isBubbleBarVisible =
+                if (Flags.fixBubbleInsetsWhenInvisible()) {
+                    bubbleBarViewController.isBubbleBarAndContainerVisible
+                } else {
+                    bubbleControllers.bubbleStashController.isBubbleBarVisible()
+                }
+            val isAnimatingNewBubble = bubbleBarViewController.isAnimatingNewBubble
+            // if bubble bar is visible or animating new bubble, add bar bounds to the touch
+            // region
+            if (isBubbleBarVisible || isAnimatingNewBubble) {
+                defaultTouchableRegion.addBoundsToRegion(bubbleBarViewController.bubbleBarBounds)
+                defaultTouchableRegion.addBoundsToRegion(bubbleBarViewController.flyoutBounds)
+            }
+        }
+        if (
+            taskbarStashController.isInApp ||
+                controllers.uiController.isInOverviewUi ||
+                context.showDesktopTaskbarForFreeformDisplay()
+        ) {
+            // only add the taskbar touch region if not on home, and when taskbar is not shown
+            // on home
+            val bottom = windowLayoutParams.height
+            val top = bottom - taskbarTouchableHeight
+            val right = context.deviceProfile.deviceProperties.widthPx
+            defaultTouchableRegion.addBoundsToRegion(Rect(/* left= */ 0, top, right, bottom))
+        }
+    }
 
     /**
      * This is for when ENABLE_TASKBAR_NO_RECREATION is enabled. We generate one instance of
@@ -246,9 +285,13 @@ class TaskbarInsetsController(val context: TaskbarActivityContext) : LoggableTas
         )
     }
 
-    private fun setProviderInsets(provider: InsetsFrameProvider, gravity: Int, endRotation: Int) {
-        val contentHeight = controllers.taskbarStashController.contentHeightToReportToApps
-        val tappableHeight = controllers.taskbarStashController.tappableHeightToReportToApps
+    private fun setProviderInsets(
+        provider: InsetsFrameProvider,
+        contentHeight: Int,
+        tappableHeight: Int,
+        gravity: Int,
+        endRotation: Int,
+    ) {
         val res = context.resources
         if (provider.type == navigationBars()) {
             provider.insetsSize = getInsetsForGravityWithCutout(contentHeight, gravity, endRotation)
@@ -264,7 +307,7 @@ class TaskbarInsetsController(val context: TaskbarActivityContext) : LoggableTas
                     )
                 val isPinnedTaskbar =
                     context.deviceProfile.deviceProperties.taskbarConfiguration.isTaskbarPresent &&
-                        !context.isTransientTaskbar
+                        !context.shouldAllowTaskbarToAutoStash()
                 val mandatoryGestureHeight = if (isPinnedTaskbar) contentHeight else gestureHeight
                 provider.insetsSize =
                     getInsetsForGravityWithCutout(mandatoryGestureHeight, gravity, endRotation)
@@ -281,21 +324,6 @@ class TaskbarInsetsController(val context: TaskbarActivityContext) : LoggableTas
                 if (context.isThreeButtonNav) 0
                 else gestureNavSettingsObserver.getRightSensitivityForCallingUser(res)
             provider.insetsSize = Insets.of(0, 0, rightIndexInset, 0)
-        }
-
-        // Use 0 tappableElement insets for the VoiceInteractionWindow when gesture nav is enabled.
-        val visInsetsSizeForTappableElement =
-            if (context.isGestureNav) getInsetsForGravity(0, gravity)
-            else getInsetsForGravity(tappableHeight, gravity)
-        val insetsSizeOverrideForTappableElement =
-            arrayOf(
-                InsetsFrameProvider.InsetsSizeOverride(
-                    TYPE_VOICE_INTERACTION,
-                    visInsetsSizeForTappableElement,
-                )
-            )
-        if (provider.type == tappableElement()) {
-            provider.insetsSizeOverrides = insetsSizeOverrideForTappableElement
         }
     }
 
@@ -341,12 +369,63 @@ class TaskbarInsetsController(val context: TaskbarActivityContext) : LoggableTas
     }
 
     /**
+     * Returns true if any animation is running that should freeze insets. Note: If you add a new
+     * animation here, ensure it exposes a [RunnableList] that executes when the animation finishes,
+     * and subscribe [relayoutRunnable] to it (guarding with [lastSubscribedList] to avoid duplicate
+     * registrations).
+     */
+    private fun isAnimationRunning(): Boolean {
+        val activeList =
+            controllers.taskbarStashController.runningAnimator?.endRunnableList
+                ?: controllers.taskbarOverlayController.runningAnimator?.endRunnableList
+                ?: controllers.uiController.stateTransitionEndList
+
+        if (activeList != null) {
+            if (activeList != lastSubscribedList) {
+                lastSubscribedList = activeList
+                activeList.add(relayoutRunnable)
+            }
+            return true
+        }
+
+        if (lastSubscribedList != null) {
+            lastSubscribedList = null
+            relayoutRunnable.run()
+        }
+        return false
+    }
+
+    /**
      * Called to update the touchable insets.
      *
      * @see ViewTreeObserver.InternalInsetsInfo.setTouchableInsets
      */
     fun updateInsetsTouchability(insetsInfo: ViewTreeObserver.InternalInsetsInfo) {
         val isImeVisible = controllers.navbarButtonsViewController.isImeVisible
+        val isFullscreen = context.isTaskbarWindowFullscreen
+        val fullscreenChanged = isFullscreen != wasFullscreen
+        wasFullscreen = isFullscreen
+
+        // Bypass freezing if the window is fullscreen, the notification shade is expanded, the IME
+        // is visible, or the user is in 3-button navigation. These are static touchable states that
+        // do not change frame-by-frame during animations. Applying them immediately avoids touch
+        // blockage/leakage issues.
+        // Also bypass freezing if the fullscreen state just changed, to ensure we don't freeze
+        // to a stale fullscreen/non-fullscreen cached region.
+        if (
+            !fullscreenChanged &&
+                isAnimationRunning() &&
+                !isFullscreen &&
+                !context.isNotificationShadeExpanded &&
+                !isImeVisible &&
+                !context.isThreeButtonNav()
+        ) {
+            // Freeze the touchable region and insets during animations to prevent WMS from
+            // recomputing touchable regions on every frame, avoiding unnecessary IPC churn.
+            insetsInfo.setTouchableInsets(cachedTouchableRegion.lastSetTouchableInsets)
+            insetsInfo.touchableRegion.set(cachedTouchableRegion.lastSetTouchableRegion)
+            return
+        }
         /** Whether bubble bar bounds should be included in the touchable region. */
         fun includeBubbleBarBounds(): Boolean {
             if (isImeVisible) return false
@@ -375,24 +454,24 @@ class TaskbarInsetsController(val context: TaskbarActivityContext) : LoggableTas
             if (controllers.cueBarController.isVisible) {
                 // Let touches pass through us.
                 touchableInsets = TOUCHABLE_INSETS_REGION
-                debugTouchableRegion.lastSetTouchableReason = CUEBAR_IN_WINDOW
+                cachedTouchableRegion.lastSetTouchableReason = CUEBAR_IN_WINDOW
             } else {
                 touchableInsets = TOUCHABLE_INSETS_FRAME
-                debugTouchableRegion.lastSetTouchableReason = PHONE_MODE
+                cachedTouchableRegion.lastSetTouchableReason = PHONE_MODE
             }
         } else if (context.dragLayer.alpha < AlphaUpdateListener.ALPHA_CUTOFF_THRESHOLD) {
             // Let touches pass through us.
             touchableInsets = TOUCHABLE_INSETS_REGION
-            debugTouchableRegion.lastSetTouchableReason = DRAG_LAYER_INVISIBLE
+            cachedTouchableRegion.lastSetTouchableReason = DRAG_LAYER_INVISIBLE
         } else if (!controllers.uiController.isTaskbarTouchable) {
             // Let touches pass through us.
             touchableInsets = TOUCHABLE_INSETS_REGION
-            debugTouchableRegion.lastSetTouchableReason = UI_CONTROLLER_UNTOUCHABLE
+            cachedTouchableRegion.lastSetTouchableReason = UI_CONTROLLER_UNTOUCHABLE
         } else if (controllers.taskbarOverlayController.isAnySystemDragInProgress) {
             if (!controllers.taskbarOverlayController.taskbarIsViableTargetForSystemDrag()) {
                 // Let touches pass through us.
                 touchableInsets = TOUCHABLE_INSETS_REGION
-                debugTouchableRegion.lastSetTouchableReason = SYSTEM_DRAG_IN_PROGRESS
+                cachedTouchableRegion.lastSetTouchableReason = SYSTEM_DRAG_IN_PROGRESS
             } else if (
                 controllers.taskbarViewController.overflownAppsContainerController.isOpen()
             ) {
@@ -400,33 +479,30 @@ class TaskbarInsetsController(val context: TaskbarActivityContext) : LoggableTas
                 // until overflow bubble gets closed.
                 touchableInsets = TOUCHABLE_INSETS_FRAME
                 context.dragLayer.getBoundsInWindow(
-                    debugTouchableRegion.lastSetTouchableBounds,
+                    cachedTouchableRegion.lastSetTouchableBounds,
                     false,
                 )
-                debugTouchableRegion.lastSetTouchableReason =
+                cachedTouchableRegion.lastSetTouchableReason =
                     SYSTEM_DRAG_TO_TASKBAR_WITH_OVERFLOW_IN_PROGRESS
             } else if (Folder.getOpen(context) != null) {
                 // If a folder is open, let taskbar (expected to be fullscreen) handle all touches
                 // until overflow bubble gets closed.
                 touchableInsets = TOUCHABLE_INSETS_FRAME
                 context.dragLayer.getBoundsInWindow(
-                    debugTouchableRegion.lastSetTouchableBounds,
+                    cachedTouchableRegion.lastSetTouchableBounds,
                     false,
                 )
-                debugTouchableRegion.lastSetTouchableReason =
+                cachedTouchableRegion.lastSetTouchableReason =
                     SYSTEM_DRAG_TO_TASKBAR_WITH_FOLDER_IN_PROGRESS
             } else {
                 // Allow drag to enter taskbar.
                 touchableInsets = TOUCHABLE_INSETS_REGION
                 insetsInfo.touchableRegion.set(defaultTouchableRegion)
-                debugTouchableRegion.lastSetTouchableBounds.set(defaultTouchableRegion.bounds)
-                debugTouchableRegion.lastSetTouchableReason = SYSTEM_DRAG_TO_TASKBAR_IN_PROGRESS
+                cachedTouchableRegion.lastSetTouchableBounds.set(defaultTouchableRegion.bounds)
+                cachedTouchableRegion.lastSetTouchableReason = SYSTEM_DRAG_TO_TASKBAR_IN_PROGRESS
             }
         } else if (context.isTaskbarWindowFullscreen) {
-            // Intercept entire fullscreen window.
-            touchableInsets = TOUCHABLE_INSETS_FRAME
-            debugTouchableRegion.lastSetTouchableReason = FULLSCREEN_TASKBAR_WINDOW
-            context.dragLayer.getBoundsInWindow(debugTouchableRegion.lastSetTouchableBounds, false)
+            touchableInsets = handleFullscreenTaskbarTouchability(insetsInfo)
         } else if (
             controllers.taskbarViewController.areIconsVisible() ||
                 context.isNavBarKidsModeActive ||
@@ -452,27 +528,52 @@ class TaskbarInsetsController(val context: TaskbarActivityContext) : LoggableTas
                     region.addBoundsToRegion(bubbleBarBounds)
                 }
                 insetsInfo.touchableRegion.set(region)
-                debugTouchableRegion.lastSetTouchableReason = TRANSIENT_IN_OVERVIEW
-                debugTouchableRegion.lastSetTouchableBounds.set(region.bounds)
+                cachedTouchableRegion.lastSetTouchableReason = TRANSIENT_IN_OVERVIEW
+                cachedTouchableRegion.lastSetTouchableBounds.set(region.bounds)
             } else {
                 insetsInfo.touchableRegion.set(defaultTouchableRegion)
-                debugTouchableRegion.lastSetTouchableReason = DEFAULT_TOUCH_REGION
-                debugTouchableRegion.lastSetTouchableBounds.set(defaultTouchableRegion.bounds)
+                cachedTouchableRegion.lastSetTouchableReason = DEFAULT_TOUCH_REGION
+                cachedTouchableRegion.lastSetTouchableBounds.set(defaultTouchableRegion.bounds)
             }
             touchableInsets = TOUCHABLE_INSETS_REGION
         } else {
             touchableInsets = TOUCHABLE_INSETS_REGION
-            debugTouchableRegion.lastSetTouchableReason = ICONS_INVISIBLE
+            cachedTouchableRegion.lastSetTouchableReason = ICONS_INVISIBLE
         }
-        // Always have nav buttons be touchable
         controllers.navbarButtonsViewController.addVisibleButtonsRegion(
             context.dragLayer,
             insetsInfo.touchableRegion,
         )
 
+        // NOTE: Freezing insets during animations (see early return in updateInsetsTouchability,
+        // which bypasses freezing for fullscreen, shade expanded, or IME visible states)
+        // prevents redundant setInsets WMS binder calls on every frame.
         insetsInfo.setTouchableInsets(touchableInsets)
-        debugTouchableRegion.lastSetTouchableInsets = touchableInsets
-        debugTouchableRegion.lastSetTouchableBounds.set(insetsInfo.touchableRegion.bounds)
+        cachedTouchableRegion.lastSetTouchableInsets = touchableInsets
+        cachedTouchableRegion.lastSetTouchableBounds.set(insetsInfo.touchableRegion.bounds)
+        cachedTouchableRegion.lastSetTouchableRegion.set(insetsInfo.touchableRegion)
+    }
+
+    private fun handleFullscreenTaskbarTouchability(
+        insetsInfo: ViewTreeObserver.InternalInsetsInfo
+    ): Int {
+        cachedTouchableRegion.lastSetTouchableReason = FULLSCREEN_TASKBAR_WINDOW
+        if (context.shouldExcludeStatusBarFromFullscreenTouchableRegion()) {
+            // Intercept the entire screen except the status bar so that status bar taps can be
+            // received by SystemUI.
+            insetsInfo.touchableRegion.set(
+                0,
+                context.deviceProfile.deviceProperties.insets.top,
+                context.deviceProfile.deviceProperties.widthPx,
+                context.deviceProfile.deviceProperties.heightPx,
+            )
+            cachedTouchableRegion.lastSetTouchableBounds.set(insetsInfo.touchableRegion.bounds)
+            return TOUCHABLE_INSETS_REGION
+        } else {
+            // Intercept entire window (needed for drag gestures to capture all touches).
+            context.dragLayer.getBoundsInWindow(cachedTouchableRegion.lastSetTouchableBounds, false)
+            return TOUCHABLE_INSETS_FRAME
+        }
     }
 
     /** Draws the last set touchableRegion as a red rectangle onto the given Canvas. */
@@ -480,7 +581,7 @@ class TaskbarInsetsController(val context: TaskbarActivityContext) : LoggableTas
         val paint = Paint()
         paint.color = Color.RED
         paint.style = Paint.Style.STROKE
-        canvas.drawRect(debugTouchableRegion.lastSetTouchableBounds, paint)
+        canvas.drawRect(cachedTouchableRegion.lastSetTouchableBounds, paint)
     }
 
     override fun dumpLogs(prefix: String, pw: PrintWriter) {
@@ -503,10 +604,10 @@ class TaskbarInsetsController(val context: TaskbarActivityContext) : LoggableTas
             }
             pw.println()
         }
-        pw.println("$prefix\tdebugTouchableRegion=$debugTouchableRegion")
+        pw.println("$prefix\tcachedTouchableRegion=$cachedTouchableRegion")
     }
 
-    class DebugTouchableRegion {
+    class CachedTouchableRegion {
 
         companion object {
             const val PHONE_MODE =
@@ -528,14 +629,16 @@ class TaskbarInsetsController(val context: TaskbarActivityContext) : LoggableTas
                 "Icons are not visible, but other components such as 3 buttons might be"
         }
 
+        val lastSetTouchableRegion = Region()
         val lastSetTouchableBounds = Rect()
         var lastSetTouchableReason = ""
-        var lastSetTouchableInsets = TOUCHABLE_INSETS_FRAME
+        var lastSetTouchableInsets = TOUCHABLE_INSETS_REGION
 
         override fun toString(): String {
             return "{lastSetTouchableBounds=$lastSetTouchableBounds" +
                 ", lastSetTouchableReason=\"$lastSetTouchableReason\"" +
-                ", lastSetTouchableInsets=${touchableInsetsToString()}"
+                ", lastSetTouchableInsets=${touchableInsetsToString()}" +
+                ", lastSetTouchableRegion=$lastSetTouchableRegion}"
         }
 
         private fun touchableInsetsToString(): String {
@@ -549,3 +652,22 @@ class TaskbarInsetsController(val context: TaskbarActivityContext) : LoggableTas
         }
     }
 }
+
+private class AnimatorRunnableListListener : AnimatorListenerAdapter() {
+    val runnableList = RunnableList()
+
+    override fun onAnimationEnd(animation: Animator) {
+        runnableList.executeAllAndDestroy()
+    }
+}
+
+private val Animator.endRunnableList: RunnableList
+    get() {
+        val existing = listeners?.filterIsInstance<AnimatorRunnableListListener>()?.firstOrNull()
+        if (existing != null) {
+            return existing.runnableList
+        }
+        val listener = AnimatorRunnableListListener()
+        addListener(listener)
+        return listener.runnableList
+    }

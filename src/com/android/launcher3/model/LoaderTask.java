@@ -96,6 +96,7 @@ import com.android.launcher3.shortcuts.ShortcutKey;
 import com.android.launcher3.shortcuts.ShortcutRequest;
 import com.android.launcher3.shortcuts.ShortcutRequest.QueryResult;
 import com.android.launcher3.util.ApiWrapper;
+import com.android.launcher3.util.DefaultsValueProvider;
 import com.android.launcher3.util.IOUtils;
 import com.android.launcher3.util.IntArray;
 import com.android.launcher3.util.IntSet;
@@ -112,14 +113,12 @@ import dagger.assisted.AssistedFactory;
 import dagger.assisted.AssistedInject;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -324,12 +323,9 @@ public class LoaderTask implements Runnable {
                 mHomeScreenFilesQueryResult.thenRunAsync(() ->
                     mModel.enqueueModelUpdateTask(
                             mHomeScreenFilesUpdateTask.create(
-                                    new HomeScreenFilesUpdate(
+                                    HomeScreenFilesUpdate.createDelayedInit(
                                             mHomeScreenFilesQueryResult,
-                                            Process.myUserHandle(),
-                                            HomeScreenFilesUpdate.Extras.builder()
-                                                    .isDelayedInit(true)
-                                                    .build()))),
+                                            Process.myUserHandle()))),
                     THREAD_POOL_EXECUTOR);
 
         if (!mParams.getLoadNonWorkspaceItems()) {
@@ -432,6 +428,13 @@ public class LoaderTask implements Runnable {
             memoryLogger.clearLogs();
             if (mIsRestoreFromBackup) {
                 mPrefs.putSync(IS_FIRST_LOAD_AFTER_RESTORE.to(false));
+                // For desktop devices, we want to always display workspace labels.
+                // Reset the preference here after restore so that if the user later
+                // restores from this desktop to a phone, they don't inherit a hidden
+                // label setting that they couldn't change on desktop.
+                if (DefaultsValueProvider.get(mContext).getWorkspaceItemsLabelAlwaysVisible()) {
+                    mPrefs.put(LauncherPrefs.WORKSPACE_ITEMS_LABEL_HIDDEN, false);
+                }
                 if (restoreEventLogger != null) {
                     restoreEventLogger.reportLauncherRestoreResults();
                 }
@@ -480,9 +483,7 @@ public class LoaderTask implements Runnable {
 
             final HashMap<PackageUserKey, SessionInfo> installingPkgs =
                     mSessionHelper.getActiveSessions();
-            if (Flags.enableSupportForArchiving()) {
-                mInstallingPkgsCached = installingPkgs;
-            }
+            mInstallingPkgsCached = installingPkgs;
             installingPkgs.forEach(mIconCache::updateSessionCache);
             FileLog.d(TAG, "loadWorkspace: Packages with active install/update sessions: "
                     + installingPkgs.keySet().stream().map(info -> info.mPackageName).toList());
@@ -516,7 +517,8 @@ public class LoaderTask implements Runnable {
                         itemProcessor.processItem();
                     }
                 }
-                tryLoadWorkspaceIconsInBulk(mWorkspaceIconRequestInfos);
+                mIconCache.getTitlesAndIconsInBulk(
+                        mWorkspaceIconRequestInfos, "LoadWorkspaceIconsInBulk");
             } finally {
                 IOUtils.closeSilently(c);
             }
@@ -582,24 +584,6 @@ public class LoaderTask implements Runnable {
         }
     }
 
-    private void tryLoadWorkspaceIconsInBulk(
-            List<IconRequestInfo<WorkspaceItemInfo>> iconRequestInfos) {
-        Trace.beginSection("LoadWorkspaceIconsInBulk");
-        try {
-            mIconCache.getTitlesAndIconsInBulk(iconRequestInfos);
-            for (IconRequestInfo<WorkspaceItemInfo> iconRequestInfo : iconRequestInfos) {
-                WorkspaceItemInfo wai = iconRequestInfo.itemInfo;
-                if (mIconCache.isDefaultIcon(wai.bitmap, wai.user)) {
-                    logASplit("tryLoadWorkspaceIconsInBulk: default icon found for "
-                            + wai.getTargetComponent() + ", will attempt to load from iconBlob");
-                    iconRequestInfo.loadIconFromDbBlob(mContext);
-                }
-            }
-        } finally {
-            Trace.endSection();
-        }
-    }
-
     private void setIgnorePackages(IconCacheUpdateHandler updateHandler) {
         // Ignore packages which have a promise icon.
         synchronized (mBgDataModel) {
@@ -649,11 +633,23 @@ public class LoaderTask implements Runnable {
             UserHandle user = iconInfo.user;
 
             // Query for the set of apps
-            final List<LauncherActivityInfo> apps = mLauncherApps.getActivityList(null, user);
-            // Fail if we don't have any apps
-            // TODO: Fix this. Only fail for the current user.
+            List<LauncherActivityInfo> apps = null;
+            try {
+                apps = mLauncherApps.getActivityList(null, user);
+            } catch (Exception e) {
+                // E.g. SecurityException / UnavailableProfileException when querying work or
+                // quiet profile across cross-profile boundaries without permission.
+                Log.e(TAG, "Failed to get launcher activity list for user " + user, e);
+            }
             if (apps == null || apps.isEmpty()) {
-                return allActivityList;
+                if (user.equals(Process.myUserHandle())) {
+                    // If the main user has no apps or fails to load, it is a fatal error
+                    // for the Launcher, so abort the entire load.
+                    return allActivityList;
+                }
+                // Skip profiles that fail to load or have no apps, instead of aborting the
+                // entire load which would prevent setting the cached permission flags.
+                continue;
             }
             boolean quietMode = cachedUserInfo.isQuietModeEnabled();
 
@@ -669,7 +665,7 @@ public class LoaderTask implements Runnable {
                 LauncherActivityInfo app = apps.get(i);
                 AppInfo appInfo = new AppInfo(app, cachedUserInfo,
                         ApiWrapper.INSTANCE.get(mContext), mPmHelper, mAutomationRepo);
-                if (Flags.enableSupportForArchiving() && app.getApplicationInfo().isArchived) {
+                if (app.getApplicationInfo().isArchived) {
                     // For archived apps, include progress info in case there is a pending
                     // install session post restart of device.
                     String appPackageName = app.getApplicationInfo().packageName;
@@ -692,27 +688,9 @@ public class LoaderTask implements Runnable {
             allActivityList.addAll(apps);
         }
 
-        Trace.beginSection("LoadAllAppsIconsInBulk");
-
-        try {
-            mIconCache.getTitlesAndIconsInBulk(allAppsItemRequestInfos);
-            if (Flags.restoreArchivedAppIconsFromDb()) {
-                for (IconRequestInfo<AppInfo> iconRequestInfo : allAppsItemRequestInfos) {
-                    AppInfo appInfo = iconRequestInfo.itemInfo;
-                    if (mIconCache.isDefaultIcon(appInfo.bitmap, appInfo.user)) {
-                        logASplit("LoadAllAppsIconsInBulk: default icon found for "
-                                + appInfo.getTargetComponent()
-                                + ", will attempt to load from iconBlob: "
-                                + Arrays.toString(iconRequestInfo.iconBlob));
-                        iconRequestInfo.loadIconFromDbBlob(mContext);
-                    }
-                }
-            }
-            allAppsItemRequestInfos.forEach(iconRequestInfo ->
-                    mBgAllAppsList.updateSectionName(iconRequestInfo.itemInfo));
-        } finally {
-            Trace.endSection();
-        }
+        mIconCache.getTitlesAndIconsInBulk(allAppsItemRequestInfos, "LoadAllAppsIconsInBulk");
+        allAppsItemRequestInfos.forEach(iconRequestInfo ->
+                mBgAllAppsList.updateSectionName(iconRequestInfo.getItemInfo()));
 
         if (Flags.enablePrivateSpace()) {
             mBgAllAppsList.setFlags(FLAG_WORK_PROFILE_QUIET_MODE_ENABLED, isWorkProfileQuiet);
@@ -739,42 +717,11 @@ public class LoaderTask implements Runnable {
             List<IconRequestInfo<WorkspaceItemInfo>> workspaceRequestInfos,
             boolean isRestoreFromBackup
     ) {
-        if (Flags.restoreArchivedAppIconsFromDb() && isRestoreFromBackup) {
-            Optional<IconRequestInfo<WorkspaceItemInfo>> workspaceIconRequest =
-                    workspaceRequestInfos.stream()
-                            .filter(request -> appInfo.getTargetComponent().equals(
-                                    request.itemInfo.getTargetComponent()))
-                            .findFirst();
-
-            if (workspaceIconRequest.isPresent() && activityInfo.getApplicationInfo().isArchived) {
-                logASplit("getAppInfoIconRequestInfo:"
-                            + " matching archived info found, loading icon blob into icon request."
-                            + " Component=" + appInfo.getTargetComponent());
-                IconRequestInfo<AppInfo> iconRequestInfo = new IconRequestInfo<>(
-                        appInfo,
-                        activityInfo,
-                        workspaceIconRequest.get().iconBlob,
-                        workspaceIconRequest.get().isBlobFullBleed,
-                        DEFAULT_LOOKUP_FLAG.withUseLowRes(false)
-                );
-                if (!iconRequestInfo.loadIconFromDbBlob(mContext)) {
-                    Log.d(TAG, "AppInfo Icon failed to load from blob, using cache.");
-                    mIconCache.getTitleAndIcon(
-                            appInfo,
-                            iconRequestInfo.launcherActivityInfo,
-                            DEFAULT_LOOKUP_FLAG
-                    );
-                }
-                return iconRequestInfo;
-            } else {
-                Log.d(TAG, "App not archived or workspace info not found"
-                        + ", creating IconRequestInfo without icon blob."
-                        + " Component:" + appInfo.getTargetComponent()
-                        + ", isArchived: " + activityInfo.getApplicationInfo().isArchived);
-            }
-        }
-        return new IconRequestInfo<>(appInfo, activityInfo,
-                DEFAULT_LOOKUP_FLAG.withUseLowRes(false));
+        var request = new IconRequestInfo<>(appInfo, activityInfo,
+                DEFAULT_LOOKUP_FLAG.withUseLowRes(Flags.deferLoadingAllAppsIcons()));
+        return (isRestoreFromBackup && activityInfo.getApplicationInfo().isArchived)
+            ? request.dedupeIconBlob(workspaceRequestInfos)
+            : request;
     }
 
     private List<ShortcutInfo> loadDeepShortcuts() {

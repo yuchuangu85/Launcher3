@@ -129,7 +129,8 @@ class TaskViewDismissTouchController<CONTAINER, T : BaseState<T>>(
                 false
             }
 
-            !recentsView.stateManager.state.isTaskViewInteractive -> {
+            // Allow dismiss when recentsView is not interactive. to allow users to dismiss a task view mid transition.
+            !container.getStateManager().state.isTaskViewInteractive -> {
                 debugLog(TAG, "Not intercepting touch, recents not interactive.")
                 false
             }

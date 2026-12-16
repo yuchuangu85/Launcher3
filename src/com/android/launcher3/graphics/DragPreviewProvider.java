@@ -66,12 +66,11 @@ public class DragPreviewProvider {
     /**
      * Draws the {@link #mView} into the given {@param destCanvas}.
      */
-    protected void drawDragView(Canvas destCanvas, float scale) {
+    private void drawDragView(Canvas destCanvas, float scale) {
         int saveCount = destCanvas.save();
         destCanvas.scale(scale, scale);
 
-        if (mView instanceof DraggableView) {
-            DraggableView dv = (DraggableView) mView;
+        if (mView instanceof DraggableView dv) {
             try (SafeCloseable t = dv.prepareDrawDragView()) {
                 dv.getSourceVisualDragBounds(mTempRect);
                 destCanvas.translate(blurSizeOutline / 2 - mTempRect.left,
@@ -106,7 +105,7 @@ public class DragPreviewProvider {
 
         if (mView instanceof BubbleTextView btv
                 && btv.getIconDisplay() == DISPLAY_SEARCH_RESULT_APP_ROW) {
-            FastBitmapDrawable icon = ((BubbleTextView) mView).getIcon();
+            FastBitmapDrawable icon = btv.getIcon();
             Drawable drawable = icon.getConstantState().newDrawable();
             float xInset = (float) blurSizeOutline / (float) (width + blurSizeOutline);
             float yInset = (float) blurSizeOutline / (float) (height + blurSizeOutline);

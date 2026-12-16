@@ -26,6 +26,7 @@ import com.android.launcher3.popup.ui.ExpandedSection
 import com.android.launcher3.popup.ui.MainSegmentsStyle
 import com.android.launcher3.popup.ui.PopupItem
 import com.android.launcher3.popup.ui.PopupViewModel
+import com.android.launcher3.popup.ui.StringContainer.FixedString
 import com.google.common.truth.Truth.assertThat
 import org.junit.Before
 import org.junit.Test
@@ -56,14 +57,14 @@ class PopupViewModelTest {
     private val popupDataUi =
         PopupItem(
             iconResId = 0,
-            labelResId = 0,
+            label = FixedString(""),
             popupAction = {},
             category = PopupCategory.SYSTEM_SHORTCUT,
         )
     private val popupDataUiFixed =
         PopupItem(
             iconResId = 0,
-            labelResId = 0,
+            label = FixedString(""),
             popupAction = {},
             category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
         )
@@ -307,5 +308,63 @@ class PopupViewModelTest {
         )
 
         assertThat(viewModel.expandedSection).isEqualTo(ExpandedSection.DEEP)
+    }
+
+    @Test
+    fun init_standardSystemShortcuts_preserveOriginalOrder() {
+        fun createItem(id: Int, isFixed: Boolean) =
+            PopupItem(
+                iconResId = id,
+                label = FixedString(id.toString()),
+                popupAction = {},
+                category =
+                    if (isFixed) PopupCategory.SYSTEM_SHORTCUT_FIXED
+                    else PopupCategory.SYSTEM_SHORTCUT,
+            )
+
+        val height = 260f // maxRows = 5.
+        val items =
+            listOf(
+                createItem(1, true),
+                createItem(2, false),
+                createItem(3, true),
+                createItem(4, false),
+            )
+
+        // 4 items, deepShortcutCount = 0. All items fit.
+        viewModel.init(items, 0, height, launcherPrefs)
+        assertThat(viewModel.state.standardSystemShortcuts)
+            .containsExactlyElementsIn(items)
+            .inOrder()
+
+        // 5 items, deepShortcutCount = 1. List Mode, targetSize = 3.
+        val items5 = items + createItem(5, false)
+        viewModel.init(items5, 1, height, launcherPrefs)
+        assertThat(viewModel.state.standardSystemShortcuts)
+            .containsExactly(items5[0], items5[1], items5[2])
+            .inOrder()
+        assertThat(viewModel.state.compactSystemShortcuts)
+            .containsExactly(items5[3], items5[4])
+            .inOrder()
+
+        // 6 items, deepShortcutCount = 2. Accordion Mode.
+        val items6 = listOf(createItem(0, false)) + items5
+        viewModel.init(items6, 2, height, launcherPrefs)
+        assertThat(viewModel.state.standardSystemShortcuts)
+            .containsExactly(items6[0], items6[1], items6[3])
+            .inOrder()
+        assertThat(viewModel.state.compactSystemShortcuts)
+            .containsExactly(items6[2], items6[4], items6[5])
+            .inOrder()
+
+        // 8 items, deepShortcutCount = 4. Accordion Mode.
+        val items8 = items6 + createItem(7, true) + createItem(8, true)
+        viewModel.init(items8, 4, height, launcherPrefs)
+        assertThat(viewModel.state.standardSystemShortcuts)
+            .containsExactly(items8[1], items8[3], items8[6], items8[7])
+            .inOrder()
+        assertThat(viewModel.state.compactSystemShortcuts)
+            .containsExactly(items8[0], items8[2], items8[4], items8[5])
+            .inOrder()
     }
 }

@@ -52,8 +52,10 @@ import com.android.launcher3.widgetpicker.repository.FakeWidgetUsersRepository
 import com.android.launcher3.widgetpicker.repository.FakeWidgetsRepository
 import com.android.launcher3.widgetpicker.shared.model.WidgetHostInfo
 import com.android.launcher3.widgetpicker.shared.model.WidgetUserProfiles
+import com.android.launcher3.widgetpicker.ui.CreateButtonProvider
 import com.android.launcher3.widgetpicker.ui.rememberViewModel
 import com.android.launcher3.widgetpicker.ui.theme.WidgetPickerTheme
+import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -236,6 +238,80 @@ class LandingScreenTest {
             .assertDoesNotExist()
     }
 
+    @Test
+    fun onSelectedSubSectionChange_resetsSelectedAppIds() =
+        testScope.runTest {
+            val appId = PERSONAL_TEST_APPS[0].id
+
+            // Initially we are on FEATURED tab. Switch to BROWSE and set an app.
+            viewModel.onSelectedSubSectionChange(LandingScreenSubSection.BROWSE)
+            viewModel.onSelectedPersonalAppToggle(appId)
+            assertThat(viewModel.selectedPersonalAppId).isEqualTo(appId)
+
+            // Switch to WORK tab. Personal app selection should be cleared.
+            viewModel.onSelectedSubSectionChange(LandingScreenSubSection.WORK)
+            assertThat(viewModel.selectedPersonalAppId).isNull()
+
+            // Set an app in WORK tab.
+            viewModel.onSelectedWorkAppToggle(appId)
+            assertThat(viewModel.selectedWorkAppId).isEqualTo(appId)
+
+            // Switch to FEATURED tab. Work app selection should be cleared.
+            viewModel.onSelectedSubSectionChange(LandingScreenSubSection.FEATURED)
+            assertThat(viewModel.selectedWorkAppId).isNull()
+        }
+
+    @Test
+    fun onConfigurationChange_preservesSelectedAppAndPreview() {
+        val appTitle = PERSONAL_TEST_APPS[0].title!!.toString()
+        val widgetLabel = PERSONAL_TEST_APPS[0].widgets[0].label
+
+        var isDarkTheme by mutableStateOf(false)
+
+        composeTestRule.setContent {
+            // Trigger recomposition when isDarkTheme changes
+            if (isDarkTheme) {
+                WidgetPickerTheme {
+                    LandingScreenTestContent(isCompact = true)
+                }
+            } else {
+                WidgetPickerTheme {
+                    LandingScreenTestContent(isCompact = true)
+                }
+            }
+        }
+        testScope.runCurrent()
+        composeTestRule.waitForIdle()
+
+        // Select the browse tab
+        composeTestRule
+            .onNode(hasTextExactly(browseTabLabel))
+            .assertExists()
+            .performClick()
+        testScope.runCurrent()
+        composeTestRule.waitForIdle()
+
+        // Select an app from browse list
+        composeTestRule.onNode(hasText(appTitle)).performClick()
+        testScope.runCurrent()
+        composeTestRule.waitForIdle()
+
+        // Verify widgets are displayed
+        composeTestRule
+            .onNode(hasContentDescription(widgetLabel, substring = true))
+            .assertIsDisplayed()
+
+        // Toggle theme
+        isDarkTheme = true
+        testScope.runCurrent()
+        composeTestRule.waitForIdle()
+
+        // App selection and widgets should still be preserved
+        composeTestRule
+            .onNode(hasContentDescription(widgetLabel, substring = true))
+            .assertIsDisplayed()
+    }
+
     @Composable
     private fun LandingScreenTestContent(isCompact: Boolean) {
         val viewModel = rememberViewModel { viewModel }
@@ -247,6 +323,7 @@ class LandingScreenTest {
             } else {
                 LandingScreen(
                     isCompact = isCompact,
+                    createButtonProvider = remember { CreateButtonProvider() },
                     onEnterSearchMode = { isSearchMode = true },
                     onWidgetInteraction = {},
                     showDragShadow = true,

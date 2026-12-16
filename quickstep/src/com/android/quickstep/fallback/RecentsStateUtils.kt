@@ -28,7 +28,8 @@ fun RecentsState.toLauncherState(): LauncherState {
         RecentsState.OVERVIEW_SPLIT_SELECT_ORDINAL -> LauncherState.OVERVIEW_SPLIT_SELECT
         RecentsState.HOME_STATE_ORDINAL,
         RecentsState.BG_LAUNCHER_ORDINAL,
-        RecentsState.HIDDEN_ORDINAL -> LauncherState.NORMAL
+        RecentsState.HIDDEN_ORDINAL,
+        RecentsState.RECENTS_SURFACE_VISIBLE_ORDINAL -> LauncherState.NORMAL
         else -> LauncherState.NORMAL
     }
 }
@@ -40,7 +41,7 @@ fun LauncherState.toRecentsState(): RecentsState {
         TestProtocol.BACKGROUND_APP_STATE_ORDINAL -> RecentsState.BACKGROUND_APP
         TestProtocol.NORMAL_STATE_ORDINAL -> RecentsState.HOME
         TestProtocol.OVERVIEW_SPLIT_SELECT_ORDINAL -> RecentsState.OVERVIEW_SPLIT_SELECT
-        else -> RecentsState.BG_LAUNCHER
+        else -> RecentsState.HIDDEN
     }
 }
 

@@ -78,12 +78,8 @@ constructor(
         @UiEvent(doc = "App launched from workspace, hotseat or folder in launcher")
         LAUNCHER_APP_LAUNCH_TAP(338),
         @UiEvent(doc = "Task launched from overview using TAP") LAUNCHER_TASK_LAUNCH_TAP(339),
-        @UiEvent(doc = "User tapped on notification inside popup context menu.")
-        LAUNCHER_NOTIFICATION_LAUNCH_TAP(516),
         @UiEvent(doc = "Task launched from overview using SWIPE DOWN")
         LAUNCHER_TASK_LAUNCH_SWIPE_DOWN(340),
-        @UiEvent(doc = "App launched by dragging and dropping, probably from taskbar")
-        LAUNCHER_APP_LAUNCH_DRAGDROP(1552),
         @UiEvent(doc = "TASK dismissed from overview using SWIPE UP")
         LAUNCHER_TASK_DISMISS_SWIPE_UP(341),
         @UiEvent(doc = "User dragged a launcher item") LAUNCHER_ITEM_DRAG_STARTED(383),
@@ -93,20 +89,12 @@ constructor(
                     "open folder etc")
         )
         LAUNCHER_ITEM_DROP_COMPLETED(385),
-        @UiEvent(doc = "A dragged launcher item is successfully dropped onto a folder icon.")
-        LAUNCHER_ITEM_DROP_COMPLETED_ON_FOLDER_ICON(697),
         @UiEvent(
             doc =
                 ("A dragged launcher item is successfully dropped on another item " +
                     "resulting in a new folder creation")
         )
         LAUNCHER_ITEM_DROP_FOLDER_CREATED(386),
-        @UiEvent(doc = "Folder's label is automatically assigned.")
-        LAUNCHER_FOLDER_AUTO_LABELED(591),
-        @UiEvent(doc = "Could not auto-label a folder because primary suggestion is null or empty.")
-        LAUNCHER_FOLDER_AUTO_LABELING_SKIPPED_EMPTY_PRIMARY(592),
-        @UiEvent(doc = "Could not auto-label a folder because no suggestions exist.")
-        LAUNCHER_FOLDER_AUTO_LABELING_SKIPPED_EMPTY_SUGGESTIONS(593),
         @UiEvent(doc = "User manually updated the folder label.")
         LAUNCHER_FOLDER_LABEL_UPDATED(460),
         @UiEvent(doc = "User long pressed on the workspace empty space.")
@@ -115,36 +103,8 @@ constructor(
         LAUNCHER_WALLPAPER_BUTTON_TAP_OR_LONGPRESS(462),
         @UiEvent(doc = "User tapped or long pressed on settings icon inside launcher settings.")
         LAUNCHER_SETTINGS_BUTTON_TAP_OR_LONGPRESS(463),
-        @UiEvent(doc = "User tapped or long pressed on apps icon inside launcher settings.")
-        LAUNCHER_ALL_APPS_TAP_OR_LONGPRESS(2204),
         @UiEvent(doc = "User tapped or long pressed on widget tray icon inside launcher settings.")
         LAUNCHER_WIDGETSTRAY_BUTTON_TAP_OR_LONGPRESS(464),
-        @UiEvent(doc = "User expanded the list of widgets for a single app in the widget picker.")
-        LAUNCHER_WIDGETSTRAY_APP_EXPANDED(818),
-        @UiEvent(doc = "User searched for a widget in the widget picker.")
-        LAUNCHER_WIDGETSTRAY_SEARCHED(819),
-        @UiEvent(
-            doc =
-                ("User clicked on view all button to expand the displayed list in the " +
-                    "widget picker.")
-        )
-        LAUNCHER_WIDGETSTRAY_EXPAND_PRESS(1978),
-        @UiEvent(doc = ("Widget picker began animating to open."))
-        LAUNCHER_WIDGET_PICKER_OPEN_ANIMATION_BEGIN(1979),
-        @UiEvent(doc = ("Widget picker was fully opened"))
-        LAUNCHER_WIDGET_PICKER_OPEN_ANIMATION_END(1980),
-        @UiEvent(
-            doc =
-                ("User tapped on an app in the single pane variant of widget picker to" +
-                    " expand it.")
-        )
-        LAUNCHER_WIDGET_PICKER_APP_EXPAND_ANIMATION_BEGIN(1981),
-        @UiEvent(
-            doc =
-                ("An app section that user tapped on in the single pane variant of widget " +
-                    "picker was fully expanded.")
-        )
-        LAUNCHER_WIDGET_PICKER_APP_EXPAND_ANIMATION_END(1982),
         @UiEvent(doc = "A dragged item is dropped on 'Remove' button in the target bar")
         LAUNCHER_ITEM_DROPPED_ON_REMOVE(465),
         @UiEvent(doc = "A dragged item is dropped on 'Cancel' button in the target bar")
@@ -169,12 +129,10 @@ constructor(
                     "the icon onto 'Uninstall' button in the target bar")
         )
         LAUNCHER_ITEM_UNINSTALL_CANCELLED(470),
-        @UiEvent(
-            doc =
-                ("User tapped or long pressed on the task icon(aka package icon) " +
-                    "from overview to open task menu.")
-        )
-        LAUNCHER_TASK_ICON_TAP_OR_LONGPRESS(517),
+        @UiEvent(doc = "Hotseat education half sheet seen") LAUNCHER_HOTSEAT_EDU_SEEN(479),
+        @UiEvent(doc = "Hotseat migration accepted") LAUNCHER_HOTSEAT_EDU_ACCEPT(480),
+        @UiEvent(doc = "Hotseat migration denied") LAUNCHER_HOTSEAT_EDU_DENY(481),
+        @UiEvent(doc = "Hotseat education tip shown") LAUNCHER_HOTSEAT_EDU_ONLY_TIP(482),
         @UiEvent(
             doc =
                 ("User opened package specific widgets list by tapping on widgets system " +
@@ -183,6 +141,14 @@ constructor(
         LAUNCHER_SYSTEM_SHORTCUT_WIDGETS_TAP(514),
         @UiEvent(doc = "User tapped on app info system shortcut.")
         LAUNCHER_SYSTEM_SHORTCUT_APP_INFO_TAP(515),
+        @UiEvent(doc = "User tapped on notification inside popup context menu.")
+        LAUNCHER_NOTIFICATION_LAUNCH_TAP(516),
+        @UiEvent(
+            doc =
+                ("User tapped or long pressed on the task icon(aka package icon) " +
+                    "from overview to open task menu.")
+        )
+        LAUNCHER_TASK_ICON_TAP_OR_LONGPRESS(517),
         @UiEvent(doc = "User tapped on split screen icon on a task menu.")
         @Deprecated(
             """Use {@link #LAUNCHER_APP_ICON_MENU_SPLIT_LEFT_TOP} or
@@ -191,27 +157,11 @@ constructor(
         LAUNCHER_SYSTEM_SHORTCUT_SPLIT_SCREEN_TAP(518),
         @UiEvent(doc = "User tapped on free form icon on a task menu.")
         LAUNCHER_SYSTEM_SHORTCUT_FREE_FORM_TAP(519),
-        @UiEvent(doc = "User tapped on desktop icon on a task menu.")
-        LAUNCHER_SYSTEM_SHORTCUT_DESKTOP_TAP(1706),
-        @UiEvent(doc = "User tapped on external display icon on a task menu,")
-        LAUNCHER_SYSTEM_SHORTCUT_EXTERNAL_DISPLAY_TAP(1957),
-        @UiEvent(doc = "User tapped on close app on a task menu,")
-        LAUNCHER_SYSTEM_SHORTCUT_CLOSE_APP_TAP(2081),
         @UiEvent(doc = "User tapped on pause app system shortcut.")
         LAUNCHER_SYSTEM_SHORTCUT_PAUSE_TAP(521),
         @UiEvent(doc = "User tapped on pin system shortcut.") LAUNCHER_SYSTEM_SHORTCUT_PIN_TAP(522),
-        @UiEvent(doc = "User tapped on don't suggest app system shortcut.")
-        LAUNCHER_SYSTEM_SHORTCUT_DONT_SUGGEST_APP_TAP(1603),
-        @UiEvent(doc = "User tapped on system shortcut to enable App Lock")
-        LAUNCHER_SYSTEM_SHORTCUT_ENABLE_APP_LOCK_TAP(2510),
-        @UiEvent(doc = "User tapped on system shortcut to disable App Lock")
-        LAUNCHER_SYSTEM_SHORTCUT_DISABLE_APP_LOCK_TAP(2511),
         @UiEvent(doc = "User is shown All Apps education view.") LAUNCHER_ALL_APPS_EDU_SHOWN(523),
         @UiEvent(doc = "User opened a folder.") LAUNCHER_FOLDER_OPEN(551),
-        @UiEvent(doc = "Hotseat education half sheet seen") LAUNCHER_HOTSEAT_EDU_SEEN(479),
-        @UiEvent(doc = "Hotseat migration accepted") LAUNCHER_HOTSEAT_EDU_ACCEPT(480),
-        @UiEvent(doc = "Hotseat migration denied") LAUNCHER_HOTSEAT_EDU_DENY(481),
-        @UiEvent(doc = "Hotseat education tip shown") LAUNCHER_HOTSEAT_EDU_ONLY_TIP(482),
         @UiEvent(doc = "App launch ranking logged for all apps predictions")
         @Deprecated(
             """LauncherUiChanged.rank field is repurposed to store all apps rank, so no
@@ -236,28 +186,14 @@ constructor(
         LAUNCHER_ALLAPPS_OPEN_UP(568),
         @UiEvent(doc = "User swipes or fling in DOWN direction to close apps drawer.")
         LAUNCHER_ALLAPPS_CLOSE_DOWN(569),
-        @UiEvent(doc = "User tap outside apps drawer sheet to close apps drawer.")
-        LAUNCHER_ALLAPPS_CLOSE_TAP_OUTSIDE(941),
         @UiEvent(doc = "User swipes or fling in UP direction and hold from the bottom bazel area")
         LAUNCHER_OVERVIEW_GESTURE(570),
         @UiEvent(doc = "User swipes or fling in LEFT direction on the bottom bazel area.")
         LAUNCHER_QUICKSWITCH_LEFT(571),
         @UiEvent(doc = "User swipes or fling in RIGHT direction on the bottom bazel area.")
         LAUNCHER_QUICKSWITCH_RIGHT(572),
-        @UiEvent(doc = "User swipes or fling on the bottom bazel area to enter Desktop mode.")
-        LAUNCHER_QUICKSWITCH_ENTER_DESKTOP_MODE(2025),
-        @UiEvent(doc = "User swipes or fling on the bottom bazel area to exit Desktop mode.")
-        LAUNCHER_QUICKSWITCH_EXIT_DESKTOP_MODE(2026),
         @UiEvent(doc = "User swipes or fling in DOWN direction on the bottom bazel area.")
         LAUNCHER_SWIPEDOWN_NAVBAR(573),
-        @UiEvent(doc = "User deep presses on the bottom bezel area.")
-        LAUNCHER_DEEP_PRESS_NAVBAR(1543),
-        @UiEvent(doc = "User long presses on the bottom bezel area.")
-        LAUNCHER_LONG_PRESS_NAVBAR(1544),
-        @UiEvent(doc = "User deep presses on the stashed taskbar")
-        LAUNCHER_DEEP_PRESS_STASHED_TASKBAR(1602),
-        @UiEvent(doc = "User long presses on the stashed taskbar")
-        LAUNCHER_LONG_PRESS_STASHED_TASKBAR(1592),
         @UiEvent(doc = "User swipes or fling in UP direction from bottom bazel area.")
         LAUNCHER_HOME_GESTURE(574),
         @UiEvent(doc = "User's workspace layout information is snapshot in the background.")
@@ -266,14 +202,16 @@ constructor(
         LAUNCHER_OVERVIEW_ACTIONS_SCREENSHOT(580),
         @UiEvent(doc = "User tapped on the select button on overview)")
         LAUNCHER_OVERVIEW_ACTIONS_SELECT(581),
-        @UiEvent(doc = "User tapped on the share button on overview")
-        LAUNCHER_OVERVIEW_ACTIONS_SHARE(582),
-        @UiEvent(doc = "User tapped on the split screen button on overview")
-        LAUNCHER_OVERVIEW_ACTIONS_SPLIT(895),
         @UiEvent(doc = "User tapped on the close button in select mode")
         LAUNCHER_SELECT_MODE_CLOSE(583),
         @UiEvent(doc = "User tapped on the highlight items in select mode")
         LAUNCHER_SELECT_MODE_ITEM(584),
+        @UiEvent(doc = "Folder's label is automatically assigned.")
+        LAUNCHER_FOLDER_AUTO_LABELED(591),
+        @UiEvent(doc = "Could not auto-label a folder because primary suggestion is null or empty.")
+        LAUNCHER_FOLDER_AUTO_LABELING_SKIPPED_EMPTY_PRIMARY(592),
+        @UiEvent(doc = "Could not auto-label a folder because no suggestions exist.")
+        LAUNCHER_FOLDER_AUTO_LABELING_SKIPPED_EMPTY_SUGGESTIONS(593),
         @UiEvent(doc = "Notification dot on app icon enabled.")
         LAUNCHER_NOTIFICATION_DOT_ENABLED(611),
         @UiEvent(doc = "Notification dot on app icon disabled.")
@@ -298,10 +236,6 @@ constructor(
         LAUNCHER_NAVIGATION_MODE_GESTURE_BUTTON(625),
         @UiEvent(doc = "User tapped on image content in Overview Select mode.")
         LAUNCHER_SELECT_MODE_IMAGE(627),
-        @UiEvent(doc = "User tapped on barcode content in Overview Select mode.")
-        LAUNCHER_SELECT_MODE_BARCODE(1531),
-        @UiEvent(doc = "Highlight gleams for barcode content in Overview Select mode.")
-        LAUNCHER_SELECT_MODE_SHOW_BARCODE_REGIONS(1532),
         @UiEvent(doc = "Activity to add external item was started")
         LAUNCHER_ADD_EXTERNAL_ITEM_START(641),
         @UiEvent(doc = "Activity to add external item was cancelled")
@@ -323,21 +257,6 @@ constructor(
         LAUNCHER_SWIPE_DOWN_WORKSPACE_NOTISHADE_OPEN(651),
         @UiEvent(doc = "Notification dismissed by swiping right.")
         LAUNCHER_NOTIFICATION_DISMISSED(652),
-        @UiEvent(doc = "Current grid size is changed to 2x2") LAUNCHER_GRID_SIZE_2_BY_2(2181),
-        @UiEvent(doc = "Current grid size is changed to 3x3") LAUNCHER_GRID_SIZE_3_BY_3(2182),
-        @UiEvent(doc = "Current grid size is changed to 4x4") LAUNCHER_GRID_SIZE_4_BY_4(2183),
-        @UiEvent(doc = "Current grid size is changed to 4x5") LAUNCHER_GRID_SIZE_4_BY_5(2184),
-        @UiEvent(doc = "Current grid size is changed to 4x6") LAUNCHER_GRID_SIZE_4_BY_6(2185),
-        @UiEvent(doc = "Current grid size is changed to 5x5") LAUNCHER_GRID_SIZE_5_BY_5(2186),
-        @UiEvent(doc = "Current grid size is changed to 5x6") LAUNCHER_GRID_SIZE_5_BY_6(2187),
-        @UiEvent(doc = "Current grid size is changed to 6x5") LAUNCHER_GRID_SIZE_6_BY_5(2188),
-        @UiEvent(doc = "App icon shape changed to Circle") LAUNCHER_ICON_SHAPE_CIRCLE(2229),
-        @UiEvent(doc = "App icon shape changed to Square") LAUNCHER_ICON_SHAPE_SQUARE(2230),
-        @UiEvent(doc = "App icon shape changed to 4-sided Cookie")
-        LAUNCHER_ICON_SHAPE_FOUR_SIDED_COOKIE(2231),
-        @UiEvent(doc = "App icon shape changed to 7-sided Cookie")
-        LAUNCHER_ICON_SHAPE_SEVEN_SIDED_COOKIE(2232),
-        @UiEvent(doc = "App icon shape changed to Arch") LAUNCHER_ICON_SHAPE_ARCH(2233),
         @UiEvent(doc = "Launcher entered into AllApps state.") LAUNCHER_ALLAPPS_ENTRY(692),
         @UiEvent(doc = "Launcher exited from AllApps state.") LAUNCHER_ALLAPPS_EXIT(693),
         @UiEvent(doc = "User closed the AllApps keyboard.") LAUNCHER_ALLAPPS_KEYBOARD_CLOSED(694),
@@ -345,6 +264,8 @@ constructor(
         LAUNCHER_ALLAPPS_SWIPE_TO_PERSONAL_TAB(695),
         @UiEvent(doc = "User switched to AllApps Work tab by swiping right.")
         LAUNCHER_ALLAPPS_SWIPE_TO_WORK_TAB(696),
+        @UiEvent(doc = "A dragged launcher item is successfully dropped onto a folder icon.")
+        LAUNCHER_ITEM_DROP_COMPLETED_ON_FOLDER_ICON(697),
         @UiEvent(
             doc =
                 ("Default event when dedicated UI event is not available for the user action" +
@@ -388,38 +309,24 @@ constructor(
         LAUNCHER_OVERVIEW_SHARING_IMAGE_LONG_PRESS(768),
         @UiEvent(doc = "User drags a URL in Overview") LAUNCHER_OVERVIEW_SHARING_URL_DRAG(769),
         @UiEvent(doc = "User drags an image in Overview") LAUNCHER_OVERVIEW_SHARING_IMAGE_DRAG(770),
-        @UiEvent(doc = "User drops URL to a direct share target")
-        LAUNCHER_OVERVIEW_SHARING_DROP_URL_TO_TARGET(771),
-        @UiEvent(doc = "User drops an image to a direct share target")
-        LAUNCHER_OVERVIEW_SHARING_DROP_IMAGE_TO_TARGET(772),
         @UiEvent(doc = "User drops URL to the More button")
         LAUNCHER_OVERVIEW_SHARING_DROP_URL_TO_MORE(773),
         @UiEvent(doc = "User drops an image to the More button")
         LAUNCHER_OVERVIEW_SHARING_DROP_IMAGE_TO_MORE(774),
-        @UiEvent(doc = "User taps a share target to share URL")
-        LAUNCHER_OVERVIEW_SHARING_TAP_TARGET_TO_SHARE_URL(775),
-        @UiEvent(doc = "User taps a share target to share an image")
-        LAUNCHER_OVERVIEW_SHARING_TAP_TARGET_TO_SHARE_IMAGE(776),
         @UiEvent(doc = "User taps the More button to share URL")
         LAUNCHER_OVERVIEW_SHARING_TAP_MORE_TO_SHARE_URL(777),
         @UiEvent(doc = "User taps the More button to share an image")
         LAUNCHER_OVERVIEW_SHARING_TAP_MORE_TO_SHARE_IMAGE(778),
-        @UiEvent(doc = "Show Barode indicator for overview sharing")
-        LAUNCHER_OVERVIEW_SHARING_SHOW_BARCODE_INDICATOR(1533),
-        @UiEvent(doc = "User taps barcode indicator in overview")
-        LAUNCHER_OVERVIEW_SHARING_BARCODE_INDICATOR_TAP(1534),
-        @UiEvent(doc = "Configure barcode region for long_press action for overview sharing")
-        LAUNCHER_OVERVIEW_SHARING_CONFIGURE_BARCODE_REGION_LONG_PRESS(1535),
-        @UiEvent(doc = "User long presses a barcode region in overview")
-        LAUNCHER_OVERVIEW_SHARING_BARCODE_REGION_LONG_PRESS(1536),
-        @UiEvent(doc = "User drags a barcode region in overview")
-        LAUNCHER_OVERVIEW_SHARING_BARCODE_REGION_DRAG(1537),
+        @UiEvent(doc = "User expanded the list of widgets for a single app in the widget picker.")
+        LAUNCHER_WIDGETSTRAY_APP_EXPANDED(818),
+        @UiEvent(doc = "User searched for a widget in the widget picker.")
+        LAUNCHER_WIDGETSTRAY_SEARCHED(819),
         @UiEvent(doc = "User started resizing a widget on their home screen.")
         LAUNCHER_WIDGET_RESIZE_STARTED(820),
-        @UiEvent(doc = "User finished resizing a widget on their home screen.")
-        LAUNCHER_WIDGET_RESIZE_COMPLETED(824),
         @UiEvent(doc = "User reconfigured a widget on their home screen.")
         LAUNCHER_WIDGET_RECONFIGURED(821),
+        @UiEvent(doc = "User finished resizing a widget on their home screen.")
+        LAUNCHER_WIDGET_RESIZE_COMPLETED(824),
         @UiEvent(doc = "User enabled themed icons option in wallpaper & style settings.")
         LAUNCHER_THEMED_ICON_ENABLED(836),
         @UiEvent(doc = "User disabled themed icons option in wallpaper & style settings.")
@@ -432,6 +339,8 @@ constructor(
         LAUNCHER_ITEM_DROP_FAILED_INSUFFICIENT_SPACE(872),
         @UiEvent(doc = "User clicks on the search icon on header to launch search in app.")
         LAUNCHER_ALLAPPS_SEARCHINAPP_LAUNCH(913),
+        @UiEvent(doc = "User tap outside apps drawer sheet to close apps drawer.")
+        LAUNCHER_ALLAPPS_CLOSE_TAP_OUTSIDE(941),
         @UiEvent(doc = "User is shown the back gesture navigation tutorial step.")
         LAUNCHER_GESTURE_TUTORIAL_BACK_STEP_SHOWN(959),
         @UiEvent(doc = "User is shown the home gesture navigation tutorial step.")
@@ -452,17 +361,6 @@ constructor(
                     "result page etc.")
         )
         LAUNCHER_ALLAPPS_SCROLLED(985),
-        @UiEvent(doc = "User scrolled up on the all apps personal A-Z list.")
-        LAUNCHER_ALLAPPS_PERSONAL_SCROLLED_UP(1287),
-        @UiEvent(doc = "User scrolled down on the all apps personal A-Z list.")
-        LAUNCHER_ALLAPPS_PERSONAL_SCROLLED_DOWN(1288),
-        @UiEvent(
-            doc =
-                ("User scrolled on one of the all apps surfaces such as A-Z list, search " +
-                    "result page etc and we don't know the direction since user came back to " +
-                    "original position from which they scrolled.")
-        )
-        LAUNCHER_ALLAPPS_SCROLLED_UNKNOWN_DIRECTION(1231),
         @UiEvent(doc = "User tapped taskbar home button") LAUNCHER_TASKBAR_HOME_BUTTON_TAP(1003),
         @UiEvent(doc = "User tapped taskbar back button") LAUNCHER_TASKBAR_BACK_BUTTON_TAP(1004),
         @UiEvent(doc = "User tapped taskbar overview/recents button")
@@ -484,8 +382,6 @@ constructor(
         LAUNCHER_ALLAPPS_QUICK_SEARCH_WITH_IME(1047),
         @UiEvent(doc = "User tapped taskbar All Apps button.")
         LAUNCHER_TASKBAR_ALLAPPS_BUTTON_TAP(1057),
-        @UiEvent(doc = "User long pressed taskbar All Apps button.")
-        LAUNCHER_TASKBAR_ALLAPPS_BUTTON_LONG_PRESS(1607),
         @UiEvent(doc = "User tapped on Share app system shortcut.")
         LAUNCHER_SYSTEM_SHORTCUT_APP_SHARE_TAP(1075),
         @UiEvent(doc = "User has invoked split to right half from an app icon menu")
@@ -494,14 +390,17 @@ constructor(
         LAUNCHER_APP_ICON_MENU_SPLIT_LEFT_TOP(1200),
         @UiEvent(doc = "Number of apps in A-Z list (personal and work profile)")
         LAUNCHER_ALLAPPS_COUNT(1225),
+        @UiEvent(
+            doc =
+                ("User scrolled on one of the all apps surfaces such as A-Z list, search " +
+                    "result page etc and we don't know the direction since user came back to " +
+                    "original position from which they scrolled.")
+        )
+        LAUNCHER_ALLAPPS_SCROLLED_UNKNOWN_DIRECTION(1231),
         @UiEvent(doc = "User has invoked split to right half with a keyboard shortcut.")
         LAUNCHER_KEYBOARD_SHORTCUT_SPLIT_RIGHT_BOTTOM(1232),
         @UiEvent(doc = "User has invoked split to left half with a keyboard shortcut.")
         LAUNCHER_KEYBOARD_SHORTCUT_SPLIT_LEFT_TOP(1233),
-        @UiEvent(doc = "User has invoked split to right half from desktop mode.")
-        LAUNCHER_DESKTOP_MODE_SPLIT_RIGHT_BOTTOM(1412),
-        @UiEvent(doc = "User has invoked split to left half from desktop mode.")
-        LAUNCHER_DESKTOP_MODE_SPLIT_LEFT_TOP(1464),
         @UiEvent(
             doc =
                 ("User has collapsed the work FAB button by scrolling down in the all apps" +
@@ -518,15 +417,35 @@ constructor(
         LAUNCHER_ALLAPPS_SEARCH_SCROLLED_DOWN(1285),
         @UiEvent(doc = "User scrolled up on the search result page.")
         LAUNCHER_ALLAPPS_SEARCH_SCROLLED_UP(1286),
+        @UiEvent(doc = "User scrolled up on the all apps personal A-Z list.")
+        LAUNCHER_ALLAPPS_PERSONAL_SCROLLED_UP(1287),
+        @UiEvent(doc = "User scrolled down on the all apps personal A-Z list.")
+        LAUNCHER_ALLAPPS_PERSONAL_SCROLLED_DOWN(1288),
         @UiEvent(doc = "User or automatic timeout has hidden transient taskbar.")
         LAUNCHER_TRANSIENT_TASKBAR_HIDE(1330),
         @UiEvent(doc = "User has swiped upwards from the gesture handle to show transient taskbar.")
         LAUNCHER_TRANSIENT_TASKBAR_SHOW(1331),
         @UiEvent(doc = "User has clicked an app pair and launched directly into split screen.")
         LAUNCHER_APP_PAIR_LAUNCH(1374),
-        @UiEvent(doc = "User saved an app pair.") LAUNCHER_APP_PAIR_SAVE(1456),
         @UiEvent(doc = "App launched through pending intent")
         LAUNCHER_APP_LAUNCH_PENDING_INTENT(1394),
+        @UiEvent(doc = "User has invoked split to right half from desktop mode.")
+        LAUNCHER_DESKTOP_MODE_SPLIT_RIGHT_BOTTOM(1412),
+        @UiEvent(doc = "User saved an app pair.") LAUNCHER_APP_PAIR_SAVE(1456),
+        @UiEvent(doc = "User has invoked split to left half from desktop mode.")
+        LAUNCHER_DESKTOP_MODE_SPLIT_LEFT_TOP(1464),
+        @UiEvent(doc = "Failed to launch assistant due to Google assistant not available")
+        LAUNCHER_LAUNCH_ASSISTANT_FAILED_NOT_AVAILABLE(1465),
+        @UiEvent(doc = "Failed to launch assistant due to service error")
+        LAUNCHER_LAUNCH_ASSISTANT_FAILED_SERVICE_ERROR(1466),
+        @UiEvent(doc = "User launched assistant by long-pressing nav handle")
+        LAUNCHER_LAUNCH_ASSISTANT_SUCCESSFUL_NAV_HANDLE(1467),
+        @UiEvent(doc = "Failed to launch due to Contextual Search not available")
+        LAUNCHER_LAUNCH_OMNI_FAILED_NOT_AVAILABLE(1471),
+        @UiEvent(doc = "User launched Contextual Search by long-pressing home in 3-button mode")
+        LAUNCHER_LAUNCH_OMNI_SUCCESSFUL_HOME(1481),
+        @UiEvent(doc = "Contextual Search invocation was attempted over the notification shade")
+        LAUNCHER_LAUNCH_OMNI_ATTEMPTED_OVER_NOTIFICATION_SHADE(1485),
         @UiEvent(doc = "User long pressed on taskbar divider icon to open popup menu")
         LAUNCHER_TASKBAR_DIVIDER_MENU_OPEN(1488),
         @UiEvent(doc = "User long pressed on taskbar divider icon to close popup menu")
@@ -535,23 +454,58 @@ constructor(
         LAUNCHER_TASKBAR_PINNED(1490),
         @UiEvent(doc = "User has unpinned taskbar using taskbar divider menu")
         LAUNCHER_TASKBAR_UNPINNED(1491),
+        @UiEvent(doc = "User launched Contextual Search by using accessibility System Action")
+        LAUNCHER_LAUNCH_OMNI_SUCCESSFUL_SYSTEM_ACTION(1492),
+        @UiEvent(doc = "Contextual Search invocation was attempted over the keyguard")
+        LAUNCHER_LAUNCH_OMNI_ATTEMPTED_OVER_KEYGUARD(1501),
+        @UiEvent(doc = "Contextual Search invocation was attempted while splitscreen is active")
+        LAUNCHER_LAUNCH_OMNI_ATTEMPTED_SPLITSCREEN(1505),
+        @UiEvent(doc = "User tapped on barcode content in Overview Select mode.")
+        LAUNCHER_SELECT_MODE_BARCODE(1531),
+        @UiEvent(doc = "Highlight gleams for barcode content in Overview Select mode.")
+        LAUNCHER_SELECT_MODE_SHOW_BARCODE_REGIONS(1532),
+        @UiEvent(doc = "Show Barode indicator for overview sharing")
+        LAUNCHER_OVERVIEW_SHARING_SHOW_BARCODE_INDICATOR(1533),
+        @UiEvent(doc = "User taps barcode indicator in overview")
+        LAUNCHER_OVERVIEW_SHARING_BARCODE_INDICATOR_TAP(1534),
+        @UiEvent(doc = "Configure barcode region for long_press action for overview sharing")
+        LAUNCHER_OVERVIEW_SHARING_CONFIGURE_BARCODE_REGION_LONG_PRESS(1535),
+        @UiEvent(doc = "User long presses a barcode region in overview")
+        LAUNCHER_OVERVIEW_SHARING_BARCODE_REGION_LONG_PRESS(1536),
+        @UiEvent(doc = "User drags a barcode region in overview")
+        LAUNCHER_OVERVIEW_SHARING_BARCODE_REGION_DRAG(1537),
+        @UiEvent(doc = "User deep presses on the bottom bezel area.")
+        LAUNCHER_DEEP_PRESS_NAVBAR(1543),
+        @UiEvent(doc = "User long presses on the bottom bezel area.")
+        LAUNCHER_LONG_PRESS_NAVBAR(1544),
+        @UiEvent(doc = "User long press nav handle and a long press runnable was created.")
+        LAUNCHER_OMNI_GET_LONG_PRESS_RUNNABLE(1545),
         @UiEvent(doc = "User tapped private space lock button")
         LAUNCHER_PRIVATE_SPACE_LOCK_TAP(1548),
         @UiEvent(doc = "User tapped private space unlock button")
         LAUNCHER_PRIVATE_SPACE_UNLOCK_TAP(1549),
         @UiEvent(doc = "User tapped private space settings button")
         LAUNCHER_PRIVATE_SPACE_SETTINGS_TAP(1550),
+        @UiEvent(doc = "App launched by dragging and dropping, probably from taskbar")
+        LAUNCHER_APP_LAUNCH_DRAGDROP(1552),
         @UiEvent(doc = "User tapped on install to private space system shortcut.")
         LAUNCHER_PRIVATE_SPACE_INSTALL_SYSTEM_SHORTCUT_TAP(1565),
-        @UiEvent(doc = "User tapped private space install app button.")
-        LAUNCHER_PRIVATE_SPACE_INSTALL_APP_BUTTON_TAP(1605),
+        @UiEvent(doc = "User long presses on the stashed taskbar")
+        LAUNCHER_LONG_PRESS_STASHED_TASKBAR(1592),
+        @UiEvent(doc = "User deep presses on the stashed taskbar")
+        LAUNCHER_DEEP_PRESS_STASHED_TASKBAR(1602),
+        @UiEvent(doc = "User tapped on don't suggest app system shortcut.")
+        LAUNCHER_SYSTEM_SHORTCUT_DONT_SUGGEST_APP_TAP(1603),
         @UiEvent(doc = "User attempted to create split screen with a widget")
         LAUNCHER_SPLIT_WIDGET_ATTEMPT(1604),
+        @UiEvent(doc = "User tapped private space install app button.")
+        LAUNCHER_PRIVATE_SPACE_INSTALL_APP_BUTTON_TAP(1605),
+        @UiEvent(doc = "User launched Contextual Search by long pressing the meta key")
+        LAUNCHER_LAUNCH_OMNI_SUCCESSFUL_META(1606),
+        @UiEvent(doc = "User long pressed taskbar All Apps button.")
+        LAUNCHER_TASKBAR_ALLAPPS_BUTTON_LONG_PRESS(1607),
         @UiEvent(doc = "User tapped on private space uninstall system shortcut.")
         LAUNCHER_PRIVATE_SPACE_UNINSTALL_SYSTEM_SHORTCUT_TAP(1608),
-        @UiEvent(doc = "User initiated split selection") LAUNCHER_SPLIT_SELECTION_INITIATED(1618),
-        @UiEvent(doc = "User finished a split selection session")
-        LAUNCHER_SPLIT_SELECTION_COMPLETE(1619),
         @UiEvent(doc = "User selected both apps for split screen")
         LAUNCHER_SPLIT_SELECTED_SECOND_APP(1609),
         @UiEvent(
@@ -569,12 +523,21 @@ constructor(
                     " metric.")
         )
         LAUNCHER_SPLIT_SELECTION_EXIT_INTERRUPTED(1612),
+        @UiEvent(doc = "User initiated split selection") LAUNCHER_SPLIT_SELECTION_INITIATED(1618),
+        @UiEvent(doc = "User finished a split selection session")
+        LAUNCHER_SPLIT_SELECTION_COMPLETE(1619),
         @UiEvent(doc = "User tapped add widget button in widget sheet.")
         LAUNCHER_WIDGET_ADD_BUTTON_TAP(1622),
+        @UiEvent(doc = "Failed to launch due to Contextual Search setting disabled")
+        LAUNCHER_LAUNCH_OMNI_FAILED_SETTING_DISABLED(1632),
+        @UiEvent(doc = "The Contextual Search all entrypoints toggle value in Settings")
+        LAUNCHER_SETTINGS_OMNI_ALL_ENTRYPOINTS_TOGGLE_VALUE(1633),
         @UiEvent(doc = "Number of user installed Private profile apps, shown above separator line")
         LAUNCHER_PRIVATE_SPACE_USER_INSTALLED_APPS_COUNT(1672),
         @UiEvent(doc = "Number of preinstalled Private profile apps, shown under separator line")
         LAUNCHER_PRIVATE_SPACE_PREINSTALLED_APPS_COUNT(1673),
+        @UiEvent(doc = "User tapped on desktop icon on a task menu.")
+        LAUNCHER_SYSTEM_SHORTCUT_DESKTOP_TAP(1706),
         @UiEvent(doc = "Private space lock animation started")
         LAUNCHER_PRIVATE_SPACE_LOCK_ANIMATION_BEGIN(1725),
         @UiEvent(doc = "Private space lock animation finished")
@@ -593,49 +556,40 @@ constructor(
         LAUNCHER_OVERVIEW_SHOW_OVERVIEW_FROM_KEYBOARD_SHORTCUT(1765),
         @UiEvent(doc = "User long pressed on the taskbar IME switcher button")
         LAUNCHER_TASKBAR_IME_SWITCHER_BUTTON_LONGPRESS(1798),
-        @UiEvent(doc = "Failed to launch assistant due to Google assistant not available")
-        LAUNCHER_LAUNCH_ASSISTANT_FAILED_NOT_AVAILABLE(1465),
-        @UiEvent(doc = "Failed to launch assistant due to service error")
-        LAUNCHER_LAUNCH_ASSISTANT_FAILED_SERVICE_ERROR(1466),
-        @UiEvent(doc = "User launched assistant by long-pressing nav handle")
-        LAUNCHER_LAUNCH_ASSISTANT_SUCCESSFUL_NAV_HANDLE(1467),
-        @UiEvent(doc = "Failed to launch due to Contextual Search not available")
-        LAUNCHER_LAUNCH_OMNI_FAILED_NOT_AVAILABLE(1471),
-        @UiEvent(doc = "Failed to launch due to Contextual Search setting disabled")
-        LAUNCHER_LAUNCH_OMNI_FAILED_SETTING_DISABLED(1632),
-        @UiEvent(doc = "User launched Contextual Search by long-pressing home in 3-button mode")
-        LAUNCHER_LAUNCH_OMNI_SUCCESSFUL_HOME(1481),
-        @UiEvent(doc = "User launched Contextual Search by using accessibility System Action")
-        LAUNCHER_LAUNCH_OMNI_SUCCESSFUL_SYSTEM_ACTION(1492),
-        @UiEvent(doc = "User launched Contextual Search by long pressing the meta key")
-        LAUNCHER_LAUNCH_OMNI_SUCCESSFUL_META(1606),
-        @UiEvent(doc = "Contextual Search invocation was attempted over the notification shade")
-        LAUNCHER_LAUNCH_OMNI_ATTEMPTED_OVER_NOTIFICATION_SHADE(1485),
-        @UiEvent(doc = "The Contextual Search all entrypoints toggle value in Settings")
-        LAUNCHER_SETTINGS_OMNI_ALL_ENTRYPOINTS_TOGGLE_VALUE(1633),
-        @UiEvent(doc = "Contextual Search invocation was attempted over the keyguard")
-        LAUNCHER_LAUNCH_OMNI_ATTEMPTED_OVER_KEYGUARD(1501),
-        @UiEvent(doc = "Contextual Search invocation was attempted while splitscreen is active")
-        LAUNCHER_LAUNCH_OMNI_ATTEMPTED_SPLITSCREEN(1505),
-        @UiEvent(doc = "User long press nav handle and a long press runnable was created.")
-        LAUNCHER_OMNI_GET_LONG_PRESS_RUNNABLE(1545),
-        @UiEvent(doc = "User tapped on \"change aspect ratio\" system shortcut.")
-        LAUNCHER_ASPECT_RATIO_SETTINGS_SYSTEM_SHORTCUT_TAP(2219),
-        @UiEvent(
-            doc = "User tapped or long pressed on create new folder icon inside launcher settings."
-        )
-        LAUNCHER_CREATE_NEW_FOLDER_BUTTON_TAP_OR_LONGPRESS(2508),
+        @UiEvent(doc = "User tapped on external display icon on a task menu,")
+        LAUNCHER_SYSTEM_SHORTCUT_EXTERNAL_DISPLAY_TAP(1957),
         @UiEvent(
             doc =
-                "User attempts to swipe over the last page. Swipe left for LTR, swipe right for RTL."
+                ("User clicked on view all button to expand the displayed list in the " +
+                    "widget picker.")
         )
-        LAUNCHER_SWIPE_OVER_LAST_PAGE(2518),
+        LAUNCHER_WIDGETSTRAY_EXPAND_PRESS(1978),
+        @UiEvent(doc = ("Widget picker began animating to open."))
+        LAUNCHER_WIDGET_PICKER_OPEN_ANIMATION_BEGIN(1979),
+        @UiEvent(doc = ("Widget picker was fully opened"))
+        LAUNCHER_WIDGET_PICKER_OPEN_ANIMATION_END(1980),
+        @UiEvent(
+            doc =
+                ("User tapped on an app in the single pane variant of widget picker to" +
+                    " expand it.")
+        )
+        LAUNCHER_WIDGET_PICKER_APP_EXPAND_ANIMATION_BEGIN(1981),
+        @UiEvent(
+            doc =
+                ("An app section that user tapped on in the single pane variant of widget " +
+                    "picker was fully expanded.")
+        )
+        LAUNCHER_WIDGET_PICKER_APP_EXPAND_ANIMATION_END(1982),
 
         // One Grid Flags
         @UiEvent(doc = "User sets the device in Fixed Landscape")
         FIXED_LANDSCAPE_TOGGLE_ENABLE(2014),
         @UiEvent(doc = "User sets the device in Fixed Landscape")
         FIXED_LANDSCAPE_TOGGLE_DISABLED(2020),
+        @UiEvent(doc = "User swipes or fling on the bottom bazel area to enter Desktop mode.")
+        LAUNCHER_QUICKSWITCH_ENTER_DESKTOP_MODE(2025),
+        @UiEvent(doc = "User swipes or fling on the bottom bazel area to exit Desktop mode.")
+        LAUNCHER_QUICKSWITCH_EXIT_DESKTOP_MODE(2026),
         @UiEvent(doc = "Work utility view expand animation started")
         LAUNCHER_WORK_UTILITY_VIEW_EXPAND_ANIMATION_BEGIN(2075),
         @UiEvent(doc = "Work utility view expand animation ended")
@@ -644,12 +598,33 @@ constructor(
         LAUNCHER_WORK_UTILITY_VIEW_SHRINK_ANIMATION_BEGIN(2077),
         @UiEvent(doc = "Work utility view shrink animation ended")
         LAUNCHER_WORK_UTILITY_VIEW_SHRINK_ANIMATION_END(2078),
+        @UiEvent(doc = "User tapped on close app on a task menu,")
+        LAUNCHER_SYSTEM_SHORTCUT_CLOSE_APP_TAP(2081),
+        @UiEvent(doc = "Current grid size is changed to 2x2") LAUNCHER_GRID_SIZE_2_BY_2(2181),
+        @UiEvent(doc = "Current grid size is changed to 3x3") LAUNCHER_GRID_SIZE_3_BY_3(2182),
+        @UiEvent(doc = "Current grid size is changed to 4x4") LAUNCHER_GRID_SIZE_4_BY_4(2183),
+        @UiEvent(doc = "Current grid size is changed to 4x5") LAUNCHER_GRID_SIZE_4_BY_5(2184),
+        @UiEvent(doc = "Current grid size is changed to 4x6") LAUNCHER_GRID_SIZE_4_BY_6(2185),
+        @UiEvent(doc = "Current grid size is changed to 5x5") LAUNCHER_GRID_SIZE_5_BY_5(2186),
+        @UiEvent(doc = "Current grid size is changed to 5x6") LAUNCHER_GRID_SIZE_5_BY_6(2187),
+        @UiEvent(doc = "Current grid size is changed to 6x5") LAUNCHER_GRID_SIZE_6_BY_5(2188),
         @UiEvent(doc = "Standard grid migration occurred") LAUNCHER_STANDARD_GRID_MIGRATION(2200),
         @UiEvent(doc = "Row shift grid migration occurred") LAUNCHER_ROW_SHIFT_GRID_MIGRATION(2201),
+        @UiEvent(doc = "User tapped or long pressed on apps icon inside launcher settings.")
+        LAUNCHER_ALL_APPS_TAP_OR_LONGPRESS(2204),
         @UiEvent(doc = "Do standard migration when upgrading to one grid")
         LAUNCHER_STANDARD_ONE_GRID_MIGRATION(2205),
         @UiEvent(doc = "Do row shift migration when upgrading to one grid")
         LAUNCHER_ROW_SHIFT_ONE_GRID_MIGRATION(2206),
+        @UiEvent(doc = "User tapped on \"change aspect ratio\" system shortcut.")
+        LAUNCHER_ASPECT_RATIO_SETTINGS_SYSTEM_SHORTCUT_TAP(2219),
+        @UiEvent(doc = "App icon shape changed to Circle") LAUNCHER_ICON_SHAPE_CIRCLE(2229),
+        @UiEvent(doc = "App icon shape changed to Square") LAUNCHER_ICON_SHAPE_SQUARE(2230),
+        @UiEvent(doc = "App icon shape changed to 4-sided Cookie")
+        LAUNCHER_ICON_SHAPE_FOUR_SIDED_COOKIE(2231),
+        @UiEvent(doc = "App icon shape changed to 7-sided Cookie")
+        LAUNCHER_ICON_SHAPE_SEVEN_SIDED_COOKIE(2232),
+        @UiEvent(doc = "App icon shape changed to Arch") LAUNCHER_ICON_SHAPE_ARCH(2233),
         @UiEvent(doc = "User has pinned taskbar in desktop mode using taskbar divider menu")
         LAUNCHER_DESKTOP_MODE_TASKBAR_PINNED(2241),
         @UiEvent(doc = "User has unpinned taskbar in desktop mode using taskbar divider menu")
@@ -658,32 +633,12 @@ constructor(
         LAUNCHER_WINDOW_INSETS_CONTROLLER_NULL(2400),
         @UiEvent(doc = "Widget settings tapped on QSB in launcher")
         LAUNCHER_QSB_WIDGET_SETTINGS_TAP(2415),
+        @UiEvent(doc = "Search settings tapped on QSB in launcher")
+        LAUNCHER_QSB_SEARCH_SETTINGS_TAP(2416),
         @UiEvent(doc = "User tapped to add an icon to home screen from all apps")
         LAUNCHER_TAP_TO_ADD_TO_HOME_SCREEN_FROM_ALL_APPS(2445),
         @UiEvent(doc = "User tapped to add a deep shortcut from the long press menu")
         LAUNCHER_TAP_TO_ADD_DEEP_SHORTCUT(2446),
-        @UiEvent(
-            doc =
-                "User opened the home screen file system item via its long-press/right-click context menu"
-        )
-        LAUNCHER_HOME_SCREEN_FILES_OPEN_VIA_CONTEXT_MENU(2542),
-        @UiEvent(
-            doc =
-                "User copied the home screen file system item via its long-press/right-click context menu"
-        )
-        LAUNCHER_HOME_SCREEN_FILES_COPY_VIA_CONTEXT_MENU(2701),
-        @UiEvent(
-            doc =
-                "User renamed the home screen file system item via its long-press/right-click context menu"
-        )
-        LAUNCHER_HOME_SCREEN_FILES_RENAME_VIA_CONTEXT_MENU(2660),
-        @UiEvent(
-            doc =
-                "User deleted the home screen file system item via its long-press/right-click context menu"
-        )
-        LAUNCHER_HOME_SCREEN_FILES_DELETE_VIA_CONTEXT_MENU(2543),
-        @UiEvent(doc = "User deleted the home screen file system item via drag-and-drop gesture")
-        LAUNCHER_HOME_SCREEN_FILES_DELETE_VIA_DRAG_AND_DROP(2544),
         @UiEvent(doc = "User opened the long press menu from an app")
         LAUNCHER_OPEN_APP_LONG_PRESS_MENU(2496),
         @UiEvent(doc = "User opened the long press menu from an app shortcut")
@@ -694,6 +649,31 @@ constructor(
         LAUNCHER_OPEN_FOLDER_LONG_PRESS_MENU(2499),
         @UiEvent(doc = "User opened the long press menu from a widget")
         LAUNCHER_OPEN_WIDGET_LONG_PRESS_MENU(2500),
+        @UiEvent(
+            doc = "User tapped or long pressed on create new folder icon inside launcher settings."
+        )
+        LAUNCHER_CREATE_NEW_FOLDER_BUTTON_TAP_OR_LONGPRESS(2508),
+        @UiEvent(doc = "User tapped on system shortcut to enable App Lock")
+        LAUNCHER_SYSTEM_SHORTCUT_ENABLE_APP_LOCK_TAP(2510),
+        @UiEvent(doc = "User tapped on system shortcut to disable App Lock")
+        LAUNCHER_SYSTEM_SHORTCUT_DISABLE_APP_LOCK_TAP(2511),
+        @UiEvent(
+            doc =
+                "User attempts to swipe over the last page. Swipe left for LTR, swipe right for RTL."
+        )
+        LAUNCHER_SWIPE_OVER_LAST_PAGE(2518),
+        @UiEvent(
+            doc =
+                "User opened the home screen file system item via its long-press/right-click context menu"
+        )
+        LAUNCHER_HOME_SCREEN_FILES_OPEN_VIA_CONTEXT_MENU(2542),
+        @UiEvent(
+            doc =
+                "User deleted the home screen file system item via its long-press/right-click context menu"
+        )
+        LAUNCHER_HOME_SCREEN_FILES_DELETE_VIA_CONTEXT_MENU(2543),
+        @UiEvent(doc = "User deleted the home screen file system item via drag-and-drop gesture")
+        LAUNCHER_HOME_SCREEN_FILES_DELETE_VIA_DRAG_AND_DROP(2544),
         @UiEvent(doc = "User closed the long press menu from an app")
         LAUNCHER_CLOSE_APP_LONG_PRESS_MENU(2545),
         @UiEvent(doc = "User closed the long press menu from an app shortcut")
@@ -708,6 +688,152 @@ constructor(
         LAUNCHER_HOME_SCREEN_FILES_COUNT(2554),
         @UiEvent(doc = "User tapped more options A11y button")
         LAUNCHER_TASKBAR_MORE_OPTIONS_A11Y_BUTTON_TAP(2584),
+        @UiEvent(
+            doc =
+                "User renamed the home screen file system item via its long-press/right-click context menu"
+        )
+        LAUNCHER_HOME_SCREEN_FILES_RENAME_VIA_CONTEXT_MENU(2660),
+        @UiEvent(
+            doc =
+                "User copied the home screen file system item via its long-press/right-click context menu"
+        )
+        LAUNCHER_HOME_SCREEN_FILES_COPY_VIA_CONTEXT_MENU(2701),
+        @UiEvent(
+            doc =
+                "User pasted into the home screen file system folder via its long-press/right-click context menu"
+        )
+        LAUNCHER_HOME_SCREEN_FILES_PASTE_VIA_CONTEXT_MENU(2711),
+        @UiEvent(doc = "User tapped uninstall in the context menu of an Allapps item.")
+        LAUNCHER_ALLAPPS_UNINSTALL_TAP(2724),
+        @UiEvent(doc = "User tapped or long pressed on paste icon inside launcher settings.")
+        LAUNCHER_PASTE_BUTTON_TAP_OR_LONGPRESS(2725),
+        @UiEvent(doc = "User added more files to the home screen than can be shown")
+        LAUNCHER_HOME_SCREEN_FILES_MAX_ITEM_COUNT_EXCEEDED(2766),
+        @UiEvent(doc = "User attempted to drag too many files to the home screen at once")
+        LAUNCHER_HOME_SCREEN_FILES_DRAG_AND_DROP_MAX_BATCH_SIZE_EXCEEDED(2767),
+        @UiEvent(doc = "User attempted to paste too many files to the home screen at once")
+        LAUNCHER_HOME_SCREEN_FILES_PASTE_MAX_BATCH_SIZE_EXCEEDED(2768),
+        @UiEvent(doc = "User moved a page in workspace organizer.")
+        LAUNCHER_WORKSPACE_ORGANIZER_MOVE_PAGE(2782),
+        @UiEvent(doc = "User deleted a page in workspace organizer.")
+        LAUNCHER_WORKSPACE_ORGANIZER_DELETE_PAGE(2783),
+        @UiEvent(doc = "Space Creator Topics Count") LAUNCHER_SPACE_CREATOR_TOPICS_COUNT(2788),
+        @UiEvent(doc = "Folder Creator Topics Count") LAUNCHER_FOLDER_CREATOR_TOPICS_COUNT(2789),
+        @UiEvent(doc = "User entered Workspace Organizer") LAUNCHER_WORKSPACE_ORGANIZER_ENTER(2790),
+        @UiEvent(doc = "User successfully added a generated layout to workspace")
+        LAUNCHER_SPACE_CREATOR_LAYOUT_ADDED(2791),
+        @UiEvent(doc = "User successfully completed Folder Creator flow")
+        LAUNCHER_FOLDER_CREATOR_COMPLETED(2792),
+        @UiEvent(doc = "User entered Space Creator flow") LAUNCHER_SPACE_CREATOR_ENTER(2793),
+        @UiEvent(doc = "User entered Folder Creator flow") LAUNCHER_FOLDER_CREATOR_ENTER(2794),
+        @UiEvent(doc = "User selected positive feedback in All Apps Edu.")
+        LAUNCHER_ALL_APPS_EDU_POSITIVE_FEEDBACK(2798),
+        @UiEvent(doc = "User selected negative feedback in All Apps Edu.")
+        LAUNCHER_ALL_APPS_EDU_NEGATIVE_FEEDBACK(2800),
+        @UiEvent(doc = "User dismissed the tip in All Apps Edu.")
+        LAUNCHER_ALL_APPS_EDU_DISMISSED(2802),
+        @UiEvent(doc = "User entered Layout Chooser in Space Creator")
+        LAUNCHER_SPACE_CREATOR_LAYOUT_CHOOSER_ENTER(2804),
+        @UiEvent(doc = "Failed to persist screen in Space Creator")
+        LAUNCHER_SPACE_CREATOR_PERSIST_FAILED(2805),
+        @UiEvent(doc = "Failed to persist folders in Folder Creator")
+        LAUNCHER_FOLDER_CREATOR_PERSIST_FAILED(2806),
+        @UiEvent(doc = "Classification failed to produce enough topics in Space Creator")
+        LAUNCHER_SPACE_CREATOR_CLASSIFICATION_FAILED(2807),
+        @UiEvent(doc = "Classification failed to produce enough topics in Folder Creator")
+        LAUNCHER_FOLDER_CREATOR_CLASSIFICATION_FAILED(2808),
+        @UiEvent(doc = "Failed to move page in Workspace Organizer")
+        LAUNCHER_WORKSPACE_ORGANIZER_MOVE_PAGE_FAILED(2809),
+        @UiEvent(doc = "Failed to delete page in Workspace Organizer")
+        LAUNCHER_WORKSPACE_ORGANIZER_DELETE_PAGE_FAILED(2810),
+        @UiEvent(doc = "User dismissed the tip in All Apps Edu by tapping outside.")
+        LAUNCHER_ALL_APPS_EDU_DISMISSED_BY_TAP_OUT(2854),
+        @UiEvent(doc = "User dismissed the tip in All Apps Edu by performing the gesture.")
+        LAUNCHER_ALL_APPS_EDU_DISMISSED_BY_GESTURE(2855),
+        @UiEvent(doc = "All apps edu open animation begin.")
+        LAUNCHER_ALL_APPS_EDU_OPEN_ANIMATION_BEGIN(2941),
+        @UiEvent(doc = "All apps edu open animation end.")
+        LAUNCHER_ALL_APPS_EDU_OPEN_ANIMATION_END(2942),
+        @UiEvent(doc = "All apps edu close animation begin.")
+        LAUNCHER_ALL_APPS_EDU_CLOSE_ANIMATION_BEGIN(2944),
+        @UiEvent(doc = "All apps edu close animation end.")
+        LAUNCHER_ALL_APPS_EDU_CLOSE_ANIMATION_END(2945),
+        @UiEvent(doc = "User is shown All Apps education view on overswipe.")
+        LAUNCHER_ALL_APPS_EDU_SHOWN_ON_OVERSWIPE(2970),
+        @UiEvent(
+            doc = "User enabled notification dot on app icon toggle in home screen context menu."
+        )
+        LAUNCHER_NOTIFICATION_DOT_TOGGLE_ENABLED(2882),
+        @UiEvent(
+            doc = "User disabled notification dot on app icon toggle in home screen context menu."
+        )
+        LAUNCHER_NOTIFICATION_DOT_TOGGLE_DISABLED(2883),
+        @UiEvent(
+            doc = "User enabled add new apps to home screen toggle in home screen context menu."
+        )
+        LAUNCHER_ADD_NEW_APPS_TO_HOME_SCREEN_TOGGLE_ENABLED(2884),
+        @UiEvent(
+            doc = "User disabled add new apps to home screen toggle in home screen context menu."
+        )
+        LAUNCHER_ADD_NEW_APPS_TO_HOME_SCREEN_TOGGLE_DISABLED(2885),
+        @UiEvent(doc = "User enabled always show taskbar toggle in home screen context menu.")
+        LAUNCHER_DESKTOP_MODE_TASKBAR_PINNED_TOGGLE_ENABLED(2886),
+        @UiEvent(doc = "User disabled always show taskbar toggle in home screen context menu.")
+        LAUNCHER_DESKTOP_MODE_TASKBAR_PINNED_TOGGLE_DISABLED(2887),
+        @UiEvent(doc = "Failed to launch app store intent in Space Creator")
+        LAUNCHER_SPACE_CREATOR_MARKET_REDIRECT_FAILED(2888),
+        @UiEvent(doc = "User attempted to copy/move files to the home screen.")
+        LAUNCHER_HOME_SCREEN_FILES_COPY_OR_MOVE_TO_HOME_SCREEN_ATTEMPT(2901),
+        @UiEvent(doc = "Result of a user attempt to copy/move files to the home screen.")
+        LAUNCHER_HOME_SCREEN_FILES_COPY_OR_MOVE_TO_HOME_SCREEN_RESULT(2902),
+        @UiEvent(doc = "User attempted to copy files to the home screen.")
+        LAUNCHER_HOME_SCREEN_FILES_COPY_TO_HOME_SCREEN_ATTEMPT(2903),
+        @UiEvent(doc = "Result of a user attempt to copy files to the home screen.")
+        LAUNCHER_HOME_SCREEN_FILES_COPY_TO_HOME_SCREEN_RESULT(2904),
+        @UiEvent(doc = "User attempted to rename a file on the home screen")
+        LAUNCHER_HOME_SCREEN_FILES_RENAME_ATTEMPT(2905),
+        @UiEvent(doc = "Result of a user attempt to rename a file on the home screen")
+        LAUNCHER_HOME_SCREEN_FILES_RENAME_RESULT(2906),
+        @UiEvent(
+            doc =
+                "User attempted to drag files to the home screen which is an unsupported destination"
+        )
+        LAUNCHER_HOME_SCREEN_FILES_DRAG_AND_DROP_UNSUPPORTED_DESTINATION(2908),
+        @UiEvent(doc = "User attempted to drag files from an unsupported source to the home screen")
+        LAUNCHER_HOME_SCREEN_FILES_DRAG_AND_DROP_UNSUPPORTED_SOURCE(2909),
+        @UiEvent(
+            doc =
+                "User attempted to drag files that are unsupported for an unspecified reason to the home screen"
+        )
+        LAUNCHER_HOME_SCREEN_FILES_DRAG_AND_DROP_UNSUPPORTED_UNSPECIFIED(2910),
+        @UiEvent(
+            doc =
+                "User attempted to paste files to the home screen which is an unsupported destination"
+        )
+        LAUNCHER_HOME_SCREEN_FILES_PASTE_UNSUPPORTED_DESTINATION(2911),
+        @UiEvent(
+            doc =
+                "User attempted to paste files that are unsupported for an unspecified reason to the home screen"
+        )
+        LAUNCHER_HOME_SCREEN_FILES_PASTE_UNSUPPORTED_UNSPECIFIED(2912),
+        @UiEvent(doc = "User selected a category/topic in Folder Creator")
+        LAUNCHER_FOLDER_CREATOR_TOPIC_SELECTED(2913),
+        @UiEvent(doc = "A category/topic was surfaced in Folder Creator")
+        LAUNCHER_FOLDER_CREATOR_TOPIC_SURFACED(2914),
+        @UiEvent(doc = "A category/topic was surfaced in Space Creator")
+        LAUNCHER_SPACE_CREATOR_TOPIC_SURFACED(2915),
+        @UiEvent(doc = "A layout option was surfaced in Space Creator")
+        LAUNCHER_SPACE_CREATOR_LAYOUT_SURFACED(2916),
+        @UiEvent(doc = "User attempted to create a new folder on the home screen")
+        LAUNCHER_HOME_SCREEN_FILES_CREATE_NEW_FOLDER_ATTEMPT(2917),
+        @UiEvent(doc = "Result of a user attempt to create a new folder on the home screen")
+        LAUNCHER_HOME_SCREEN_FILES_CREATE_NEW_FOLDER_RESULT(2918),
+        @UiEvent(doc = "Contextual Search invocation was attempted over the biometric prompt")
+        LAUNCHER_LAUNCH_OMNI_ATTEMPTED_OVER_BIOMETRIC_PROMPT(2919),
+        @UiEvent(doc = "Organizer AiCore warmup succeeded")
+        LAUNCHER_ORGANIZER_AICORE_WARMUP_SUCCESS(2929),
+        @UiEvent(doc = "Organizer AiCore warmup failed completely")
+        LAUNCHER_ORGANIZER_AICORE_WARMUP_FAILURE(2930),
         // ADD MORE
     }
 
@@ -794,6 +920,21 @@ constructor(
 
         /** Set the package name of the log message. */
         fun withPackageName(packageName: String?) = this
+
+        /** Sets TopicId of log message. */
+        fun withTopicId(topicId: String?) = this
+
+        /** Sets TopicAppsCount of log message. */
+        fun withTopicAppsCount(appsCount: Int) = this
+
+        /** Sets TopicWidgetsCount of log message. */
+        fun withTopicWidgetsCount(widgetsCount: Int) = this
+
+        /** Sets LayoutArchetypeId of log message. */
+        fun withLayoutArchetypeId(archetypeId: String?) = this
+
+        /** Sets folderCreatorRemoveDuplicates of log message. */
+        fun withFolderCreatorRemoveDuplicates(removeDuplicates: Boolean) = this
 
         /** Builds the final message and logs it as [EventEnum]. */
         fun log(event: EventEnum) {}

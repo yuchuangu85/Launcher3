@@ -16,17 +16,15 @@
 
 package com.android.launcher3.qsb
 
-import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import com.android.launcher3.R
 import javax.inject.Inject
 
 /** Wrapper class for qsb widget inflation to allow easier override */
-open class QsbWidgetFactory @Inject constructor() {
+open class QsbWidgetFactory
+@Inject
+constructor(private val widgetViewFactory: OseWidgetView.Factory) {
 
-    open fun createView(container: ViewGroup): View {
-        return LayoutInflater.from(container.context)
-            .inflate(R.layout.qsb_container_hotseat, container, false)
-    }
+    open fun createView(container: ViewGroup): View =
+        widgetViewFactory.createView(container.context, autoUpdateTag = true)
 }

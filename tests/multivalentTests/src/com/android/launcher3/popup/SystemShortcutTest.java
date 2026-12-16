@@ -16,6 +16,8 @@
 
 package com.android.launcher3.popup;
 
+import static android.os.UserManager.DISALLOW_APPS_CONTROL;
+import static android.os.UserManager.DISALLOW_UNINSTALL_APPS;
 import static android.platform.test.flag.junit.SetFlagsRule.DefaultInitValueType.DEVICE_DEFAULT;
 
 import static com.android.launcher3.AbstractFloatingView.TYPE_SNACKBAR;
@@ -24,6 +26,7 @@ import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APP
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT_PREDICTION;
 import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION;
+import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_DISMISS_PREDICTION_UNDO;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SYSTEM_SHORTCUT_DISABLE_APP_LOCK_TAP;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SYSTEM_SHORTCUT_DONT_SUGGEST_APP_TAP;
@@ -36,15 +39,18 @@ import static com.android.launcher3.testutil.rule.LazyInitRule.lazyP;
 import static com.android.launcher3.testutil.rule.LazyInitRule.lazyRule;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.Executors.ORDERED_BG_EXECUTOR;
+import static com.android.launcher3.Flags.snackbarInCompose;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
@@ -62,6 +68,8 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
+import android.os.Bundle;
+import android.os.UserManager;
 import android.platform.test.annotations.DisableFlags;
 import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
@@ -74,7 +82,6 @@ import androidx.test.platform.app.InstrumentationRegistry;
 
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.R;
-import com.android.launcher3.accessibility.LauncherAccessibilityDelegate;
 import com.android.launcher3.allapps.ActivityAllAppsContainerView;
 import com.android.launcher3.allapps.PrivateProfileManager;
 import com.android.launcher3.logging.StatsLogManager;
@@ -97,6 +104,7 @@ import com.android.launcher3.widget.picker.model.WidgetPickerDataProvider;
 import com.android.launcher3.widget.picker.model.data.WidgetPickerData;
 import com.android.users.UserType;
 
+import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Rule;
@@ -138,7 +146,6 @@ public class SystemShortcutTest {
     @Mock Intent mIntent;
     @Mock StatsLogManager mStatsLogManager;
     @Mock(answer = Answers.RETURNS_SELF) StatsLogger mStatsLogger;
-    @Mock LauncherAccessibilityDelegate mLauncherAccessibilityDelegate;
     @Mock PackageManager mPackageManager;
     @Mock PendingIntent mPendingIntent;
 
@@ -147,7 +154,6 @@ public class SystemShortcutTest {
         mSandboxContext = lazyInitRule.get(SandboxApplication.class);
         mTestContext = spy(lazyInitRule.get(TestActivityContext.class));
         mMockUsers = lazyInitRule.get(MockUsersRule.class);
-        doReturn(mLauncherAccessibilityDelegate).when(mTestContext).getAccessibilityDelegate();
 
         doReturn(mStatsLogManager).when(mTestContext).getStatsLogManager();
 
@@ -188,6 +194,20 @@ public class SystemShortcutTest {
     }
 
     @Test
+    public void testWidgetsShortcut_withDeepShortcutItemInfo_startsWidgetPicker() {
+        WorkspaceItemInfo itemInfo = new WorkspaceItemInfo();
+        itemInfo.itemType = ITEM_TYPE_DEEP_SHORTCUT;
+        itemInfo.intent = new Intent(Intent.ACTION_MAIN).setPackage("com.example.app");
+
+        LauncherApps launcherApps = mSandboxContext.spyService(LauncherApps.class);
+        doNothing().when(launcherApps).startShortcut(any(), any(), any(), any(), any());
+        new SystemShortcut.Widgets<>(mTestContext, itemInfo, mView).onClick(mView);
+
+        verify(mSandboxContext).startActivity(any(), any());
+        verify(launcherApps, never()).startShortcut(any(), any(), any(), any(), any());
+    }
+
+    @Test
     public void testAppInfoShortcut() {
         mAppInfo = new AppInfo();
         mAppInfo.componentName = new ComponentName(mTestContext, getClass());
@@ -207,6 +227,8 @@ public class SystemShortcutTest {
 
     @Test
     public void testDontSuggestAppForPredictedItemWithUndo() {
+        assumeFalse("b/515107977: `snackbar_in_compose` is enabled",
+                snackbarInCompose());
         mAppInfo = new AppInfo();
         mAppInfo.componentName = new ComponentName(mTestContext, getClass());
         mAppInfo.container = CONTAINER_HOTSEAT_PREDICTION;
@@ -357,7 +379,7 @@ public class SystemShortcutTest {
     @Test
     @DisableFlags(FLAG_ENABLE_PRIVATE_SPACE)
     public void testUninstallGetShortcutWithPrivateSpaceOff() {
-        SystemShortcut systemShortcut = SystemShortcut.UNINSTALL_APP.getShortcut(
+        SystemShortcut systemShortcut = SystemShortcut.UNINSTALL_PRIVATE_APP.getShortcut(
                 mTestContext, null, mView);
         Assert.assertNull(systemShortcut);
     }
@@ -366,7 +388,7 @@ public class SystemShortcutTest {
     @EnableFlags(FLAG_ENABLE_PRIVATE_SPACE)
     public void testUninstallGetShortcutWithNonPrivateItemInfo() {
         mAppInfo = new AppInfo();
-        Assert.assertNull(SystemShortcut.UNINSTALL_APP.getShortcut(
+        Assert.assertNull(SystemShortcut.UNINSTALL_PRIVATE_APP.getShortcut(
                 mTestContext, mAppInfo, mView));
     }
 
@@ -384,7 +406,7 @@ public class SystemShortcutTest {
         // System App
         mApplicationInfo.flags = 1;
 
-        SystemShortcut systemShortcut = SystemShortcut.UNINSTALL_APP.getShortcut(
+        SystemShortcut systemShortcut = SystemShortcut.UNINSTALL_PRIVATE_APP.getShortcut(
                 mTestContext, mAppInfo, mView);
         verify(mLauncherActivityInfo, times(0)).getComponentName();
         Assert.assertNull(systemShortcut);
@@ -404,6 +426,46 @@ public class SystemShortcutTest {
         // 3rd party app, not system app.
         mApplicationInfo.flags = 0;
 
+        SystemShortcut systemShortcut = SystemShortcut.UNINSTALL_PRIVATE_APP.getShortcut(
+                mTestContext, mAppInfo, mView);
+
+        verify(mLauncherActivityInfo).getComponentName();
+        Assert.assertNotNull(systemShortcut);
+
+        systemShortcut.onClick(mView);
+        verify(mSandboxContext).startActivity(any());
+    }
+
+    @Test
+    @MockUser(userType = UserType.MAIN)
+    public void testGeneralUninstallGetShortcutWithSystemItemInfo() {
+        mAppInfo = new AppInfo();
+        mAppInfo.user = mMockUsers.findUser(UserIconInfo::isMain);
+        mAppInfo.itemType = ITEM_TYPE_APPLICATION;
+        mAppInfo.intent = mIntent;
+        mAppInfo.componentName = new ComponentName(mTestContext, getClass());
+        when(mLauncherActivityInfo.getComponentName()).thenReturn(mAppInfo.componentName);
+        // System App
+        mApplicationInfo.flags = 1;
+
+        SystemShortcut systemShortcut = SystemShortcut.UNINSTALL_APP.getShortcut(
+                mTestContext, mAppInfo, mView);
+        verify(mLauncherActivityInfo, times(0)).getComponentName();
+        Assert.assertNull(systemShortcut);
+    }
+
+    @Test
+    @MockUser(userType = UserType.MAIN)
+    public void testGeneralUninstallGetShortcutWithNonSystemItemInfo() {
+        mAppInfo = new AppInfo();
+        mAppInfo.user = mMockUsers.findUser(UserIconInfo::isMain);
+        mAppInfo.itemType = ITEM_TYPE_APPLICATION;
+        mAppInfo.intent = mIntent;
+        mAppInfo.componentName = new ComponentName(mTestContext, getClass());
+        when(mLauncherActivityInfo.getComponentName()).thenReturn(mAppInfo.componentName);
+        // 3rd party app, not system app.
+        mApplicationInfo.flags = 0;
+
         SystemShortcut systemShortcut = SystemShortcut.UNINSTALL_APP.getShortcut(
                 mTestContext, mAppInfo, mView);
 
@@ -412,6 +474,50 @@ public class SystemShortcutTest {
 
         systemShortcut.onClick(mView);
         verify(mSandboxContext).startActivity(any());
+    }
+
+    @Test
+    @MockUser(userType = UserType.MAIN)
+    public void testGeneralUninstallGetShortcut_withDisallowAppsControl() {
+        mAppInfo = new AppInfo();
+        mAppInfo.user = mMockUsers.findUser(UserIconInfo::isMain);
+        mAppInfo.itemType = ITEM_TYPE_APPLICATION;
+        mAppInfo.intent = mIntent;
+        mAppInfo.componentName = new ComponentName(mTestContext, getClass());
+        when(mLauncherActivityInfo.getComponentName()).thenReturn(mAppInfo.componentName);
+        mApplicationInfo.flags = 0;
+
+        UserManager userManager = mSandboxContext.spyService(UserManager.class);
+        Bundle restrictions = new Bundle();
+        restrictions.putBoolean(DISALLOW_APPS_CONTROL, true);
+        doReturn(restrictions).when(userManager).getUserRestrictions(eq(mAppInfo.user));
+
+        SystemShortcut systemShortcut = SystemShortcut.UNINSTALL_APP.getShortcut(mTestContext,
+                mAppInfo, mView);
+
+        assertNull(systemShortcut);
+    }
+
+    @Test
+    @MockUser(userType = UserType.MAIN)
+    public void testGeneralUninstallGetShortcut_withDisallowUninstallApps() {
+        mAppInfo = new AppInfo();
+        mAppInfo.user = mMockUsers.findUser(UserIconInfo::isMain);
+        mAppInfo.itemType = ITEM_TYPE_APPLICATION;
+        mAppInfo.intent = mIntent;
+        mAppInfo.componentName = new ComponentName(mTestContext, getClass());
+        when(mLauncherActivityInfo.getComponentName()).thenReturn(mAppInfo.componentName);
+        mApplicationInfo.flags = 0;
+
+        UserManager userManager = mSandboxContext.spyService(UserManager.class);
+        Bundle restrictions = new Bundle();
+        restrictions.putBoolean(DISALLOW_UNINSTALL_APPS, true);
+        doReturn(restrictions).when(userManager).getUserRestrictions(eq(mAppInfo.user));
+
+        SystemShortcut systemShortcut = SystemShortcut.UNINSTALL_APP.getShortcut(mTestContext,
+                mAppInfo, mView);
+
+        assertNull(systemShortcut);
     }
 
     @Test
@@ -426,12 +532,12 @@ public class SystemShortcutTest {
 
         // Mock the addToWorkspace method to execute the callback immediately
         doAnswer(invocation -> {
-            // The callback is the third argument to the method
-            Consumer<Boolean> callback = invocation.getArgument(2);
+            // The callback is the second argument to the method
+            Consumer<Boolean> callback = invocation.getArgument(1);
             // Execute the callback with a 'success' value of true
             callback.accept(true);
             return null; // The method returns void
-        }).when(mLauncherAccessibilityDelegate).addToWorkspace(any(), eq(false), any());
+        }).when(mTestContext).addToWorkspace(any(), any());
 
         systemShortcut.onClick(mView);
         InstrumentationRegistry.getInstrumentation().waitForIdleSync();
@@ -490,7 +596,7 @@ public class SystemShortcutTest {
         final SystemShortcut spyShortcut = result.mSpyShortcut;
 
         assertNotNull(spyShortcut);
-        assertEquals(R.string.enable_app_lock, spyShortcut.mLabelResId);
+        assertEquals(R.string.enable_app_lock, spyShortcut.mAccessibilityActionId);
 
         TestUtil.runOnExecutorSync(ORDERED_BG_EXECUTOR, () -> spyShortcut.onClick(mView));
         InstrumentationRegistry.getInstrumentation().waitForIdleSync();
@@ -515,7 +621,7 @@ public class SystemShortcutTest {
         final SystemShortcut spyShortcut = result.mSpyShortcut;
 
         assertNotNull(spyShortcut);
-        assertEquals(R.string.disable_app_lock, spyShortcut.mLabelResId);
+        assertEquals(R.string.disable_app_lock, spyShortcut.mAccessibilityActionId);
 
         TestUtil.runOnExecutorSync(ORDERED_BG_EXECUTOR, () -> spyShortcut.onClick(mView));
         InstrumentationRegistry.getInstrumentation().waitForIdleSync();
@@ -645,5 +751,11 @@ public class SystemShortcutTest {
             doNothing().when(spyShortcut).dismissTaskMenuView();
             return new Result(spyShortcut, spyRunnableList);
         }
+    }
+
+    @After
+    public void tearDown() {
+        clearInvocations(mSandboxContext);
+        reset(mTestContext);
     }
 }

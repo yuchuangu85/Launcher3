@@ -121,7 +121,7 @@ public class WorkProfileManager extends UserProfileManager
         }
         if (getCurrentState() == STATE_ENABLED) {
             attachWorkUtilityViews();
-        } else if (getCurrentState() == STATE_DISABLED) {
+        } else {
             detachWorkUtilityViews();
         }
     }
@@ -174,7 +174,7 @@ public class WorkProfileManager extends UserProfileManager
      * returns whether or not work apps should be visible in work tab.
      */
     public boolean shouldShowWorkApps() {
-        return getCurrentState() != WorkProfileManager.STATE_DISABLED;
+        return getCurrentState() == WorkProfileManager.STATE_ENABLED;
     }
 
     public boolean hasWorkApps() {
@@ -185,10 +185,10 @@ public class WorkProfileManager extends UserProfileManager
      * Adds work profile specific adapter items to adapterItems and returns number of items added
      */
     public int addWorkItems(ArrayList<AdapterItem> adapterItems) {
-        if (getCurrentState() == WorkProfileManager.STATE_DISABLED) {
+        if (!shouldShowWorkApps()) {
             //add disabled card here.
             adapterItems.add(new AdapterItem(VIEW_TYPE_WORK_DISABLED_CARD));
-        } else if (getCurrentState() == WorkProfileManager.STATE_ENABLED && !isEduSeen()) {
+        } else if (!isEduSeen()) {
             adapterItems.add(new AdapterItem(VIEW_TYPE_WORK_EDU_CARD));
         }
         return adapterItems.size();

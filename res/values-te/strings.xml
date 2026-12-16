@@ -28,6 +28,7 @@
     <string name="shortcut_not_available" msgid="2536503539825726397">"షార్ట్‌కట్ అందుబాటులో లేదు"</string>
     <string name="home_screen" msgid="5629429142036709174">"మొదటి ట్యాబ్"</string>
     <string name="set_default_home_app" msgid="5808906607627586381">"సెట్టింగ్‌లలో <xliff:g id="LAUNCHER_NAME">%1$s</xliff:g>‌ను ఆటోమేటిక్ సెట్టింగ్ మొదటి స్క్రీన్ యాప్‌గా సెట్ చేయండి"</string>
+    <string name="create_a_custom_widget" msgid="1320948418532661554">"అనుకూల విడ్జెట్‌ను క్రియేట్ చేయండి"</string>
     <string name="recent_task_option_split_screen" msgid="6690461455618725183">"స్ప్లిట్ స్క్రీన్"</string>
     <string name="recent_task_option_aspect_ratio" msgid="7008605516391096989">"యాస్పెక్ట్ రేషియోను (ఆకార నిష్పత్తిని) మార్చండి"</string>
     <string name="split_app_info_accessibility" msgid="5475288491241414932">"%1$s కోసం యాప్ సమాచారం"</string>
@@ -36,9 +37,10 @@
     <string name="new_window_option_taskbar" msgid="6448780542727767211">"కొత్త విండో"</string>
     <string name="manage_windows_option_taskbar" msgid="2294109489960654212">"విండోలను మేనేజ్ చేయండి"</string>
     <string name="close_app_taskbar" msgid="3238979263877091273">"మూసివేయండి"</string>
+    <string name="always_show_taskbar" msgid="6488968371572652515">"టాస్క్‌బార్‌ను నిరంతరం చూపండి"</string>
     <string name="save_app_pair" msgid="5647523853662686243">"యాప్ పెయిర్‌ను సేవ్ చేయండి"</string>
     <string name="app_pair_default_title" msgid="4045241727446873529">"<xliff:g id="APP1">%1$s</xliff:g> | <xliff:g id="APP2">%2$s</xliff:g>"</string>
-    <string name="app_pair_unlaunchable_at_screen_size" msgid="3446551575502685376">"ఈ పరికరంలో ఈ యాప్ పెయిర్ సపోర్ట్ చేయదు"</string>
+    <string name="app_pair_unlaunchable_at_screen_size" msgid="3446551575502685376">"ఈ డివైజ్‌లో ఈ యాప్ పెయిర్ సపోర్ట్ చేయదు"</string>
     <string name="app_pair_needs_unfold" msgid="4588897528143807002">"ఈ యాప్ పెయిర్‌ను ఉపయోగించడానికి డివైజ్‌ను అన్‌ఫోల్డ్ చేయండి"</string>
     <string name="app_pair_not_available" msgid="3556767440808032031">"యాప్ పెయిర్ అందుబాటులో లేదు"</string>
     <string name="long_press_widget_to_add" msgid="3587712543577675817">"విడ్జెట్‌ను తరలించడానికి తాకి &amp; నొక్కి ఉంచండి."</string>
@@ -63,12 +65,13 @@
     <string name="shortcuts_count" msgid="8471715556199592381">"{count,plural, =1{# షార్ట్‌కట్}other{# షార్ట్‌కట్‌లు}}"</string>
     <string name="widgets_and_shortcuts_count" msgid="7209136747878365116">"<xliff:g id="WIDGETS_COUNT">%1$s</xliff:g>, <xliff:g id="SHORTCUTS_COUNT">%2$s</xliff:g>"</string>
     <string name="widget_button_text" msgid="2880537293434387943">"విడ్జెట్‌లు"</string>
+    <string name="browse_widgets" msgid="7163860400838152930">"విడ్జెట్‌లను బ్రౌజ్ చేయండి"</string>
     <string name="no_widgets_available" msgid="4337693382501046170">"విడ్జెట్‌లు, షార్ట్‌కట్‌లు అందుబాటులో లేవు"</string>
     <string name="no_search_results" msgid="3787956167293097509">"విడ్జెట్‌లు లేదా షార్ట్‌కట్‌లు కనుగొనబడలేదు"</string>
     <string name="widgets_full_sheet_personal_tab" msgid="2743540105607120182">"వ్యక్తిగత విడ్జెట్స్"</string>
     <string name="widgets_full_sheet_work_tab" msgid="3767150027110633765">"వర్క్ విడ్జెట్స్"</string>
     <string name="widget_category_conversations" msgid="8894438636213590446">"సంభాషణలు"</string>
-    <string name="widget_category_note_taking" msgid="3469689394504266039">"నోట్-టేకింగ్"</string>
+    <string name="widget_category_note_taking" msgid="4114968433886142615">"నోట్స్"</string>
     <string name="widget_cell_tap_to_show_add_button_label" msgid="4354194214317043581">"యాడ్‌ చేసే (జోడించే) బటన్‌ను చూపండి"</string>
     <string name="widget_cell_tap_to_hide_add_button_label" msgid="6117805205101555997">"యాడ్‌ చేసే (జోడించే) బటన్‌ను దాచండి"</string>
     <string name="widget_add_button_label" msgid="2761267068711937179">"జోడించండి"</string>
@@ -113,6 +116,7 @@
     <string name="remove_system_shortcut_label" msgid="3991201411148073972">"తీసివేయండి"</string>
     <string name="home_screen_files_context_menu_copy_label" msgid="8769381168712216221">"కాపీ చేయండి"</string>
     <string name="home_screen_files_context_menu_open_in_app_label" msgid="7930552598671791537">"తెరవండి"</string>
+    <string name="home_screen_files_context_menu_paste_label" msgid="4805526083755566560">"పేస్ట్ చేయండి"</string>
     <string name="home_screen_files_context_menu_rename_label" msgid="699579827537411711">"పేరు మార్చండి"</string>
     <string name="home_screen_files_context_menu_delete_permanently_label" msgid="8660443461874174185">"శాశ్వతంగా తొలగించండి"</string>
     <string name="home_screen_files_context_menu_move_to_trash_label" msgid="1145655050674479315">"ట్రాష్‌కు తరలించండి"</string>
@@ -142,28 +146,37 @@
     <string name="hotseat_prediction_content_description" msgid="7680403232742709704">"అంచనా వేయబడిన యాప్: <xliff:g id="TITLE">%1$s</xliff:g>"</string>
     <string name="default_scroll_format" msgid="7475544710230993317">"%2$dలో %1$dవ పేజీ"</string>
     <string name="workspace_scroll_format" msgid="8458889198184077399">"%2$dలో %1$dవ హోమ్ స్క్రీన్"</string>
+    <string name="page_indicator_description" msgid="1876831508665405067">"పేజీ ఇండికేటర్"</string>
     <string name="workspace_new_page" msgid="257366611030256142">"కొత్త హోమ్ స్క్రీన్ పేజీ"</string>
     <string name="app_running_state_description" msgid="5645053189564740904">"యాక్టివ్"</string>
     <string name="app_minimized_state_description" msgid="710740620044902509">"కుదించబడింది"</string>
+    <string name="app_group_opened" msgid="1009539868549242034">"<xliff:g id="HEIGHT">%2$d</xliff:g> x <xliff:g id="WIDTH">%1$d</xliff:g> డైమెన్షన్‌తో యాప్ గ్రూప్ తెరవబడింది"</string>
+    <string name="app_group_tap_to_close" msgid="4958481063185629444">"యాప్ గ్రూప్‌ను మూసివేయడానికి ట్యాప్ చేయండి"</string>
+    <string name="app_group_tap_to_rename" msgid="5936022754085698127">"పేరు మార్పును సేవ్ చేయడానికి ట్యాప్ చేయండి"</string>
+    <string name="app_group_closed" msgid="3831288932574898853">"యాప్ గ్రూప్ మూసివేయబడింది"</string>
+    <string name="app_group_renamed" msgid="5091331997585064036">"యాప్ గ్రూప్ పేరును <xliff:g id="NAME">%1$s</xliff:g>‌గా మార్చారు"</string>
+    <string name="app_group_name_format_exact" msgid="6852633290424433717">"యాప్ గ్రూప్: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> ఐటెమ్‌లు"</string>
+    <string name="app_group_name_format_exact_with_dot" msgid="1142589160194685751">"యాప్ గ్రూప్: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> ఐటెమ్‌లతో పాటు నోటిఫికేషన్‌లు కూడా ఉన్నాయి"</string>
+    <string name="app_group_name_format_overflow" msgid="6300393340391181616">"యాప్ గ్రూప్: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> లేదా మరిన్ని ఐటెమ్‌లు"</string>
+    <string name="app_group_name_format_overflow_with_dot" msgid="3237669408606660547">"యాప్ గ్రూప్: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> లేదా మరిన్ని ఐటెమ్‌లు, నోటిఫికేషన్‌లతో ఉన్నాయి"</string>
+    <string name="unnamed_app_group" msgid="103344411509486483">"పేరు లేని యాప్ గ్రూప్"</string>
     <string name="folder_opened" msgid="94695026776264709">"ఫోల్డర్ తెరవబడింది, <xliff:g id="WIDTH">%1$d</xliff:g> X <xliff:g id="HEIGHT">%2$d</xliff:g>"</string>
     <string name="folder_tap_to_close" msgid="4625795376335528256">"ఫోల్డర్‌ను మూసివేయడానికి నొక్కండి"</string>
-    <string name="folder_tap_to_rename" msgid="4017685068016979677">"పేరు మార్పును సేవ్ చేయడానికి నొక్కండి"</string>
     <string name="folder_closed" msgid="4100806530910930934">"ఫోల్డర్ మూసివేయబడింది"</string>
     <string name="folder_renamed" msgid="1794088362165669656">"ఫోల్డర్ పేరు <xliff:g id="NAME">%1$s</xliff:g>గా మార్చబడింది"</string>
-    <string name="folder_type_name" msgid="506043307348675355">"ఫోల్డర్"</string>
-    <string name="app_folder_type_name" msgid="149643408248060284">"యాప్ ఫోల్డర్"</string>
-    <string name="apps_folder_name_format_exact" msgid="891345161390366700">"<xliff:g id="TYPE">%1$s</xliff:g>: <xliff:g id="NAME">%2$s</xliff:g>, <xliff:g id="SIZE">%3$d</xliff:g> ఐటెమ్‌లు"</string>
-    <string name="apps_folder_name_format_exact_with_dot" msgid="7729062268048931718">"<xliff:g id="TYPE">%1$s</xliff:g>: <xliff:g id="NAME">%2$s</xliff:g>, <xliff:g id="SIZE">%3$d</xliff:g> ఐటెమ్‌లు, నోటిఫికేషన్‌లు ఉన్నాయి"</string>
-    <string name="apps_folder_name_format_overflow" msgid="4614729357510054194">"<xliff:g id="TYPE">%1$s</xliff:g>: <xliff:g id="NAME">%2$s</xliff:g>, <xliff:g id="SIZE">%3$d</xliff:g> లేదా అంతకంటే ఎక్కువ ఐటెమ్‌లు"</string>
-    <string name="apps_folder_name_format_overflow_with_dot" msgid="4738681518782744688">"<xliff:g id="TYPE">%1$s</xliff:g>: <xliff:g id="NAME">%2$s</xliff:g>, <xliff:g id="SIZE">%3$d</xliff:g> లేదా మరిన్ని ఐటెమ్‌లు, నోటిఫికేషన్‌లు ఉన్నాయి"</string>
+    <string name="folder_name_format_exact" msgid="8626242716117004803">"ఫోల్డర్: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> ఐటెమ్‌లు"</string>
+    <string name="folder_name_format_exact_with_dot" msgid="30828041991324911">"ఫోల్డర్: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> ఐటెమ్‌లు, నోటిఫికేషన్‌లు ఉన్నాయి"</string>
+    <string name="folder_name_format_overflow" msgid="4270108890534995199">"ఫోల్డర్: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> లేదా అంతకంటే ఎక్కువ ఐటెమ్‌లు"</string>
+    <string name="folder_name_format_overflow_with_dot" msgid="9174809519194154156">"ఫోల్డర్: <xliff:g id="NAME">%1$s</xliff:g>, <xliff:g id="SIZE">%2$d</xliff:g> లేదా మరిన్ని ఐటెమ్‌లు, నోటిఫికేషన్‌లు ఉన్నాయి"</string>
     <string name="unnamed_folder" msgid="2420192029474044442">"పేరు లేని ఫోల్డర్"</string>
-    <string name="files_folder_name" msgid="7712191128817533622">"ఫైల్ ఫోల్డర్: <xliff:g id="NAME">%1$s</xliff:g>"</string>
+    <string name="files_folder_name" msgid="924182732972108781">"ఫోల్డర్: <xliff:g id="NAME">%1$s</xliff:g>"</string>
     <string name="app_pair_name_format" msgid="8134106404716224054">"యాప్ పెయిర్: <xliff:g id="APP1">%1$s</xliff:g>, <xliff:g id="APP2">%2$s</xliff:g>"</string>
     <string name="styles_wallpaper_button_text" msgid="8216961355289236794">"వాల్‌పేపర్ &amp; స్టయిల్"</string>
     <string name="edit_home_screen" msgid="8947858375782098427">"మొదటి స్క్రీన్‌ను ఎడిట్ చేయండి"</string>
     <string name="settings_button_text" msgid="8873672322605444408">"మొదటి స్క్రీన్ సెట్టింగ్‌లు"</string>
     <string name="msg_disabled_by_admin" msgid="6898038085516271325">"మీ నిర్వాహకులు నిలిపివేసారు"</string>
-    <string name="settings_home_organizer" msgid="5184766349407080054">"హోమ్ ఆర్గనైజర్"</string>
+    <string name="settings_home_organizer" msgid="7896225661401040923">"స్క్రీన్‌లను ఆర్గనైజ్ చేయండి"</string>
+    <string name="settings_paste_button_text" msgid="6263003086681640143">"పేస్ట్ చేయండి"</string>
     <string name="allow_rotation_desc" msgid="8662546029078692509">"ఫోన్‌‌ను తిప్పినప్పుడు"</string>
     <string name="compose_developer_options_section" msgid="8211460486549952595">"Jetpack Compose"</string>
     <string name="enable_composition_tracing_title" msgid="8989606591739368424">"కంపోజిషన్ ట్రేసింగ్‌ను ఎనేబుల్ చేయండి"</string>
@@ -176,9 +189,16 @@
     <string name="title_missing_notification_access" msgid="7503287056163941064">"నోటిఫికేషన్ యాక్సెస్ అవసరం"</string>
     <string name="msg_missing_notification_access" msgid="281113995110910548">"నోటిఫికేషన్ డాట్‌లను చూపించడానికి <xliff:g id="NAME">%1$s</xliff:g>కు యాప్ నోటిఫికేషన్‌లను ఆన్ చేయండి"</string>
     <string name="title_change_settings" msgid="1376365968844349552">"సెట్టింగ్‌లను మార్చు"</string>
-    <string name="notification_dots_service_title" msgid="4284221181793592871">"నోటిఫికేషన్ డాట్‌లను చూపండి"</string>
+    <string name="notification_dots_service_title" msgid="2373758745165121567">"యాప్ చిహ్నంపై నోటిఫికేషన్ డాట్"</string>
+    <string name="search_bar_settings" msgid="1566929945994276459">"సెర్చ్ బార్ సెట్టింగ్‌లు"</string>
+    <string name="search_bar_customize" msgid="2012819771443648692">"సెర్చ్ బార్‌ను అనుకూలంగా మార్చండి"</string>
+    <string name="title_show_search_bar" msgid="742968698681995986">"సెర్చ్ బార్‌ను చూడండి"</string>
+    <string name="subtitle_show_search_bar" msgid="4879536730195711936">"మీ మొదటి స్క్రీన్ దిగువున"</string>
+    <string name="search_provider_title" msgid="8171139293335758722">"సెర్చ్ ఇంజిన్"</string>
+    <string name="search_provider_none" msgid="1357701762497202598">"ఏదీ వద్దు"</string>
     <string name="developer_options_title" msgid="700788437593726194">"డెవలపర్ ఆప్షన్‌లు"</string>
     <string name="auto_add_shortcuts_label" msgid="4926805029653694105">"యాప్ చిహ్నాలను మొదటి స్క్రీన్‌కు జోడించండి"</string>
+    <string name="add_new_apps_to_home_screen" msgid="2360872361307835304">"మొదటి స్క్రీన్‌కు కొత్త యాప్‌లను జోడించండి"</string>
     <string name="auto_add_shortcuts_description" msgid="7117251166066978730">"కొత్త యాప్‌ల కోసం"</string>
     <string name="package_state_unknown" msgid="7592128424511031410">"తెలియదు"</string>
     <string name="abandoned_clean_this" msgid="7610119707847920412">"తీసివేయండి"</string>
@@ -197,6 +217,7 @@
     <string name="widgets_list" msgid="796804551140113767">"విడ్జెట్‌ల లిస్ట్‌"</string>
     <string name="widgets_list_closed" msgid="6141506579418771922">"విడ్జెట్‌ల లిస్ట్‌ మూసివేయబడింది"</string>
     <string name="action_add_to_workspace" msgid="215894119683164916">"మొదటి స్క్రీన్‌కు జోడించండి"</string>
+    <string name="action_add_shortcut_to_workspace" msgid="2840286812001926038">"<xliff:g id="NAME">%1$s</xliff:g>ను మొదటి స్క్రీన్‌కు జోడించండి"</string>
     <string name="action_move_here" msgid="2170188780612570250">"అంశాన్ని ఇక్కడికి తరలించు"</string>
     <string name="item_removed" msgid="851119963877842327">"ఐటెమ్‌ను తీసివేశారు"</string>
     <string name="undo" msgid="4151576204245173321">"చర్య రద్దు"</string>
@@ -204,6 +225,8 @@
     <string name="move_to_empty_cell_description" msgid="5254852678218206889">"<xliff:g id="STRING">%3$s</xliff:g> లో <xliff:g id="NUMBER_0">%1$s</xliff:g> అడ్డు వరుస <xliff:g id="NUMBER_1">%2$s</xliff:g>నిలువు వరుసకు తరలించండి"</string>
     <string name="move_to_position" msgid="6750008980455459790">"<xliff:g id="NUMBER">%1$s</xliff:g>వ స్థానానికి తరలించు"</string>
     <string name="move_to_hotseat_position" msgid="6295412897075147808">"ఇష్టమైనవిలో <xliff:g id="NUMBER">%1$s</xliff:g>వ స్థానానికి తరలించు"</string>
+    <string name="hotseat_overflow_opened" msgid="1273604341120684925">"ఓవర్‌ఫ్లో ప్యానెల్ తెరుచుకుంది"</string>
+    <string name="move_to_hotseat_overflow_position" msgid="4304953075135620079">"ఓవర్‌ఫ్లో యాప్‌ల <xliff:g id="NUMBER">%1$s</xliff:g>వ స్థానానికి తరలించండి"</string>
     <string name="item_moved" msgid="4606538322571412879">"అంశం తరలించబడింది"</string>
     <string name="add_to_folder" msgid="9040534766770853243">"ఈ ఫోల్డర్‌కి జోడించండి: <xliff:g id="NAME">%1$s</xliff:g>"</string>
     <string name="add_to_folder_with_position" msgid="4457486890869662">"<xliff:g id="NAME">%1$s</xliff:g> ఫోల్డర్‌కు జోడించండి. <xliff:g id="STRING">%4$s</xliff:g>‌లో <xliff:g id="NUMBER_0">%2$s</xliff:g> అడ్డు వరుస, <xliff:g id="NUMBER_1">%3$s</xliff:g> నిలువు వరుస"</string>
@@ -227,7 +250,11 @@
     <string name="widget_resized" msgid="9130327887929620">"విడ్జెట్ సైజ్‌ వెడల్పు <xliff:g id="NUMBER_0">%1$s</xliff:g>కి, ఎత్తు <xliff:g id="NUMBER_1">%2$s</xliff:g>కి మార్చబడింది"</string>
     <string name="action_deep_shortcut" msgid="4766835855579976045">"షార్ట్‌కట్ మెనూ"</string>
     <string name="widget_frame_name" msgid="8782828448471444270">"<xliff:g id="STRING">%1$s</xliff:g> విడ్జెట్ సైజ్‌ను మార్చే ఫ్రేమ్"</string>
+    <string name="widget_resize_frame_keyboard_instruction" msgid="2199731678467096659">"<xliff:g id="STRING">%1$s</xliff:g> విడ్జెట్ సైజ్‌ను మార్చే ఫ్రేమ్. సైజ్‌ను మార్చడానికి బాణం కీలను ఉపయోగించండి లేదా ఆప్షన్‌ల మెనూకు వెళ్లడానికి ట్యాబ్ కీని నొక్కండి."</string>
+    <string name="widget_resize_state" msgid="6783069458699614774">"వెడల్పు: <xliff:g id="WIDTH">%1$d</xliff:g>, ఎత్తు: <xliff:g id="HEIGHT">%2$d</xliff:g>"</string>
     <string name="action_close" msgid="1077760267194136901">"మూసివేయండి"</string>
+    <string name="action_copy" msgid="891203006154511812">"కాపీ చేయండి"</string>
+    <string name="action_paste" msgid="6815421913849632534">"పేస్ట్ చేయండి"</string>
     <string name="action_dismiss_notification" msgid="5909461085055959187">"తీసివేయండి"</string>
     <string name="accessibility_close" msgid="2277148124685870734">"మూసివేస్తుంది"</string>
     <string name="all_apps_personal_tab" msgid="4190252696685155002">"వ్యక్తిగతం"</string>
@@ -236,6 +263,8 @@
     <string name="all_apps_work_tab_content_description" msgid="3835637212347968316">"వర్క్ యాప్‌ల ట్యాబ్"</string>
     <string name="work_profile_toggle_label" msgid="3081029915775481146">"కార్యాలయ ప్రొఫైల్"</string>
     <string name="work_profile_edu_work_apps" msgid="7895468576497746520">"వర్క్ యాప్‌లకు బ్యాడ్జ్ ఉంటుంది, అవి మీ IT అడ్మిన్‌కు కనిపిస్తాయి"</string>
+    <string name="work_profile_edu_desktop_title" msgid="766557020787234771">"బ్యాడ్జ్‌లు ఉన్న యాప్‌లను మీ సంస్థ మేనేజ్ చేస్తుంది"</string>
+    <string name="work_profile_edu_subtext" msgid="2621188899257119115">"మీ IT అడ్మిన్‌కు ఈ యాప్‌లపై విజిబిలిటీ, కంట్రోల్ ఉంటుంది"</string>
     <string name="work_apps_paused_title" msgid="3040901117349444598">"వర్క్ యాప్‌లు పాజ్ చేయబడ్డాయి"</string>
     <string name="work_apps_paused_info_body" msgid="1687828929959237477">"మీ వర్క్ యాప్‌ల నుండి మీకు నోటిఫికేషన్‌లు అందవు"</string>
     <string name="work_apps_paused_body" msgid="261634750995824906">"మీకు నోటిఫికేషన్‌లు పంపడం, మీ బ్యాటరీని ఉపయోగించడం, లేదా మీ లొకేషన్‌ను యాక్సెస్ చేయడం మీ వర్క్ యాప్‌లకు సాధ్యపడదు"</string>
@@ -266,13 +295,43 @@
     <string name="arch_shape_title" msgid="2213843822192871318">"ఆర్చ్"</string>
     <string name="create_new_folder_button_text" msgid="4037052463794735069">"కొత్త ఫోల్డర్"</string>
     <string name="default_new_folder_name" msgid="8821062664729412079">"కొత్త ఫోల్డర్"</string>
+    <string name="home_screen_files_file_not_available" msgid="434129743995582740">"ఫైల్ అందుబాటులో లేదు"</string>
+    <string name="home_screen_files_folder_not_available" msgid="9076160756039529397">"ఫోల్డర్ అందుబాటులో లేదు"</string>
     <string name="home_screen_files_rename_dialog_clear_button" msgid="1516608063079626727">"క్లియర్ చేయండి"</string>
     <string name="home_screen_files_rename_dialog_neutral_button" msgid="961781261154618336">"రద్దు చేయండి"</string>
     <string name="home_screen_files_rename_dialog_positive_button" msgid="6506701192246379747">"పేరు మార్చండి"</string>
     <string name="home_screen_files_rename_dialog_file_title" msgid="3540941610992603887">"ఫైల్ పేరు మార్చండి"</string>
     <string name="home_screen_files_rename_dialog_folder_title" msgid="2453152990256864379">"ఫోల్డర్ పేరు మార్చండి"</string>
+    <string name="home_screen_files_rename_dialog_warning_hidden_file" msgid="5042662033890429193">"ఫైల్ పేరుకు మొదట్లో . అని ఉంటే అవి దాచబడిన ఫైల్స్‌గా పరిగణించబడతాయి"</string>
+    <string name="home_screen_files_drag_and_drop_max_batch_size_exceeded" msgid="189382688425440662">"{count,plural, =1{ఒకసారికి గరిష్ఠంగా # ఫైల్‌ను మాత్రమే లాగగలరు}other{ఒకసారికి గరిష్ఠంగా # ఫైల్స్‌ను మాత్రమే లాగగలరు}}"</string>
+    <string name="home_screen_files_drag_and_drop_unsupported_destination" msgid="6324604664589280359">"కొన్ని ఫైల్స్‌ను మొదటి స్క్రీన్‌కు లాగడం సాధ్యపడదు"</string>
+    <string name="home_screen_files_drag_and_drop_unsupported_source" msgid="5097361195965192656">"మీ డివైజ్‌లో ఉన్న ఫైళ్లను మాత్రమే మీ మొదటి స్క్రీన్‌కు లాగగలరు"</string>
+    <string name="home_screen_files_paste_max_batch_size_exceeded" msgid="7440426915936264227">"{count,plural, =1{ఒకసారికి గరిష్ఠంగా # ఫైల్‌ను మాత్రమే పేస్ట్ చేయగలరు}other{ఒకసారికి గరిష్ఠంగా # ఫైల్స్‌ను మాత్రమే పేస్ట్ చేయగలరు}}"</string>
+    <string name="home_screen_files_paste_unsupported_destination" msgid="6121582752083735573">"మొదటి స్క్రీన్‌లో కొన్ని ఫైల్స్‌ను పేస్ట్ చేయడం సాధ్యపడదు"</string>
+    <string name="home_screen_files_max_item_count_exceeded" msgid="8522012527005198607">"మొదటి స్క్రీన్‌లో మరిన్ని ఫైల్స్‌ను చూపడం సాధ్యపడదు"</string>
     <string name="something_went_wrong" msgid="1492883246069060632">"ఏదో పొరపాటు జరిగింది"</string>
     <string name="organizer_create_screen_title" msgid="1052454457895703433">"స్క్రీన్‌ను క్రియేట్ చేయండి"</string>
-    <string name="organizer_create_screen_description" msgid="3224132391919219061">"మీ ఫోన్ నుండి యాప్‌లను, విడ్జెట్‌లను జోడించడానికి ఒక కేటగిరీని ఎంచుకోండి"</string>
+    <string name="organizer_create_screen_description" msgid="6627332625811690387">"మీ ఫోన్ నుండి యాప్‌లను,\nవిడ్జెట్‌లను జోడించడానికి ఒక కేటగిరీని ఎంచుకోండి"</string>
+    <string name="organizer_tailored_badge_text" msgid="6212086787265953695">"ప్రత్యేకమైనది"</string>
+    <string name="organizer_create_empty_title" msgid="1717172408902508543">"అయ్యో"</string>
+    <string name="organizer_create_empty_description" msgid="578042071969387059">"లేఅవుట్‌లను జెనరేట్ చేసేందుకు మరిన్ని యాప్‌లను డౌన్‌లోడ్ చేయడానికి ట్రై చేయండి"</string>
+    <string name="organizer_create_empty_button" msgid="2572140443348651686">"యాప్‌లను పొందండి"</string>
     <string name="organizer_choose_layout_title" msgid="127228966942084947">"లేఅవుట్‌ను ఎంపిక చేసుకోండి"</string>
+    <string name="organizer_choose_layout_loading_title" msgid="1820618792911936282">"క్రియేట్ చేస్తోంది..."</string>
+    <string name="organizer_add_layout_button_text" msgid="3219826860356553218">"లేఅవుట్‌ను జోడించండి"</string>
+    <string name="folder_creator_title" msgid="4030254299988927842">"యాప్ గ్రూప్‌లను ఎంచుకోండి"</string>
+    <string name="folder_creator_loading_title" msgid="4416398748203584577">"యాప్ గ్రూప్‌లను క్రియేట్ చేస్తోంది…"</string>
+    <string name="folder_creator_remove_duplicates" msgid="6159939432602202122">"మొదటి స్క్రీన్‌లో డూప్లికేట్‌లను తీసివేయండి"</string>
+    <string name="folder_creator_select_categories_warning" msgid="7030845034502181631">"పైన యాప్ గ్రూప్ కేటగిరీలను ఎంచుకోండి"</string>
+    <string name="folder_creator_error_title" msgid="693654695806283442">"అయ్యో"</string>
+    <string name="folder_creator_error_subtitle" msgid="3789963433595654">"యాప్ గ్రూప్‌లను జెనరేట్ చేయడానికి మరిన్ని యాప్‌లను డౌన్‌లోడ్ చేయడానికి ట్రై చేయండి"</string>
+    <string name="triggering_launcher_all_apps_title_text" msgid="7182409765229660719">"మీ యాప్‌ల కోసం వెతుకుతున్నారా?"</string>
+    <string name="triggering_launcher_all_apps_description_text" msgid="542153561988284184">"మీ అన్ని యాప్‌లను చూడటానికి మీ మొదటి స్క్రీన్ మధ్య నుండి పైకి స్వైప్ చేయండి"</string>
+    <string name="all_apps_edu_popup_feedback_up" msgid="3447427690426531881">"బాగుంది"</string>
+    <string name="all_apps_edu_popup_feedback_down" msgid="8868061881717961362">"బాగా లేదు"</string>
+    <string name="delete_screen_title" msgid="2460856369190107345">"స్క్రీన్‌ను తొలగించాలా?"</string>
+    <string name="delete_screen_body_question" msgid="2857312552502364420">"మీరు ఖచ్చితంగా మీ స్క్రీన్‌ను తొలగించాలనుకుంటున్నారా?"</string>
+    <string name="delete_screen_body_confirmation" msgid="5879541425091330295">"నిర్ధారించండి లేదా రద్దు చేయండి."</string>
+    <string name="delete_screen_cancel" msgid="3249599513198316537">"రద్దు చేయండి"</string>
+    <string name="delete_screen_confirm" msgid="304119244768310497">"నిర్ధారించండి"</string>
 </resources>

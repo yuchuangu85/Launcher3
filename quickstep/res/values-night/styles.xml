@@ -18,27 +18,12 @@
 
     <style name="TextAppearance.GestureTutorial.MainTitle.Overview"
         parent="TextAppearance.GestureTutorial.MainTitle">
-        <item name="android:textColor">?attr/onContainerOverview</item>
-    </style>
-
-    <style name="TextAppearance.GestureTutorial.MainTitle.Success.Overview"
-        parent="TextAppearance.GestureTutorial.MainTitle.Overview">
-        <item name="android:textColor">?attr/containerOverview</item>
+        <item name="android:textColor">?attr/onPrimaryOverview</item>
     </style>
 
     <style name="TextAppearance.GestureTutorial.Subtitle.Overview"
         parent="TextAppearance.GestureTutorial.Subtitle">
-        <item name="android:textColor">?attr/onContainerOverview</item>
-    </style>
-
-    <style name="TextAppearance.GestureTutorial.Subtitle.Success.Overview"
-        parent="TextAppearance.GestureTutorial.Subtitle">
-        <item name="android:textColor">?attr/containerOverview</item>
-    </style>
-
-    <style name="TextAppearance.GestureTutorial.ButtonLabel.Overview"
-        parent="TextAppearance.GestureTutorial.ButtonLabel">
-        <item name="android:textColor">?attr/onContainerOverview</item>
+        <item name="android:textColor">?attr/onPrimaryOverview</item>
     </style>
 
 </resources>

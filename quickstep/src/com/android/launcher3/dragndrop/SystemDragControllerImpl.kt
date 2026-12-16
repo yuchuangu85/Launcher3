@@ -22,10 +22,15 @@ import android.graphics.Point
 import android.graphics.Rect
 import android.util.Log
 import android.view.DragEvent
+import android.view.SurfaceControl
 import android.view.View
 import android.view.View.DRAG_FLAG_DISABLE_DEFAULT_POINTER_ICON
 import android.view.View.DRAG_FLAG_OPAQUE
+import android.view.View.DRAG_FLAG_REQUEST_SURFACE_FOR_RETURN_ANIMATION
 import android.widget.ImageView
+import com.android.launcher3.Flags.enableSystemDragOfWrappedItemInfo
+import com.android.launcher3.dragndrop.BaseItemDragListener.hasInternalMimeTypeForItem
+import com.android.launcher3.homescreenfiles.FileOperationServiceProxy
 import com.android.launcher3.views.ActivityContext
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -37,16 +42,20 @@ import kotlin.math.roundToInt
  * com.android.launcher3.Flags.FLAG_ENABLE_SYSTEM_DRAG} is enabled.
  *
  * @param context The context for which to handle system-level drag-and-drop.
+ * @param fileOperationServiceProxy The service proxy used to power CUJs for files on home screen.
  * @param systemDragListenerFactory The factory used to create listeners for system-level
  *   drag-and-drop. A unique listener instance is created per handled drag-and-drop sequence.
  * @param isHomeScreenFilesFeatureEnabled Whether the home screen files feature is enabled.
+ * @param transactionSupplier The transaction supplier used to modify return animation behavior.
  */
 class SystemDragControllerImpl
 @AssistedInject
 constructor(
     private val context: ActivityContext,
+    private val fileOperationServiceProxy: FileOperationServiceProxy,
     private val systemDragListenerFactory: SystemDragListener.Factory,
     @Assisted private val isHomeScreenFilesFeatureEnabled: Boolean,
+    @Assisted private val transactionSupplier: () -> SurfaceControl.Transaction,
 ) : SystemDragController() {
 
     private var systemDragListener: SystemDragListener? = null
@@ -70,33 +79,38 @@ constructor(
     }
 
     private fun acceptDrag(event: DragEvent): Boolean {
-        // NOTE: We currently only support files dragged from other apps. If the home
-        // screen files feature is disabled, we won't be able to handle the drag payload
-        // so we can safely ignore the event.
-        if (!isHomeScreenFilesFeatureEnabled) {
+        val description = event.clipDescription ?: return false
+
+        // NOTE: Conditionally enable support for drag-and-drop of wrapped item info.
+        if (enableSystemDragOfWrappedItemInfo() && hasInternalMimeTypeForItem(description)) {
+            return true
+        }
+
+        // NOTE: We currently only support files dragged from other apps. If the home screen files
+        // feature is disabled, we won't be able to handle the drag payload so we can safely ignore
+        // the event. Note that files are represented as content URIs.
+        if (!isHomeScreenFilesFeatureEnabled || !description.hasContentUri()) {
             return false
         }
+
         // NOTE: This is an imperfect proxy to restrict drags from other apps to only those
-        // originating from DocsUI. This does NOT establish trust and nothing breaks if this proxy
-        // fails or is spoofed by another app; it exists solely to polish the user experience if we
-        // know we likely can't handle the drag payload on drop.
-        // TODO(b/468079600): Remove this check once file copy operations are supported.
-        if (
-            event.clipDescription?.extras?.keySet()?.any { it.startsWith(DOCS_UI_EXTRA_PREFIX) } !=
-                true
-        ) {
+        // supported by the file operation service. This does NOT establish trust and nothing breaks
+        // if this proxy fails or is spoofed by another app; it exists solely to polish the user
+        // experience if we know we likely can't handle the drag payload on drop.
+        if (!fileOperationServiceProxy.isSupportedUntrusted(description)) {
             return false
         }
+
         // NOTE: Drops for these mime types are not currently supported so ignore related drag
         // events to avoid giving the user the impression that they are.
-        return !(event.clipDescription?.hasMimeType(
+        return !description.hasMimeType(
             arrayOf(
                 ClipDescription.MIMETYPE_APPLICATION_ACTIVITY,
                 ClipDescription.MIMETYPE_APPLICATION_SHORTCUT,
                 ClipDescription.MIMETYPE_APPLICATION_TASK,
                 ClipDescription.MIMETYPE_TEXT_INTENT,
             )
-        ) ?: false)
+        )
     }
 
     private fun continueDrag(event: DragEvent): Boolean? = systemDragListener?.onDrag(event)
@@ -107,6 +121,22 @@ constructor(
             listener.setCleanupCallback {
                 if (systemDragListener == listener) {
                     systemDragListener = null
+                }
+            }
+            listener.setDragEndedCallback { ev, dragView ->
+                context.dragController?.run {
+                    val dragObject = mDragObject ?: return@setDragEndedCallback
+                    val dragSurface = ev.dragSurface ?: return@setDragEndedCallback
+
+                    // TODO(b/456506833): Animate back to original position.
+                    dragObject.deferDragViewCleanupPostAnimation = true
+                    transactionSupplier
+                        .invoke()
+                        .addTransactionCompletedListener(context.uiExecutor) {
+                            dragView?.let { onDeferredEndDrag(it) }
+                        }
+                        .remove(dragSurface)
+                        .apply()
                 }
             }
         }
@@ -156,6 +186,7 @@ constructor(
                     /*localState=*/ null,
                     /*flags=*/ DRAG_FLAG_DISABLE_DEFAULT_POINTER_ICON or
                         DRAG_FLAG_OPAQUE or
+                        DRAG_FLAG_REQUEST_SURFACE_FOR_RETURN_ANIMATION or
                         params.extraDragFlags,
                 )
                 .also { result ->
@@ -174,6 +205,9 @@ constructor(
 
     @AssistedFactory
     interface Factory {
-        fun create(isHomeScreenFilesFeatureEnabled: Boolean): SystemDragControllerImpl
+        fun create(
+            isHomeScreenFilesFeatureEnabled: Boolean,
+            transactionSupplier: () -> SurfaceControl.Transaction,
+        ): SystemDragControllerImpl
     }
 }

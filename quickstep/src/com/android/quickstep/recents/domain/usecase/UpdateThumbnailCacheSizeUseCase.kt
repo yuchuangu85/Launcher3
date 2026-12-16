@@ -16,7 +16,6 @@
 
 package com.android.quickstep.recents.domain.usecase
 
-import com.android.launcher3.Flags.enableLowResThumbnailPreloading
 import com.android.launcher3.concurrent.annotations.LightweightBackground
 import com.android.launcher3.concurrent.annotations.LightweightBackgroundPriority
 import com.android.quickstep.task.thumbnail.data.TaskThumbnailDataSource
@@ -36,8 +35,6 @@ constructor(
     private val lightweightBackgroundDispatcher: CoroutineDispatcher,
 ) {
     fun updateCacheSize(shouldPreloadIfNeeded: Boolean) {
-        if (!enableLowResThumbnailPreloading()) return
-
         if (taskThumbnailDataSource.updateCacheSizeAndRemoveExcess() && shouldPreloadIfNeeded) {
             recentsCoroutineScope.launch(lightweightBackgroundDispatcher) {
                 preloadThumbnailUseCase.preloadThumbnails()

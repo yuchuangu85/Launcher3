@@ -16,12 +16,14 @@
 
 package com.android.launcher3.dragndrop
 
-import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ContentResolver.SCHEME_CONTENT
 import android.content.Context
 import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.DrawableWrapper
+import android.net.Uri
 import android.util.Log
 import android.view.DragEvent
 import android.view.View.MeasureSpec.EXACTLY
@@ -30,7 +32,17 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import androidx.lifecycle.Lifecycle
 import com.android.launcher3.InvariantDeviceProfile
+import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FILE_SYSTEM_FILE
+import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_SYSTEM_DRAG
+import com.android.launcher3.dragndrop.SystemDragItemInfo.EmptyPayload
+import com.android.launcher3.dragndrop.SystemDragItemInfo.ItemInfoPayload
+import com.android.launcher3.dragndrop.SystemDragItemInfo.Payload
+import com.android.launcher3.dragndrop.SystemDragItemInfo.UriListPayload
 import com.android.launcher3.icons.BitmapInfo
+import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.model.data.ItemInfoWithIcon
+import com.android.launcher3.util.ApiWrapper
+import com.android.launcher3.util.ObjectWrapper
 import com.android.launcher3.views.ActivityContext
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -40,6 +52,7 @@ import dagger.assisted.AssistedInject
  * Listener for a single system-level drag-and-drop sequence.
  *
  * @param context The context associated with the sequence.
+ * @param apiWrapper The wrapper used to access system APIs.
  * @param idp The invariant device profile used to generate drag images.
  * @param imageViewFactory The factory used to create image views.
  * @param params The parameters used for the sequence.
@@ -48,6 +61,7 @@ class SystemDragListener
 @AssistedInject
 constructor(
     context: ActivityContext,
+    private val apiWrapper: ApiWrapper,
     private val idp: InvariantDeviceProfile,
     @Assisted private val imageViewFactory: (Context) -> ImageView,
     @Assisted private var params: SystemDragParams?,
@@ -62,6 +76,13 @@ constructor(
     private var cleanupCallback: Runnable? = null
     private var dragImage: ImageView? = null
     private var dragView: DragView? = null
+
+    /** Callback for custom canceled drag animation. */
+    private var onDragEndedCallback: ((DragEvent, DragView?) -> Unit)? = null
+
+    fun setDragEndedCallback(callback: ((DragEvent, DragView?) -> Unit)?) {
+        onDragEndedCallback = callback
+    }
 
     init {
         val closeAllOpenViews = params?.closeAllOpenViews ?: true
@@ -96,46 +117,65 @@ constructor(
      * @param screenPos The start position for the sequence.
      * @return The drag view for the sequence if started successfully.
      */
-    fun startDrag(screenPos: Point): DragView? =
-        params?.run {
-            startDrag(
-                /*previewRect=*/ Rect(),
-                /*previewBitmapWidth=*/ 0,
-                /*previewViewWidth=*/ 0,
-                screenPos,
-                dragOptions,
-            )
-            dragView
-        }
+    fun startDrag(screenPos: Point): DragView? = params?.run {
+        startDrag(
+            /*previewRect=*/ Rect(),
+            /*previewBitmapWidth=*/ 0,
+            /*previewViewWidth=*/ 0,
+            screenPos,
+            dragOptions,
+        )
+        dragView
+    }
 
     override fun onDrag(event: DragEvent): Boolean {
-        with(event) {
-            if (action == DragEvent.ACTION_DROP) {
-                try {
-                    (params?.dragInfo as? SystemDragItemInfo)?.apply {
-                        payload =
-                            SystemDragItemInfo.UriListPayload(
-                                permissions = mContext.requestDragAndDropPermissions(event),
-                                uriList =
-                                    clipData?.let { clipData ->
-                                        (0 until clipData.itemCount)
-                                            .mapNotNull(clipData::getItemAt)
-                                            .mapNotNull(ClipData.Item::getUri)
-                                            .distinct()
-                                    },
-                            )
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Unable to obtain URI permissions", e)
+        val systemDragItemInfo = params?.dragInfo as? SystemDragItemInfo
+
+        systemDragItemInfo?.run {
+            // NOTE: Clip description is immutable.
+            clipDescription = clipDescription ?: event.clipDescription
+
+            // NOTE: Meta state may be updated multiple times over the course of a single
+            // drag-and-drop operation, so always ensure we have cached the most recent value.
+            metaState = apiWrapper.getMetaState(event)
+        }
+
+        when (event.action) {
+            // NOTE: When drag started is received [params] may not yet have been initialized so it
+            // may be necessary to initialize [itemTypeHint] on the first drag update.
+            DragEvent.ACTION_DRAG_STARTED,
+            DragEvent.ACTION_DRAG_ENTERED,
+            DragEvent.ACTION_DRAG_LOCATION ->
+                systemDragItemInfo?.apply {
+                    itemTypeHint = itemTypeHint ?: event.clipDescription.toItemTypeHint()
                 }
+
+            DragEvent.ACTION_DRAG_ENDED -> {
+                onDragEndedCallback?.invoke(event, dragView)
             }
-            // NOTE: The system-provided drag image will be hidden so make the launcher-provided
-            // drag image opaque. This allows the launcher to animate its own drag image back to its
-            // final position.
-            if (action == DragEvent.ACTION_DRAG_ENDED || action == DragEvent.ACTION_DROP) {
+
+            DragEvent.ACTION_DROP -> {
+                systemDragItemInfo?.apply {
+                    payload =
+                        extractPayload(event).also { payload ->
+                            itemTypeHint = payload.toItemTypeHint()
+                            dragImage?.apply {
+                                // Use the icon from the dropped item as the drag image if possible.
+                                // Launcher will animate this drag image into its final position.
+                                val context = mContext.asContext()
+                                val item = (payload as? ItemInfoPayload)?.itemInfo
+                                val icon = (item as? ItemInfoWithIcon)?.newIcon(context)
+                                icon?.run(::setImageDrawable)
+                            }
+                        }
+                }
+                // NOTE: The system-provided drag image will be hidden so make the launcher-provided
+                // drag image opaque. This allows the launcher to animate its own drag image back to
+                // its final position.
                 dragImage?.alpha = 1.0f
             }
         }
+
         return super.onDrag(event)
     }
 
@@ -224,6 +264,61 @@ constructor(
             override fun getIntrinsicHeight(): Int = idp.iconBitmapSize
 
             override fun getIntrinsicWidth(): Int = idp.iconBitmapSize
+        }
+
+    private fun extractPayload(event: DragEvent): Payload =
+        runCatching {
+                val clipData = event.clipData
+                val uriList = mutableListOf<Uri>()
+
+                for (i in 0 until clipData.itemCount) {
+                    val item = clipData.getItemAt(i) ?: continue
+                    when {
+                        item.uri != null -> uriList.add(item.uri)
+                        item.intent != null -> {
+                            item.intent
+                                .getBundleExtra(EXTRA_WRAPPED_ITEM_INFO)
+                                ?.getBinder(EXTRA_WRAPPED_ITEM_INFO)
+                                ?.let { ObjectWrapper.unwrap<ItemInfo>(it) }
+                                ?.let { ItemInfoPayload(it) }
+                                ?.run {
+                                    return@runCatching this
+                                }
+                        }
+                    }
+                }
+
+                if (uriList.isEmpty()) {
+                    return@runCatching EmptyPayload
+                }
+
+                val permissions = mContext.requestDragAndDropPermissions(event)
+                return@runCatching UriListPayload(permissions, uriList.distinct())
+            }
+            .getOrElse {
+                Log.e(TAG, "Unable to extract payload", it)
+                EmptyPayload
+            }
+
+    // NOTE: Files are represented as content URIs.
+    private fun ClipDescription?.toItemTypeHint(): Int {
+        val itemType = getTypeForItem(this)
+        return when {
+            itemType != null -> itemType
+            apiWrapper.hasContentUri(this) == true -> ITEM_TYPE_FILE_SYSTEM_FILE
+            else -> ITEM_TYPE_SYSTEM_DRAG
+        }
+    }
+
+    // NOTE: Files are represented as content URIs.
+    private fun Payload.toItemTypeHint(): Int =
+        when (this) {
+            is EmptyPayload -> ITEM_TYPE_SYSTEM_DRAG
+            is ItemInfoPayload -> itemInfo.itemType
+            is UriListPayload -> {
+                if (uriList?.any { it.scheme == SCHEME_CONTENT } == true) ITEM_TYPE_FILE_SYSTEM_FILE
+                else ITEM_TYPE_SYSTEM_DRAG
+            }
         }
 
     companion object {

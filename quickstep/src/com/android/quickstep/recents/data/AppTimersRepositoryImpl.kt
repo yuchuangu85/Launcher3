@@ -18,7 +18,6 @@ package com.android.quickstep.recents.data
 
 import android.content.pm.LauncherApps
 import android.os.UserHandle
-import com.android.launcher3.Flags.enableLowResThumbnailPreloading
 import com.android.launcher3.concurrent.annotations.Background
 import com.android.quickstep.recents.data.AppTimerResponse.AppTimerDuration
 import java.time.Duration
@@ -44,18 +43,7 @@ constructor(
         packageName: String,
         userHandle: UserHandle,
     ): AppTimerResponse =
-        if (enableLowResThumbnailPreloading()) {
-            cache.getOrPut(AppTimerRequest(packageName, userHandle)) {
-                withContext(backgroundDispatcher) {
-                    val appUsageLimit =
-                        dataSource.getAppUsageLimit(packageName, userHandle)
-                            ?: return@withContext AppTimerResponse.NoTimer
-
-                    AppTimerDuration(Duration.ofMillis(appUsageLimit.usageRemaining))
-                }
-            }
-        } else {
-            // No caching when thumbnail preloading is disabled.
+        cache.getOrPut(AppTimerRequest(packageName, userHandle)) {
             withContext(backgroundDispatcher) {
                 val appUsageLimit =
                     dataSource.getAppUsageLimit(packageName, userHandle)
@@ -66,9 +54,7 @@ constructor(
         }
 
     override fun invalidateCache() {
-        if (enableLowResThumbnailPreloading()) {
-            cache.clear()
-        }
+        cache.clear()
     }
 
     private data class AppTimerRequest(val packageName: String, val userHandle: UserHandle)

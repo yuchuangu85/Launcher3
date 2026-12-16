@@ -23,6 +23,7 @@ import android.os.Process
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import androidx.test.platform.app.InstrumentationRegistry
+import com.android.launcher3.util.PackageManagerHelper
 import com.android.launcher3.util.PackageUserKey
 import com.android.launcher3.util.TestActivityContext
 import com.google.common.truth.Truth
@@ -123,5 +124,29 @@ class WidgetManagerHelperTest {
             underTest.loadGeneratedPreview(this, widgetCategory)
             verify(appWidgetManager).getWidgetPreview(provider, profile, widgetCategory)
         }
+    }
+
+    @Test
+    fun isPackageEnabled_returnsTrue_forInstalledPackage() {
+        val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
+        val isEnabled =
+            PackageManagerHelper.isPackageEnabled(
+                targetContext,
+                targetContext.packageName,
+                Process.myUserHandle(),
+            )
+        Truth.assertThat(isEnabled).isTrue()
+    }
+
+    @Test
+    fun isPackageEnabled_returnsFalse_forNonInstalledPackage() {
+        val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
+        val isEnabled =
+            PackageManagerHelper.isPackageEnabled(
+                targetContext,
+                "com.android.fakepackage",
+                Process.myUserHandle(),
+            )
+        Truth.assertThat(isEnabled).isFalse()
     }
 }

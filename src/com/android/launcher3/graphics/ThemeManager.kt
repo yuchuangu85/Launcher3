@@ -48,6 +48,8 @@ import com.android.launcher3.util.SafeCloseable
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
 import javax.inject.Named
+import kotlin.properties.ReadOnlyProperty
+import kotlin.reflect.KProperty
 
 /** Centralized class for managing Launcher icon theming */
 @LauncherAppSingleton
@@ -92,8 +94,11 @@ constructor(
     val fileShape
         get() = iconState.fileShape
 
-    var fileShapeData = fileShape.createIconShape(DEFAULT_PATH_SIZE_INT)
-        private set
+    private val fileShapeDataDelegate = resettableLazy {
+        fileShape.createIconShape(DEFAULT_PATH_SIZE_INT)
+    }
+
+    val fileShapeData by fileShapeDataDelegate
 
     private val listeners = CopyOnWriteArrayList<ThemeChangeListener>()
 
@@ -139,8 +144,8 @@ constructor(
         if (iconShapeData.value.pathSize != iconSize) {
             _iconShapeData.dispatchValue(iconShape.createIconShape(iconSize))
         }
-        if (fileShapeData.pathSize != iconSize) {
-            fileShapeData = fileShape.createIconShape(iconSize)
+        fileShapeDataDelegate.resetIf({ it?.pathSize != iconSize }) {
+            fileShape.createIconShape(iconSize)
         }
     }
 
@@ -244,5 +249,26 @@ constructor(
             generateIconShape(size, getPath(size.toFloat()))
 
         const val ICON_FACTORY_DAGGER_KEY = "ICON_FACTORIES"
+    }
+}
+
+/** Creates a lazy that can be reset to trigger re-initialization on next access. */
+private fun <T> resettableLazy(initializer: () -> T) = ResettableLazy(initializer)
+
+/** Lazy that can be reset to trigger re-initialization on next access. */
+private class ResettableLazy<T>(private var initializer: () -> T) : ReadOnlyProperty<Any?, T> {
+    @Volatile private var value: T? = null
+
+    override fun getValue(thisRef: Any?, property: KProperty<*>): T =
+        value ?: synchronized(this) { value ?: initializer().also(this::value::set) }
+
+    /** Resets the lazy to trigger re-initialization on next access if [predicate] returns true. */
+    fun resetIf(predicate: (T?) -> Boolean, initializer: () -> T) {
+        synchronized(this) {
+            if (predicate.invoke(this.value)) {
+                this.initializer = initializer
+                this.value = null
+            }
+        }
     }
 }

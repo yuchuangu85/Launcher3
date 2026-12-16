@@ -41,7 +41,7 @@ import com.android.launcher3.util.Preconditions;
 import com.android.quickstep.util.ActiveGestureLog;
 import com.android.quickstep.util.ActiveGestureProtoLogProxy;
 import com.android.quickstep.views.RecentsViewContainer;
-import com.android.quickstep.window.RecentsWindowManager;
+import com.android.quickstep.window.RecentsSurfaceManager;
 import com.android.systemui.shared.recents.model.ThumbnailData;
 import com.android.systemui.shared.system.RecentsAnimationControllerCompat;
 
@@ -61,7 +61,7 @@ public class RecentsAnimationCallbacks implements
         com.android.systemui.shared.system.RecentsAnimationListener {
     private final Set<RecentsAnimationListener> mListeners = enableTaskbarUiThread()
             ? ConcurrentHashMap.newKeySet() : new ArraySet<>();
-    private final boolean mIsContainerRecentsWindowManager;
+    private final boolean mIsContainerRecentsSurfaceManager;
 
     // TODO(141886704): Remove these references when they are no longer needed
     private RecentsAnimationController mController;
@@ -69,7 +69,7 @@ public class RecentsAnimationCallbacks implements
     private boolean mCancelled;
 
     public RecentsAnimationCallbacks(RecentsViewContainer container) {
-        mIsContainerRecentsWindowManager = container instanceof RecentsWindowManager;
+        mIsContainerRecentsSurfaceManager = container instanceof RecentsSurfaceManager;
     }
 
     @AnyThread
@@ -114,7 +114,7 @@ public class RecentsAnimationCallbacks implements
         boolean isOpeningHome = Arrays.stream(appTargets).filter(app -> app.mode == MODE_OPENING
                         && app.windowConfiguration.getActivityType() == ACTIVITY_TYPE_HOME)
                 .count() > 0;
-        if (appCount == 0 && (!mIsContainerRecentsWindowManager || isOpeningHome)) {
+        if (appCount == 0 && (!mIsContainerRecentsSurfaceManager || isOpeningHome)) {
             ActiveGestureProtoLogProxy.logOnRecentsAnimationStartCancelled();
             // Edge case, if there are no closing app targets, then Launcher has nothing to handle
             notifyAnimationCanceled();

@@ -18,7 +18,7 @@ package com.android.launcher3.widget.custom
 
 import android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID
 import android.content.Context
-import com.android.launcher3.widget.LauncherAppWidgetHostView
+import com.android.launcher3.dagger.LauncherComponentProvider.appComponent
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
 import com.android.systemui.plugins.CustomWidgetPlugin
 
@@ -30,7 +30,7 @@ class CustomWidgetPluginWrapper(private val plugin: CustomWidgetPlugin, override
         plugin.updateWidgetInfo(info)
 
     override fun createView(context: Context, info: LauncherAppWidgetProviderInfo) =
-        LauncherAppWidgetHostView(context).apply {
+        context.appComponent.widgetViewFactory.createView(context).apply {
             setAppWidget(INVALID_APPWIDGET_ID, info)
             plugin.onViewCreated(this)
         }

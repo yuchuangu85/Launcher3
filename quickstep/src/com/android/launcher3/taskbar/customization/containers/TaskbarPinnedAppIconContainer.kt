@@ -19,28 +19,27 @@ package com.android.launcher3.taskbar.customization.containers
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.util.AttributeSet
+import android.graphics.Insets
+import android.util.Size
 import android.view.Gravity.CENTER_VERTICAL
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.core.graphics.withTranslation
 import androidx.core.view.children
 import androidx.core.view.contains
-import androidx.core.view.get
 import androidx.core.view.isEmpty
 import androidx.core.view.isVisible
-import androidx.core.view.setPadding
 import com.android.app.tracing.traceSection
 import com.android.launcher3.BubbleTextView
 import com.android.launcher3.Flags.enableCursorDrivenWorkflows
+import com.android.launcher3.Flags.enableFocusRings
+import com.android.launcher3.Flags.enableTaskbarTransitionManager
 import com.android.launcher3.R
 import com.android.launcher3.Reorderable
 import com.android.launcher3.Utilities.dpToPx
 import com.android.launcher3.Utilities.isRtl
-import com.android.launcher3.celllayout.CellInfo
 import com.android.launcher3.folder.FolderIcon
 import com.android.launcher3.folder.PreviewBackground
 import com.android.launcher3.model.data.ItemInfo
@@ -61,6 +60,7 @@ import com.android.launcher3.taskbar.customization.overflow.TaskbarOverflowIconW
 import com.android.launcher3.taskbar.customization.util.TaskbarIconContainerLayoutParams
 import com.android.launcher3.taskbar.customization.util.TaskbarIconContainerUtil
 import com.android.launcher3.taskbar.customization.util.TaskbarIconContainerUtil.DEFAULT_BOUNCE_SCALE
+import com.android.launcher3.taskbar.customization.util.TaskbarIconContainerUtil.getMaxIconCount
 import com.android.launcher3.taskbar.customization.viewfactory.TaskbarPinnedAppsIconsViewFactory
 import com.android.launcher3.touch.CustomTouchDelegate
 import com.android.launcher3.util.MultiTranslateDelegate
@@ -80,19 +80,27 @@ class TaskbarPinnedAppIconContainer(context: Context) :
 
     private var itemMarginLeftRight = 0
     private val activityContext: TaskbarActivityContext = ActivityContext.lookupContext(context)
-    private val translateDelegate = MultiTranslateDelegate(this)
-    private var reorderBounceScale = DEFAULT_BOUNCE_SCALE
+    override val translateDelegate = MultiTranslateDelegate(this)
+    override var reorderBounceScale = DEFAULT_BOUNCE_SCALE
     private val isRtl = isRtl(activityContext.resources)
 
     private var dropTargetGhostView: View? = null
     private var indexOfChildHiddenForDrag = -1
     private var dropSpotIndex = -1
 
-    override val taskbarIconViewSize =
-        dpToPx(activityContext.taskbarSpecsEvaluator.taskbarIconTouchSize, activityContext)
+    override val taskbarIconViewSize: Size by lazy {
+        val size =
+            dpToPx(activityContext.taskbarSpecsEvaluator.taskbarIconTouchSize, activityContext)
+        Size(size, size)
+    }
 
-    override val taskbarIconViewPadding =
-        dpToPx(activityContext.taskbarSpecsEvaluator.taskbarIconPadding, activityContext)
+    override val minimumIconsToShowWithOverflow: Int = 2
+
+    override val taskbarIconViewPadding: Insets by lazy {
+        val padding =
+            dpToPx(activityContext.taskbarSpecsEvaluator.taskbarIconPadding, activityContext)
+        Insets.of(padding, padding, padding, padding)
+    }
 
     override val overflowIconClickListener: OnClickListener
         get() = taskbarViewCallbacks.pinnedOverflowOnClickListener
@@ -100,7 +108,17 @@ class TaskbarPinnedAppIconContainer(context: Context) :
     override val overflowIconLongClickListener: OnLongClickListener
         get() = taskbarViewCallbacks.pinnedOverflowOnLongClickListener
 
+    override val isGroupIconContainer: Boolean = true
+    override val supportsOverflow: Boolean = true
+    override var assignedOverflowingItems: Int = 0
+
+    override var itemCount = 0
+
+    override var shownItemCount = 0
+
     private val itemViewFactory = TaskbarPinnedAppsIconsViewFactory(activityContext, this)
+
+    private var numMaxIcons = 0
 
     private val taskbarIconsContainerOverflowHelper =
         TaskbarIconsContainerOverflowViewHelper.create(
@@ -110,9 +128,11 @@ class TaskbarPinnedAppIconContainer(context: Context) :
             TaskbarOverflowIconWrapper<ItemInfo> { item -> ItemInfoWrapper(item, activityContext) },
             parentView = this,
             TaskbarOverflowView.OverflowType.PINNED,
+            viewId = null,
         )
 
-    private val isOverflowEnabled = TaskbarPopupController.canPinAppsOverflow()
+    override val isOverflowEnabled
+        get() = TaskbarPopupController.canPinAppsOverflow()
 
     val overflowView: TaskbarOverflowView =
         taskbarIconsContainerOverflowHelper.taskbarContainerOverflowView
@@ -137,6 +157,16 @@ class TaskbarPinnedAppIconContainer(context: Context) :
         this.taskbarViewCallbacks = taskbarViewCallbacks
     }
 
+    fun prepareForOverflow(itemInfos: List<ItemInfo>) {
+        val itemList =
+            if (isOverflowEnabled) {
+                itemInfos
+            } else {
+                itemInfos.dropLast(activityContext.ignorePinnedIconCountForNonDesktop)
+            }
+        itemCount = itemList.size
+    }
+
     fun updateIcons(itemInfos: List<ItemInfo>, forceUpdate: Boolean) {
         traceSection("TaskbarPinnedAppIconContainer#updateIcons") {
             updateIconsInternal(itemInfos, forceUpdate)
@@ -155,13 +185,23 @@ class TaskbarPinnedAppIconContainer(context: Context) :
 
     private fun updateIconsInternal(itemInfos: List<ItemInfo>, forceUpdate: Boolean) {
         var numViewsAnimated = 0
-        val itemCount = itemInfos.size
 
-        // TODO: Migrate this logic to overflow logic when recent app container is ready.
-        //  We currently cannot refactor test until recents container is ready.
-        val numMaxIcons = activityContext.taskbarSpecsEvaluator.numShownHotseatIcons
-        var itemList = itemInfos
+        var itemList =
+            if (isOverflowEnabled) {
+                itemInfos
+            } else {
+                itemInfos.dropLast(activityContext.ignorePinnedIconCountForNonDesktop)
+            }
         if (isRtl) itemList = itemList.reversed()
+        itemCount = itemList.size
+
+        numMaxIcons =
+            getMaxIconCount(
+                itemCount,
+                assignedOverflowingItems,
+                isOverflowEnabled,
+                minimumIconsToShowWithOverflow,
+            )
 
         val taskbarContainerIconsBySection =
             TaskbarIconContainerUtil.getOverflowAndNonOverflowLists(
@@ -170,21 +210,32 @@ class TaskbarPinnedAppIconContainer(context: Context) :
                 numMaxIcons,
             )
 
-        forEachIcon(taskbarContainerIconsBySection.nonOverflownItems) { index, item ->
+        if (isOverflowViewShowing && taskbarContainerIconsBySection.overflownItems.isEmpty()) {
+            removeView(overflowView)
+        }
+
+        TaskbarIconContainerUtil.forEachIcon(
+            "TaskbarPinnedAppIconContainer#forEachIcon.icon",
+            taskbarContainerIconsBySection.nonOverflownItems,
+        ) { index, item ->
             val itemView = itemViewFactory.getView(item, index)
-            itemView.setPadding(taskbarIconViewPadding)
+            itemView.setPadding(
+                taskbarIconViewPadding.left,
+                taskbarIconViewPadding.top,
+                taskbarIconViewPadding.right,
+                taskbarIconViewPadding.bottom,
+            )
 
             val lp = getLayoutParams(index, itemCount)
             if (!forceUpdate && item.isSameItem(itemView.tag) && itemView in this) {
                 // Might have been wrapped in TaskItemInfo by recents update.
                 itemView.tag = item
                 itemView.layoutParams = lp
-                setCellBindingInfo(itemView, item)
                 return@forEachIcon
             }
 
             if (itemView !in this) {
-                addView(itemView, lp)
+                addView(itemView, index, lp)
             } else {
                 itemView.layoutParams = lp
             }
@@ -193,8 +244,6 @@ class TaskbarPinnedAppIconContainer(context: Context) :
                 itemView.onItemsChanged(false)
                 itemView.folder.reapplyItemInfo()
             }
-
-            setCellBindingInfo(itemView, item)
 
             if (item is WorkspaceItemInfo) {
                 when (itemView) {
@@ -213,9 +262,16 @@ class TaskbarPinnedAppIconContainer(context: Context) :
             setItemViewListeners(itemView)
         }
 
-        // Recycle the remaining view if view count is more than items to show
-        while (childCount > taskbarContainerIconsBySection.nonOverflownItems.size) {
-            itemViewFactory.removeAndRecycle(this[childCount - 1])
+        // Recycle the remaining views if view count is more than items to show
+        val expectedChildCount =
+            taskbarContainerIconsBySection.nonOverflownItems.size +
+                (if (isOverflowViewShowing) 1 else 0)
+        for (i in childCount - 1 downTo 0) {
+            if (childCount <= expectedChildCount) break
+            val child = getChildAt(i)
+            if (child != overflowView) {
+                itemViewFactory.removeAndRecycle(child)
+            }
         }
 
         if (isOverflowEnabled) {
@@ -226,12 +282,16 @@ class TaskbarPinnedAppIconContainer(context: Context) :
             taskbarIconsContainerOverflowHelper.setUpCallbacks(
                 hoverListener = this,
                 overflowClickListeners = this,
+                focusChangeListener = activityContext.dragLayer.focusIndicatorHelper,
             )
         }
+
+        this.shownItemCount = childCount
     }
 
     private fun getLayoutParams(index: Int, itemsCount: Int): TaskbarIconContainerLayoutParams {
-        val lp = TaskbarIconContainerLayoutParams(taskbarIconViewSize, taskbarIconViewSize)
+        val lp =
+            TaskbarIconContainerLayoutParams(taskbarIconViewSize.width, taskbarIconViewSize.height)
         if (index != 0) {
             lp.marginStart = itemMarginLeftRight
         }
@@ -241,24 +301,14 @@ class TaskbarPinnedAppIconContainer(context: Context) :
         return lp
     }
 
-    private fun setCellBindingInfo(itemView: View, itemInfo: ItemInfo) {
-        (itemView.layoutParams as TaskbarIconContainerLayoutParams).bindInfo =
-            CellInfo(
-                itemView,
-                itemInfo.screenId,
-                itemInfo.container,
-                itemInfo.cellX,
-                itemInfo.cellY,
-                itemInfo.spanX,
-                itemInfo.spanY,
-            )
-    }
-
     /** Sets OnClickListener and OnLongClickListener for the given view. */
     @SuppressLint("ClickableViewAccessibility")
     private fun setClickAndLongClickListenersForIcon(icon: View) {
         icon.setOnClickListener(taskbarViewCallbacks.iconOnClickListener)
         icon.onLongClickListener = taskbarViewCallbacks.iconOnLongClickListener
+        if (enableFocusRings()) {
+            icon.onFocusChangeListener = activityContext.dragLayer.focusIndicatorHelper
+        }
         if (enableCursorDrivenWorkflows()) {
             (icon as? CustomTouchDelegate)?.customActionsListener =
                 taskbarViewCallbacks.iconCustomActionsListener
@@ -304,7 +354,8 @@ class TaskbarPinnedAppIconContainer(context: Context) :
         if (dropTargetGhostView == null) {
             dropTargetGhostView = TaskbarDropTargetGhostView(activityContext, taskbarIconViewSize)
         }
-        val lp = TaskbarIconContainerLayoutParams(taskbarIconViewSize, taskbarIconViewSize)
+        val lp =
+            TaskbarIconContainerLayoutParams(taskbarIconViewSize.width, taskbarIconViewSize.height)
         lp.marginStart = itemMarginLeftRight
         lp.marginEnd = itemMarginLeftRight
         var insertionIndex = dropSpotIndex
@@ -313,6 +364,9 @@ class TaskbarPinnedAppIconContainer(context: Context) :
             insertionIndex++
         }
 
+        if (enableTaskbarTransitionManager()) {
+            taskbarViewCallbacks.beginDelayedReorderTransition()
+        }
         addView(dropTargetGhostView, min(insertionIndex, childCount), lp)
     }
 
@@ -321,6 +375,10 @@ class TaskbarPinnedAppIconContainer(context: Context) :
         if (indexOfDraggedView < 0) {
             indexOfChildHiddenForDrag = -1
             return false
+        }
+
+        if (enableTaskbarTransitionManager() && isDragged) {
+            taskbarViewCallbacks.beginDelayedReorderTransition()
         }
 
         // Making drag view visible again takes up an extra space in taskbar, so any items moved
@@ -338,7 +396,10 @@ class TaskbarPinnedAppIconContainer(context: Context) :
 
     fun updateForDroppedItem(item: ItemInfo): Boolean {
         val dropIndex = dropSpotIndex
-        releaseDropSlot()
+        if (enableTaskbarTransitionManager()) {
+            taskbarViewCallbacks.endTransitions()
+        }
+        releaseDropSlot(animate = false)
         if (dropIndex < 0) {
             return false
         }
@@ -364,7 +425,6 @@ class TaskbarPinnedAppIconContainer(context: Context) :
                     setItemViewListeners(it)
                 }
 
-        setCellBindingInfo(itemView, item)
         itemView.layoutParams = getLayoutParams(dropIndex, childCount + 1)
         indexOfChildHiddenForDrag = -1
 
@@ -400,9 +460,13 @@ class TaskbarPinnedAppIconContainer(context: Context) :
     }
 
     /** Removes the ghost view and restores the original item if it was hidden. */
-    fun releaseDropSlot() {
+    @JvmOverloads
+    fun releaseDropSlot(animate: Boolean = true) {
         dropSpotIndex = -1
-        dropTargetGhostView?.let { removeView(it) }
+        dropTargetGhostView?.let {
+            if (animate) taskbarViewCallbacks.beginDelayedReorderTransition()
+            removeView(it)
+        }
     }
 
     fun removeDraggedView() {
@@ -414,38 +478,11 @@ class TaskbarPinnedAppIconContainer(context: Context) :
         indexOfChildHiddenForDrag = -1
     }
 
-    /** Applies and traces [body] for each [icons] instance. */
-    private inline fun forEachIcon(icons: List<ItemInfo>, body: (Int, ItemInfo) -> Unit) {
-        for ((index, icon) in icons.withIndex()) {
-            traceSection("TaskbarPinnedAppIconContainer#forEachIcon.icon") { body(index, icon) }
-        }
-    }
-
-    override fun generateLayoutParams(lp: ViewGroup.LayoutParams): LayoutParams {
-        return TaskbarIconContainerLayoutParams(lp)
-    }
-
-    override fun generateLayoutParams(attrs: AttributeSet?): LayoutParams {
-        return TaskbarIconContainerLayoutParams(context, attrs)
-    }
-
-    override fun checkLayoutParams(p: ViewGroup.LayoutParams): Boolean {
-        return p is TaskbarIconContainerLayoutParams
-    }
-
-    override fun getTranslateDelegate(): MultiTranslateDelegate = translateDelegate
-
-    override fun setReorderBounceScale(scale: Float) {
-        reorderBounceScale = scale
-    }
-
-    override fun getReorderBounceScale(): Float = reorderBounceScale
-
     override val spaceNeeded: Int
         get() {
             val visibleChildCount = getVisibleChildCount()
             if (visibleChildCount == 0) return 0
-            return (visibleChildCount * taskbarIconViewSize) +
+            return (visibleChildCount * taskbarIconViewSize.width) +
                 ((visibleChildCount - 1) * 2 * itemMarginLeftRight)
         }
 
@@ -483,10 +520,9 @@ class TaskbarPinnedAppIconContainer(context: Context) :
 
     fun rearrangeItemsForDrag() {
         val visibleCount = getVisibleChildCount()
-        val maxIcons = activityContext.taskbarSpecsEvaluator.numShownHotseatIcons
-        if (visibleCount == maxIcons) return
+        if (numMaxIcons == 0 || visibleCount == numMaxIcons) return
 
-        if (visibleCount > maxIcons) {
+        if (visibleCount > numMaxIcons) {
             if (!isOverflowViewShowing) {
                 // TODO: Group the extra icons to an overflow view.
                 return
@@ -503,7 +539,7 @@ class TaskbarPinnedAppIconContainer(context: Context) :
             return
         }
 
-        // visibleCount < maxIcons
+        // visibleCount < numMaxIcons
         if (!isOverflowViewShowing) {
             return
         }
@@ -517,7 +553,6 @@ class TaskbarPinnedAppIconContainer(context: Context) :
         if (newView is BubbleTextView && itemToMove is WorkspaceItemInfo) {
             newView.applyFromWorkspaceItem(itemToMove)
         }
-        setCellBindingInfo(newView, itemToMove)
         setItemViewListeners(newView)
 
         // Move the first icon in the overflow icon to the end of the pinned section.

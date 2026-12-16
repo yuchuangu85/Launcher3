@@ -45,7 +45,6 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
@@ -61,8 +60,6 @@ public class NotificationListener extends NotificationListenerService {
     private static final int MSG_NOTIFICATION_REMOVED = 2;
     private static final int MSG_NOTIFICATION_FULL_REFRESH = 3;
     private static final int MSG_RANKING_UPDATE = 4;
-
-    private static final Function<PackageUserKey, DotInfo> DOT_FACTOR = key -> new DotInfo();
 
     private final Handler mWorkerHandler;
     private final Ranking mTempRanking = new Ranking();
@@ -127,22 +124,47 @@ public class NotificationListener extends NotificationListenerService {
         return false;
     }
 
+    private boolean addOrUpdateDotInfo(
+            PackageUserKey packageUserKey, StatusBarNotification notification) {
+        DotInfo curDotInfo = mPackageUserToDotInfos.get(packageUserKey);
+        DotInfo.Builder builder = new DotInfo.Builder(curDotInfo);
+        if (builder.addOrUpdateNotificationKey(
+                NotificationKeyData.fromNotification(notification))) {
+            mPackageUserToDotInfos.put(packageUserKey, builder.build());
+            return true;
+        }
+        return false;
+    }
+
+    private boolean removeDotInfo(
+            PackageUserKey packageUserKey, StatusBarNotification notification) {
+        DotInfo oldDotInfo = mPackageUserToDotInfos.get(packageUserKey);
+        if (oldDotInfo != null) {
+            DotInfo.Builder builder = new DotInfo.Builder(oldDotInfo);
+            if (builder.removeNotificationKey(
+                    NotificationKeyData.fromNotification(notification))) {
+                DotInfo newDotInfo = builder.build();
+                if (newDotInfo.getNotificationKeys().isEmpty()) {
+                    mPackageUserToDotInfos.remove(packageUserKey);
+                } else {
+                    mPackageUserToDotInfos.put(packageUserKey, newDotInfo);
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void handleNotificationPosted(StatusBarNotification sbn) {
         PackageUserKey postedPackageUserKey = PackageUserKey.fromNotification(sbn);
-        if (mPackageUserToDotInfos.computeIfAbsent(postedPackageUserKey, DOT_FACTOR)
-                .addOrUpdateNotificationKey(NotificationKeyData.fromNotification(sbn))) {
+        if (addOrUpdateDotInfo(postedPackageUserKey, sbn)) {
             dispatchUpdate(postedPackageUserKey::equals);
         }
     }
 
     private void handleNotificationRemoved(StatusBarNotification sbn) {
         PackageUserKey removedPackageUserKey = PackageUserKey.fromNotification(sbn);
-        DotInfo oldDotInfo = mPackageUserToDotInfos.get(removedPackageUserKey);
-        if (oldDotInfo != null
-                && oldDotInfo.removeNotificationKey(NotificationKeyData.fromNotification(sbn))) {
-            if (oldDotInfo.getNotificationKeys().isEmpty()) {
-                mPackageUserToDotInfos.remove(removedPackageUserKey);
-            }
+        if (removeDotInfo(removedPackageUserKey, sbn)) {
             dispatchUpdate(removedPackageUserKey::equals);
         }
     }
@@ -153,8 +175,7 @@ public class NotificationListener extends NotificationListenerService {
         mPackageUserToDotInfos.clear();
         for (StatusBarNotification notification : activeNotifications) {
             PackageUserKey packageUserKey = PackageUserKey.fromNotification(notification);
-            mPackageUserToDotInfos.computeIfAbsent(packageUserKey, DOT_FACTOR)
-                    .addOrUpdateNotificationKey(NotificationKeyData.fromNotification(notification));
+            addOrUpdateDotInfo(packageUserKey, notification);
         }
 
         // Add and remove from updatedDots so it contains the PackageUserKeys of updated dots.
@@ -166,8 +187,8 @@ public class NotificationListener extends NotificationListenerService {
                 updatedDots.put(packageUserKey, newDot);
             } else {
                 // No need to update the dot if it already existed (no visual change).
-                // Note that if the dot was removed entirely, we wouldn't reach this point because
-                // this loop only includes active notifications added above.
+                // Note that if the dot was removed entirely, we wouldn't reach this point
+                // because this loop only includes active notifications added above.
                 updatedDots.remove(packageUserKey);
             }
         }

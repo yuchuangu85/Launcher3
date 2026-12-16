@@ -145,8 +145,28 @@ public class WorkProfileTest {
     }
 
     @Test
+    public void shouldShowWorkApps_whenTransition_returnsFalse() {
+        setWorkProfileQuietMode(true);
+        mWorkProfileManager.setWorkProfileEnabled(true);
+
+        assertFalse(mWorkProfileManager.shouldShowWorkApps());
+    }
+
+    @Test
     public void addWorkItems_whenDisabled_addsDisabledCard() {
         setWorkProfileQuietMode(true);
+        ArrayList<AdapterItem> items = new ArrayList<>();
+
+        mWorkProfileManager.addWorkItems(items);
+
+        assertEquals(1, items.size());
+        assertEquals(VIEW_TYPE_WORK_DISABLED_CARD, items.get(0).viewType);
+    }
+
+    @Test
+    public void addWorkItems_whenTransition_addsDisabledCard() {
+        setWorkProfileQuietMode(true);
+        mWorkProfileManager.setWorkProfileEnabled(true);
         ArrayList<AdapterItem> items = new ArrayList<>();
 
         mWorkProfileManager.addWorkItems(items);

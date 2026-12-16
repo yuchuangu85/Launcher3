@@ -27,13 +27,18 @@ typealias HomeScreenFilesRenameDialog = Dialog<HomeScreenFilesRenameDialogViewMo
 /** Injectable factory used to create home screen file rename dialogs. */
 @LauncherAppSingleton
 class HomeScreenFilesRenameDialogFactory @Inject constructor() {
-    fun create(activityContext: ActivityContext, file: HomeScreenFile) =
+    fun create(
+        activityContext: ActivityContext,
+        file: HomeScreenFile,
+        onDismiss: (() -> Unit)? = null,
+    ) =
         HomeScreenFilesRenameDialog(
             activityContext,
             HomeScreenFilesRenameDialogViewModel(
                 activityContext,
                 file,
                 HomeScreenFilesProvider.INSTANCE[activityContext.asContext()],
+                onDismiss,
             ),
         )
 }

@@ -19,8 +19,12 @@ package com.android.launcher3.keyboard;
 import android.graphics.Rect;
 import android.view.View;
 
-import com.android.launcher3.Flags;
+import androidx.annotation.Nullable;
+
 import com.android.launcher3.PagedView;
+import com.android.launcher3.statemanager.StatefulContainer;
+import com.android.launcher3.util.SafeCloseable;
+import com.android.launcher3.views.ActivityContext;
 
 /**
  * {@link FocusIndicatorHelper} for a generic view group.
@@ -29,25 +33,66 @@ public class ViewGroupFocusHelper extends FocusIndicatorHelper {
 
     private final View mContainer;
     private static final Rect sTempRect = new Rect();
+    private @Nullable SafeCloseable mStatefulContainerTransitionSubscription;
 
     public ViewGroupFocusHelper(View container) {
         super(container);
         mContainer = container;
+
+        mContainer.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) { }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                unsubscribeFromStateTransitions();
+            }
+        });
+    }
+
+    private void subscribeToStateTransitions() {
+        if (mStatefulContainerTransitionSubscription != null) {
+            return;
+        }
+        ActivityContext ac = ActivityContext.lookupContextNoThrow(mContainer.getContext());
+        if (ac instanceof StatefulContainer<?> sc) {
+            mStatefulContainerTransitionSubscription = sc.getStateManager().getIsInTransitionRef()
+                    .forEach(ac.getUiExecutor(), inTransition -> {
+                        if (!inTransition) {
+                            unsubscribeFromStateTransitions();
+                            invalidateDirty();
+                        }
+                        return null;
+                    });
+        }
+    }
+
+    private void unsubscribeFromStateTransitions() {
+        if (mStatefulContainerTransitionSubscription != null) {
+            mStatefulContainerTransitionSubscription.close();
+            mStatefulContainerTransitionSubscription = null;
+        }
     }
 
     @Override
     protected boolean shouldDraw(View item) {
+        if (!super.shouldDraw(item)) {
+            return false;
+        }
+
         if (!item.hasWindowFocus()) {
             return false;
         }
 
-        if (Flags.enableFocusOutline()) {
-            // Not draw outline in page transition because the outline just remains fully
-            // persistent during the transition and does not look smooth
-            return super.shouldDraw(item) && !isInPageTransition(item);
-        } else {
-            return super.shouldDraw(item);
+        if (isInStateTransition()) {
+            // Register a transition listener only when a draw request is rejected because the
+            // container is currently in a state transition. When the transition completes, the
+            // listener invalidates dirty bounds and unsubscribes.
+            subscribeToStateTransitions();
+            return false;
         }
+
+        return !isInPageTransition(item);
     }
 
     private boolean isInPageTransition(View view) {
@@ -61,14 +106,23 @@ public class ViewGroupFocusHelper extends FocusIndicatorHelper {
         return isInTransition || isInPageTransition((View) view.getParent());
     }
 
+    private boolean isInStateTransition() {
+        ActivityContext ac = ActivityContext.lookupContextNoThrow(mContainer.getContext());
+        if (ac instanceof StatefulContainer<?> sc) {
+            return Boolean.TRUE.equals(sc.getStateManager().getIsInTransitionRef().getValue());
+        }
+        return false;
+    }
+
     @Override
     public void viewToRect(View v, Rect outRect) {
         // Using FocusedRect here allows views to provide their custom rect for drawing outline,
         // e.g. making the Rect bigger than the content to leave some padding between view and
         // outline
         v.getFocusedRect(sTempRect);
-        outRect.left = sTempRect.left;
-        outRect.top = sTempRect.top;
+        // Subtract scroll because getFocusedRect() is relative to the scrolled content.
+        outRect.left = sTempRect.left - v.getScrollX();
+        outRect.top = sTempRect.top - v.getScrollY();
 
         computeLocationRelativeToContainer(v, outRect);
 
@@ -98,6 +152,11 @@ public class ViewGroupFocusHelper extends FocusIndicatorHelper {
             if (parent instanceof PagedView) {
                 PagedView page = (PagedView) parent;
                 outRect.left -= page.getScrollForPage(page.indexOfChild(child));
+            } else {
+                // Subtract parent scroll because parent's scroll shifts the
+                // visual position of its children.
+                outRect.left -= parent.getScrollX();
+                outRect.top -= parent.getScrollY();
             }
 
             computeLocationRelativeToContainer(parent, outRect);

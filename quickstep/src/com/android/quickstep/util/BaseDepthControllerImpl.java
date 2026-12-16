@@ -29,6 +29,7 @@ import android.view.SurfaceControl;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
 import com.android.app.animation.Interpolators;
 import com.android.launcher3.Flags;
@@ -204,7 +205,11 @@ public class BaseDepthControllerImpl<
         applyDepthAndBlur();
     }
 
-    protected boolean shouldBlur() {
+    /**
+     * Returns whether blur should currently be applied.
+     */
+    @VisibleForTesting
+    public boolean shouldBlur() {
         boolean hasOpaqueBg = mContainer.getScrimView().isFullyOpaque();
         return mCrossWindowBlursEnabled && !hasOpaqueBg && !mPauseBlurs;
     }

@@ -26,7 +26,6 @@
     android:singleLine="true"
     app:centerVertically="true"
     app:layoutHorizontal="true"
-    android:text="@string/abandoned_search"
     style="@style/QsbWidgetText"
     android:contentDescription="@string/abandoned_search"
     app:iconDisplay="search_result_small"

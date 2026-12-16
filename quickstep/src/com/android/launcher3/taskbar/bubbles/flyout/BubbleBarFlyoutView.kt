@@ -29,13 +29,13 @@ import android.graphics.RectF
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewOutlineProvider
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.animation.ArgbEvaluator
 import com.android.launcher3.R
 import com.android.launcher3.popup.RoundedArrowDrawable
+import com.android.launcher3.util.ViewEx.OutlineProvider
 import com.android.wm.shell.shared.TypefaceUtils
 import com.android.wm.shell.shared.TypefaceUtils.Companion.setTypeface
 import kotlin.math.min
@@ -194,12 +194,7 @@ class BubbleBarFlyoutView(
         )
         triangleOutline.setPath(triangle)
 
-        outlineProvider =
-            object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) {
-                    this@BubbleBarFlyoutView.getOutline(outline)
-                }
-            }
+        outlineProvider = OutlineProvider { getOutline(it) }
         clipToOutline = true
 
         applyConfigurationColors(resources.configuration)

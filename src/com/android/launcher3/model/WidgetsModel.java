@@ -3,7 +3,6 @@ package com.android.launcher3.model;
 
 import static android.appwidget.AppWidgetProviderInfo.WIDGET_FEATURE_HIDE_FROM_PICKER;
 
-import static com.android.launcher3.BuildConfig.WIDGETS_ENABLED;
 import static com.android.launcher3.icons.cache.CacheLookupFlag.DEFAULT_LOOKUP_FLAG;
 import static com.android.launcher3.pm.ShortcutConfigActivityInfo.queryList;
 import static com.android.launcher3.widget.WidgetSections.NO_CATEGORY;
@@ -27,8 +26,8 @@ import androidx.collection.ArrayMap;
 import com.android.launcher3.AppFilter;
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherAppState;
+import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
-import com.android.launcher3.config.FeatureFlags;
 import com.android.launcher3.dagger.ApplicationContext;
 import com.android.launcher3.dragndrop.PinShortcutRequestActivityInfo;
 import com.android.launcher3.icons.IconCache;
@@ -77,6 +76,7 @@ public class WidgetsModel {
     private final InvariantDeviceProfile mIdp;
     private final IconCache mIconCache;
     private final AppFilter mAppFilter;
+    private final boolean mWidgetsEnabled;
 
     @Inject
     public WidgetsModel(
@@ -88,6 +88,7 @@ public class WidgetsModel {
         mIdp = idp;
         mIconCache = iconCache;
         mAppFilter = appFilter;
+        mWidgetsEnabled = mContext.getResources().getBoolean(R.bool.config_widgets_enabled);
     }
 
     public WidgetsModel(Context context) {
@@ -100,7 +101,7 @@ public class WidgetsModel {
      * Returns all widgets keyed by their component key.
      */
     public synchronized Map<ComponentKey, WidgetItem> getWidgetsByComponentKey() {
-        if (!WIDGETS_ENABLED) {
+        if (!mWidgetsEnabled) {
             return Collections.emptyMap();
         }
         return mWidgetsByPackageItem.values().stream()
@@ -115,7 +116,7 @@ public class WidgetsModel {
      * Returns widgets (eligible for display in picker) keyed by their component key.
      */
     public synchronized Map<ComponentKey, WidgetItem> getWidgetsByComponentKeyForPicker() {
-        if (!WIDGETS_ENABLED || mWidgetValidityCheckForPicker == null) {
+        if (!mWidgetsEnabled || mWidgetValidityCheckForPicker == null) {
             return Collections.emptyMap();
         }
 
@@ -133,7 +134,7 @@ public class WidgetsModel {
      * they should belong to.
      */
     public synchronized Map<PackageItemInfo, List<WidgetItem>> getWidgetsByPackageItemForPicker() {
-        if (!WIDGETS_ENABLED || mWidgetValidityCheckForPicker == null) {
+        if (!mWidgetsEnabled || mWidgetValidityCheckForPicker == null) {
             return Collections.emptyMap();
         }
 
@@ -154,7 +155,7 @@ public class WidgetsModel {
 
     /** Returns widgets grouped by the package item that they should belong to. */
     public synchronized Map<PackageItemInfo, List<WidgetItem>> getWidgetsByPackageItem() {
-        if (!WIDGETS_ENABLED) {
+        if (!mWidgetsEnabled) {
             return Collections.emptyMap();
         }
 
@@ -169,7 +170,7 @@ public class WidgetsModel {
      *                    only widgets and shortcuts associated with the package/user are.
      */
     public List<CachedObject> update(@Nullable PackageUserKey packageUser) {
-        if (!WIDGETS_ENABLED) {
+        if (!mWidgetsEnabled) {
             return new ArrayList<>();
         }
         Preconditions.assertWorkerThread();
@@ -196,7 +197,7 @@ public class WidgetsModel {
             }
             setWidgetsAndShortcuts(widgetsAndShortcuts, packageUser);
         } catch (Exception e) {
-            if (!FeatureFlags.IS_STUDIO_BUILD && Utilities.isBinderSizeError(e)) {
+            if (Utilities.isBinderSizeError(e)) {
                 // the returned value may be incomplete and will not be refreshed until the next
                 // time Launcher starts.
                 // TODO: after figuring out a repro step, introduce a dirty bit to check when
@@ -211,7 +212,7 @@ public class WidgetsModel {
 
     /** Updates the model with info about the requested widget / shortcut for pinning. */
     public void updateForPinRequest(@NonNull LauncherApps.PinItemRequest pinItemRequest) {
-        if (!WIDGETS_ENABLED) {
+        if (!mWidgetsEnabled) {
             return;
         }
         Preconditions.assertWorkerThread();
@@ -270,7 +271,7 @@ public class WidgetsModel {
     }
 
     public void onPackageIconsUpdated(Set<String> packageNames, UserHandle user) {
-        if (!WIDGETS_ENABLED) {
+        if (!mWidgetsEnabled) {
             return;
         }
         for (Entry<PackageItemInfo, List<WidgetItem>> entry : mWidgetsByPackageItem.entrySet()) {

@@ -20,8 +20,7 @@ package com.android.launcher3.model.data
  * A Task info class holding a Task ID to allow us to reference a Task when clicking a hotseat item.
  * This is also used to help identify the shortcuts shown in the long-press menu.
  */
-class TaskItemInfo(val taskId: Int, private val itemInfo: WorkspaceItemInfo) :
-    WorkspaceItemInfo(itemInfo) {
+class TaskItemInfo(val taskId: Int, val itemInfo: WorkspaceItemInfo) : WorkspaceItemInfo(itemInfo) {
 
     companion object {
         /**

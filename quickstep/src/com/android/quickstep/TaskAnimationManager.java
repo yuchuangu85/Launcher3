@@ -16,14 +16,15 @@
 package com.android.quickstep;
 
 import static android.app.WindowConfiguration.ACTIVITY_TYPE_HOME;
-import static android.view.Display.DEFAULT_DISPLAY;
 
+import static com.android.launcher3.Flags.enableRecentsWindowVisibleState;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.NavigationMode.NO_BUTTON;
 import static com.android.quickstep.GestureState.GestureEndTarget.RECENTS;
 import static com.android.quickstep.GestureState.STATE_END_TARGET_ANIMATION_FINISHED;
 import static com.android.quickstep.GestureState.STATE_RECENTS_ANIMATION_INITIALIZED;
 import static com.android.quickstep.GestureState.STATE_RECENTS_ANIMATION_STARTED;
+import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_DUAL_SHADE_ENABLED;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_NOTIFICATION_PANEL_EXPANDED;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_QUICK_SETTINGS_EXPANDED;
 
@@ -44,7 +45,6 @@ import androidx.annotation.VisibleForTesting;
 import com.android.app.displaylib.PerDisplayRepository;
 import com.android.internal.util.ArrayUtils;
 import com.android.launcher3.Utilities;
-import com.android.launcher3.config.FeatureFlags;
 import com.android.launcher3.dagger.ApplicationContext;
 import com.android.launcher3.dagger.DisplayId;
 import com.android.launcher3.dagger.PerDisplaySingleton;
@@ -54,12 +54,13 @@ import com.android.launcher3.taskbar.TaskbarInteractor;
 import com.android.launcher3.taskbar.bubbles.BubbleHelper;
 import com.android.launcher3.util.DaggerSingletonObject;
 import com.android.quickstep.dagger.QuickstepBaseAppComponent;
+import com.android.quickstep.fallback.RecentsState;
 import com.android.quickstep.util.ActiveGestureLog;
 import com.android.quickstep.util.ActiveGestureProtoLogProxy;
 import com.android.quickstep.util.SystemUiFlagUtils;
 import com.android.quickstep.views.RecentsView;
 import com.android.quickstep.views.RecentsViewContainer;
-import com.android.quickstep.window.RecentsWindowManager;
+import com.android.quickstep.window.RecentsSurfaceManager;
 import com.android.systemui.shared.recents.model.ThumbnailData;
 import com.android.systemui.shared.system.QuickStepContract;
 import com.android.systemui.shared.system.TaskStackChangeListener;
@@ -174,11 +175,7 @@ public class TaskAnimationManager implements RecentsAnimationCallbacks.RecentsAn
             String msg = String.format(Locale.ENGLISH,
                     "Constructor displayId %d does not equal gestureState display id %d",
                     mDisplayId, gestureState.getDisplayId());
-            if (FeatureFlags.IS_STUDIO_BUILD) {
-                throw new IllegalArgumentException(msg);
-            } else {
-                Log.e(TAG, msg, new Exception());
-            }
+            Log.e(TAG, msg, new Exception());
         }
 
         final BaseContainerInterface containerInterface = gestureState.getContainerInterface();
@@ -188,11 +185,7 @@ public class TaskAnimationManager implements RecentsAnimationCallbacks.RecentsAn
         // Notify if recents animation is still running
         if (mController != null) {
             String msg = "New recents animation started before old animation completed";
-            if (FeatureFlags.IS_STUDIO_BUILD) {
-                throw new IllegalArgumentException(msg);
-            } else {
-                Log.e(TAG, msg, new Exception());
-            }
+            Log.e(TAG, msg, new Exception());
         }
 
         List<TaskAnimationManager> runningTaskAnimationManagers = new ArrayList<>();
@@ -371,7 +364,7 @@ public class TaskAnimationManager implements RecentsAnimationCallbacks.RecentsAn
                 // (e.g. in Y's onResume). The case will be: lastStartedTask=Y and appearedTask=X.
                 return mLastGestureState.getEndTarget() == GestureState.GestureEndTarget.NEW_TASK
                         && ArrayUtils.find(appearedTaskTargets,
-                                mLastGestureState.getLastStartedTaskIdPredicate()) == null;
+                                mLastGestureState::isTargetLastStarted) == null;
             }
 
             @Override
@@ -429,7 +422,7 @@ public class TaskAnimationManager implements RecentsAnimationCallbacks.RecentsAn
                 }
             }
         });
-        final long eventTime = gestureState.getSwipeUpStartTimeMs();
+        final long eventTime = gestureState.getSwipeUpStartTimeNs();
         mCallbacks.addListener(gestureState);
         mCallbacks.addListener(listener);
 
@@ -437,7 +430,8 @@ public class TaskAnimationManager implements RecentsAnimationCallbacks.RecentsAn
         options.setPendingIntentBackgroundActivityStartMode(
                 ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS);
         options.setTransientLaunch();
-        options.setSourceInfo(ActivityOptions.SourceInfo.TYPE_RECENTS_ANIMATION, eventTime);
+        options.setSourceInfoNanos(
+                ActivityOptions.SourceInfo.TYPE_RECENTS_ANIMATION, eventTime);
         options.setLaunchDisplayId(mDisplayId);
 
         // Notify taskbar that we should skip reacting to launcher visibility change to
@@ -461,17 +455,24 @@ public class TaskAnimationManager implements RecentsAnimationCallbacks.RecentsAn
             });
         }
 
+        mRecentsAnimationStartPending = getSystemUiProxy().startRecentsTransition(intent,
+                options, mCallbacks, gestureState.useSyntheticRecentsTransition(), null,
+                mDisplayId);
+
         if (containerInterface.getCreatedContainer()
-                instanceof RecentsWindowManager recentsWindowManager) {
-            mRecentsAnimationStartPending = getSystemUiProxy().startRecentsTransition(intent,
-                    options, mCallbacks, gestureState.useSyntheticRecentsTransition(), null,
-                    mDisplayId);
-            MAIN_EXECUTOR.execute(() -> recentsWindowManager.showRecentsWindow(mCallbacks));
-        } else {
-            mRecentsAnimationStartPending = getSystemUiProxy().startRecentsTransition(intent,
-                    options, mCallbacks, false /* useSyntheticRecentsTransition */, null,
-                    mDisplayId);
+                instanceof RecentsSurfaceManager recentsSurfaceManager) {
+            MAIN_EXECUTOR.execute(() -> {
+                if (enableRecentsWindowVisibleState()) {
+                    recentsSurfaceManager.goToRecentsState(
+                            RecentsState.RECENTS_SURFACE_VISIBLE,
+                            /* animated= */ false,
+                            /* listener= */ null);
+                } else {
+                    recentsSurfaceManager.showRecentsSurface(null);
+                }
+            });
         }
+
         if (mRecentsAnimationStartPending) {
             MAIN_EXECUTOR.getHandler().postDelayed(
                     recentsAnimationStartTimeoutCallback, RECENTS_ANIMATION_START_TIMEOUT_MS);
@@ -499,31 +500,19 @@ public class TaskAnimationManager implements RecentsAnimationCallbacks.RecentsAn
             @QuickStepContract.SystemUiStateFlags long newSysUIFlags) {
         long isShadeExpandedFlagMask =
                 SYSUI_STATE_NOTIFICATION_PANEL_EXPANDED | SYSUI_STATE_QUICK_SETTINGS_EXPANDED;
-        boolean wasExpanded = hasAnyFlag(lastSysUIFlags, isShadeExpandedFlagMask);
-        boolean isExpanded = hasAnyFlag(newSysUIFlags, isShadeExpandedFlagMask);
-        if (wasExpanded != isExpanded && isExpanded) {
-            // End live tile when expanding the notification panel for the first time from
-            // overview.
-            if (endLiveTile()) {
-                return;
-            }
-        }
+        boolean wasExpanded = (lastSysUIFlags & isShadeExpandedFlagMask) != 0;
+        boolean isExpanded = (newSysUIFlags & isShadeExpandedFlagMask) != 0;
+        boolean shadeBecameExpanded = !wasExpanded && isExpanded;
 
         boolean wasLocked = SystemUiFlagUtils.isLocked(lastSysUIFlags);
         boolean isLocked = SystemUiFlagUtils.isLocked(newSysUIFlags);
-        if (wasLocked != isLocked && isLocked) {
-            // Finish the running recents animation when locking the device.
-            finishRunningRecentsAnimation(
-                    /* toHome= */(mController != null && mController.getFinishTargetIsLauncher())
-                            || mDisplayId != DEFAULT_DISPLAY,
-                    /* reason= */ new ActiveGestureLog.CompoundString(
-                            "TaskAnimationManager.onSystemUiFlagsChanged: "
-                                    + "force finishing recents animation of device locked"));
-        }
-    }
+        boolean deviceBecomeLocked = !wasLocked && isLocked;
 
-    private boolean hasAnyFlag(long flags, long flagMask) {
-        return (flags & flagMask) != 0;
+        boolean isDualShade = (newSysUIFlags & (SYSUI_STATE_DUAL_SHADE_ENABLED)) != 0;
+
+        if ((shadeBecameExpanded && !isDualShade) || deviceBecomeLocked) {
+            endLiveTile();
+        }
     }
 
     /**

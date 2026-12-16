@@ -16,10 +16,10 @@
 
 package com.android.launcher3.deviceprofile
 
-import com.android.launcher3.DeviceProfile
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.Utilities.getIconVisibleSizePx
 import com.android.launcher3.deviceprofile.HotseatProfileInitialValues.Factory.calculateHotseatBarSizePx
+import com.android.launcher3.deviceprofile.parser.DisplayOptionSpec
 import com.android.launcher3.folder.ClippedFolderIconLayoutRule.ICON_OVERLAP_FACTOR
 import kotlin.math.ceil
 import kotlin.math.min
@@ -42,71 +42,24 @@ data class HotseatProfile(
     val springLoadedBarTopMarginPx: Int,
     val barEdgePaddingPx: Int,
     val barWorkspaceSpacePx: Int,
-    val qsbHeight: Int,
-    val qsbShadowHeight: Int,
-    val qsbVisualHeight: Int,
     val minIconSpacePx: Int,
-    val minQsbWidthPx: Int,
     val maxIconSpacePx: Int,
     val barBottomSpacePx: Int,
-    val qsbSpace: Int,
     val cellHeightPx: Int,
     val barSizePx: Int,
     val widthPx: Int, // not used in vertical bar layout
     val numShownIcons: Int,
     val columnSpan: Int,
-    val qsbWidth: Int, // only used when isQsbInline
     val borderSpace: Int,
+
+    // QSB properties
     val isQsbInline: Boolean,
+    val qsbHeight: Int,
+    val qsbShadowHeight: Int,
+    val qsbVisualHeight: Int,
+    val qsbSpace: Int,
+    val qsbWidth: Int,
 ) {
-
-    fun recalculateHotseatWidthAndBorderSpace(
-        inv: InvariantDeviceProfile,
-        deviceProfile: DeviceProfile,
-        numShownHotseatIconsParam: Int,
-    ): HotseatProfile {
-
-        val hotseatProfileInitialValues =
-            HotseatProfileInitialValues(
-                areNavButtonsInline = areNavButtonsInline,
-                navButtonsLayoutWidthPx = navButtonsLayoutWidthPx,
-                inlineNavButtonsEndSpacingPx = inlineNavButtonsEndSpacingPx,
-                barEndOffset = barEndOffset,
-                springLoadedBarTopMarginPx = springLoadedBarTopMarginPx,
-                barEdgePaddingPx = barEdgePaddingPx,
-                barWorkspaceSpacePx = barWorkspaceSpacePx,
-                qsbHeight = qsbHeight,
-                qsbShadowHeight = qsbShadowHeight,
-                qsbVisualHeight = qsbVisualHeight,
-                minIconSpacePx = minIconSpacePx,
-                minQsbWidthPx = minQsbWidthPx,
-                maxIconSpacePx = maxIconSpacePx,
-                barBottomSpacePx = barBottomSpacePx,
-                qsbSpace = qsbSpace,
-                barSizePx = barSizePx,
-                isQsbInline = isQsbInline,
-            )
-
-        val hotseatWithBorderAndSpace =
-            Factory.recalculateHotseatWidthAndBorderSpace(
-                inv = inv,
-                hotseatProfileInitialValues = hotseatProfileInitialValues,
-                workspaceProfile = deviceProfile.workspaceProfile,
-                deviceProperties = deviceProfile.deviceProperties,
-                panelCount = deviceProfile.panelCount,
-                isScalableGrid = false,
-                isVerticalBarLayout = deviceProfile.isVerticalBarLayout,
-                numShownHotseatIconsParam = numShownHotseatIconsParam,
-            )
-
-        return copy(
-            widthPx = hotseatWithBorderAndSpace.widthPx,
-            numShownIcons = hotseatWithBorderAndSpace.numShownIcons,
-            columnSpan = hotseatWithBorderAndSpace.columnSpan,
-            qsbWidth = hotseatWithBorderAndSpace.qsbWidth,
-            borderSpace = hotseatWithBorderAndSpace.borderSpace,
-        )
-    }
 
     companion object Factory {
 
@@ -135,7 +88,7 @@ data class HotseatProfile(
             }
         }
 
-        fun recalculateHotseatWidthAndBorderSpace(
+        private fun calculateHotseatWidthAndBorderSpace(
             inv: InvariantDeviceProfile,
             hotseatProfileInitialValues: HotseatProfileInitialValues,
             workspaceProfile: WorkspaceProfile,
@@ -352,7 +305,7 @@ data class HotseatProfile(
         }
 
         /** This method calculates the space between the icons to achieve a certain width. */
-        fun calculateHotseatBorderSpace(
+        private fun calculateHotseatBorderSpace(
             hotseatWidthPx: Int,
             numExtraBorder: Int,
             numShownHotseatIcons: Int,
@@ -371,14 +324,14 @@ data class HotseatProfile(
             workspaceProfile: WorkspaceProfile,
             isVerticalBarLayout: Boolean,
             inv: InvariantDeviceProfile,
-            displayOptionSpec: InvariantDeviceProfile.DisplayOptionSpec,
+            displayOptionSpec: DisplayOptionSpec,
             deviceProperties: DeviceProperties,
             panelCount: Int,
             mIsScalableGrid: Boolean,
         ): HotseatProfile {
 
             val hotseatWithBorderAndSpace =
-                recalculateHotseatWidthAndBorderSpace(
+                calculateHotseatWidthAndBorderSpace(
                     inv = inv,
                     hotseatProfileInitialValues = hotseatProfileInitialValues,
                     workspaceProfile = workspaceProfile,
@@ -402,7 +355,6 @@ data class HotseatProfile(
                 qsbShadowHeight = hotseatProfileInitialValues.qsbShadowHeight,
                 qsbVisualHeight = hotseatProfileInitialValues.qsbVisualHeight,
                 minIconSpacePx = hotseatProfileInitialValues.minIconSpacePx,
-                minQsbWidthPx = hotseatProfileInitialValues.minQsbWidthPx,
                 maxIconSpacePx = hotseatProfileInitialValues.maxIconSpacePx,
                 barBottomSpacePx = hotseatProfileInitialValues.barBottomSpacePx,
                 qsbSpace = hotseatProfileInitialValues.qsbSpace,

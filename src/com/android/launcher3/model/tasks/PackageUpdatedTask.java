@@ -18,6 +18,7 @@ package com.android.launcher3.model.tasks;
 import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION;
 import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT;
 import static com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_DISABLED_NOT_AVAILABLE;
+import static com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_SHOW_DOWNLOAD_PROGRESS_MASK;
 import static com.android.launcher3.model.data.LauncherAppWidgetInfo.FLAG_PROVIDER_NOT_READY;
 
 import static java.util.Collections.emptyList;
@@ -141,7 +142,6 @@ public class PackageUpdatedTask implements ModelUpdateTask {
                             // Restore the shortcut and notify update
                             itemInfo.updateFromDeepShortcutInfo(shortcut.get(0), context);
                             itemInfo.status = WorkspaceItemInfo.DEFAULT;
-                            itemInfo.runtimeStatusFlags &= ~FLAG_DISABLED_NOT_AVAILABLE;
                             taskController.getModelWriter().updateItemInDatabase(itemInfo);
                             return true;
                         } else if (!itemInfo.isArchived()) {
@@ -180,6 +180,7 @@ public class PackageUpdatedTask implements ModelUpdateTask {
                     // Restore if it's a promise icon
                     itemInfo.status = WorkspaceItemInfo.DEFAULT;
                     itemInfo.runtimeStatusFlags &= ~FLAG_DISABLED_NOT_AVAILABLE;
+                    itemInfo.runtimeStatusFlags &= ~FLAG_SHOW_DOWNLOAD_PROGRESS_MASK;
                     AppInfo.updateRuntimeFlagsForActivityTarget(
                             itemInfo, activityInfo,
                             UserCache.INSTANCE.get(context).getUserInfo(mUser),

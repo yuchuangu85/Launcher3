@@ -22,6 +22,8 @@ import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
@@ -66,9 +68,6 @@ public class PackageManagerHelper {
             new DaggerSingletonObject<>(LauncherBaseAppComponent::getPackageManagerHelper);
 
     @NonNull
-    private final Context mContext;
-
-    @NonNull
     private final PackageManager mPm;
 
     @NonNull
@@ -76,7 +75,6 @@ public class PackageManagerHelper {
 
     @Inject
     public PackageManagerHelper(@ApplicationContext final Context context) {
-        mContext = context;
         mPm = context.getPackageManager();
         mLauncherApps = Objects.requireNonNull(context.getSystemService(LauncherApps.class));
     }
@@ -123,16 +121,7 @@ public class PackageManagerHelper {
                     appInfo.getTargetComponent().getPackageName(), Process.myUserHandle()), opts);
             return;
         }
-        ComponentName componentName = null;
-        if (info instanceof AppInfo) {
-            componentName = ((AppInfo) info).componentName;
-        } else if (info instanceof WorkspaceItemInfo) {
-            componentName = info.getTargetComponent();
-        } else if (info instanceof PendingAddItemInfo) {
-            componentName = ((PendingAddItemInfo) info).componentName;
-        } else if (info instanceof LauncherAppWidgetInfo) {
-            componentName = ((LauncherAppWidgetInfo) info).providerName;
-        }
+        ComponentName componentName = parseTargetForAppInfo(info);
         if (componentName != null) {
             try {
                 context.getSystemService(LauncherApps.class).startAppDetailsActivity(componentName,
@@ -193,5 +182,75 @@ public class PackageManagerHelper {
             @NonNull ItemInfo app2) {
         return app1.getTargetPackage().equals(app2.getTargetPackage())
                 && app1.user.equals(app2.user);
+    }
+
+
+    /** Extracts the component name to be used for launching AppInfo screen */
+    @Nullable
+    public static ComponentName parseTargetForAppInfo(ItemInfo info) {
+        return switch (info) {
+            case AppInfo ai -> ai.componentName;
+            case WorkspaceItemInfo wi -> wi.getTargetComponent();
+            case PendingAddItemInfo paii -> paii.componentName;
+            case LauncherAppWidgetInfo lawi -> lawi.providerName;
+            case null, default -> null;
+        };
+    }
+
+    /**
+     * Returns whether the target app is installed and enabled for a given user.
+     */
+    public static boolean isPackageEnabled(@NonNull Context context, @Nullable String packageName,
+            @NonNull UserHandle user) {
+        if (packageName == null) {
+            return false;
+        }
+        try {
+            return context.getSystemService(LauncherApps.class).isPackageEnabled(packageName, user);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Returns true if the specified component exists in the package but is currently disabled
+     * (either programmatically or by default in the manifest).
+     */
+    public static boolean isComponentDisabled(@NonNull Context context,
+            @Nullable ComponentName componentName, @NonNull UserHandle user) {
+        if (componentName == null) {
+            return false;
+        }
+        try {
+            Context userContext = context.getUser().equals(user) ? context
+                    : context.createPackageContextAsUser(componentName.getPackageName(), 0, user);
+            PackageManager pm = userContext.getPackageManager();
+            int setting = pm.getComponentEnabledSetting(componentName);
+            if (setting == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    || setting == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
+                    || setting == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED) {
+                return true;
+            }
+            if (setting == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) {
+                ActivityInfo info = pm.getReceiverInfo(componentName,
+                        PackageManager.MATCH_DISABLED_COMPONENTS);
+                return info != null && !info.enabled;
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static CharSequence loadPackageName(@NonNull Context context, @Nullable String pkg) {
+        if (pkg == null) return null;
+        try {
+            PackageManager pm = context.getPackageManager();
+            ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
+            return pm.getApplicationLabel(info);
+        } catch (PackageManager.NameNotFoundException e) {
+            Log.e(TAG, "Failed to get OSE app name", e);
+        }
+        return null;
     }
 }

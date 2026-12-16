@@ -26,9 +26,10 @@ import android.view.View
 import androidx.annotation.WorkerThread
 import androidx.slice.SliceItem
 import com.android.internal.jank.Cuj
-import com.android.launcher3.LauncherModel
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.Utilities
+import com.android.launcher3.concurrent.annotations.LightweightBackground
+import com.android.launcher3.concurrent.annotations.LightweightBackgroundPriority.UI
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.display.DisplayController
 import com.android.launcher3.logger.LauncherAtom
@@ -69,6 +70,10 @@ import com.android.launcher3.logging.StatsLogManager.EventEnum
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_ALLAPPS_VERTICAL_SWIPE_BEGIN
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_ALLAPPS_VERTICAL_SWIPE_END
+import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_ALL_APPS_EDU_CLOSE_ANIMATION_BEGIN
+import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_ALL_APPS_EDU_CLOSE_ANIMATION_END
+import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_ALL_APPS_EDU_OPEN_ANIMATION_BEGIN
+import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_ALL_APPS_EDU_OPEN_ANIMATION_END
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_PRIVATE_SPACE_LOCK_ANIMATION_BEGIN
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_PRIVATE_SPACE_LOCK_ANIMATION_END
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_PRIVATE_SPACE_UNLOCK_ANIMATION_BEGIN
@@ -90,14 +95,14 @@ import com.android.launcher3.logging.StatsLogManager.StatsLatencyLogger.LatencyT
 import com.android.launcher3.logging.StatsLogManager.StatsLogger
 import com.android.launcher3.model.data.CollectionInfo
 import com.android.launcher3.model.data.ItemInfo
-import com.android.launcher3.util.Executors.MODEL_EXECUTOR
+import com.android.launcher3.model.repository.HomeScreenRepository
 import com.android.launcher3.util.LogConfig
 import com.android.launcher3.views.ActivityContext
 import com.android.systemui.shared.system.InteractionJankMonitorWrapper
 import com.android.systemui.shared.system.SysUiStatsLog
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executor
 import javax.inject.Inject
-import javax.inject.Provider
 
 /**
  * This class calls StatsLog compile time generated methods.
@@ -117,7 +122,8 @@ object StatsLogCompatManager {
     constructor(
         @ApplicationContext private val context: Context,
         displayController: DisplayController,
-        private val modelProvider: Provider<LauncherModel>,
+        private val homeScreenRepository: HomeScreenRepository,
+        @LightweightBackground(priority = UI) private val bgExecutor: Executor,
     ) : StatsLogger {
 
         private var mItemInfo: ItemInfo? = DEFAULT_ITEM_INFO
@@ -135,6 +141,11 @@ object StatsLogCompatManager {
         private var mInputType = SysUiStatsLog.LAUNCHER_UICHANGED__INPUT_TYPE__UNKNOWN
         private var mFeatures: Int? = null
         private var mPackageName: String? = null
+        private var mTopicId: String? = null
+        private var mTopicAppsCount: Int? = null
+        private var mTopicWidgetsCount: Int? = null
+        private var mLayoutArchetypeId: String? = null
+        private var mFolderCreatorRemoveDuplicates: Boolean? = null
 
         private var activityContext: ActivityContext? = null
 
@@ -195,6 +206,24 @@ object StatsLogCompatManager {
 
         override fun withPackageName(packageName: String?) = apply { mPackageName = packageName }
 
+        override fun withTopicId(topicId: String?) = apply { this.mTopicId = topicId }
+
+        override fun withTopicAppsCount(appsCount: Int) = apply {
+            this.mTopicAppsCount = appsCount
+        }
+
+        override fun withTopicWidgetsCount(widgetsCount: Int) = apply {
+            this.mTopicWidgetsCount = widgetsCount
+        }
+
+        override fun withLayoutArchetypeId(archetypeId: String?) = apply {
+            this.mLayoutArchetypeId = archetypeId
+        }
+
+        override fun withFolderCreatorRemoveDuplicates(removeDuplicates: Boolean) = apply {
+            this.mFolderCreatorRemoveDuplicates = removeDuplicates
+        }
+
         override fun log(event: EventEnum) {
             if (DEBUG) {
                 val name = if (event is Enum<*>) event.name else event.id.toString() + ""
@@ -204,28 +233,33 @@ object StatsLogCompatManager {
             if (mSlice == null && mSliceItem != null)
                 mSlice = Slice.newBuilder().setUri(mSliceItem!!.slice!!.uri.toString()).build()
 
-            if (mSlice != null) {
-                MODEL_EXECUTOR.execute {
-                    val itemInfoBuilder = LauncherAtom.ItemInfo.newBuilder().setSlice(mSlice)
-                    mContainerInfo?.let { itemInfoBuilder.setContainerInfo(it) }
-                    write(event, applyOverwrites(itemInfoBuilder.build()))
+            try {
+                val atomInfo =
+                    if (mSlice != null) {
+                        val itemInfoBuilder = LauncherAtom.ItemInfo.newBuilder().setSlice(mSlice)
+                        mContainerInfo?.let { itemInfoBuilder.setContainerInfo(it) }
+                        applyOverwrites(itemInfoBuilder.build())
+                    } else {
+                        val info = mItemInfo ?: return
+                        val collectionInfo =
+                            if (info.container > 0) {
+                                homeScreenRepository.workspaceState.value[info.container]
+                                    as? CollectionInfo
+                            } else null
+                        val proto =
+                            if (info === DEFAULT_ITEM_INFO) {
+                                LauncherAtom.ItemInfo.getDefaultInstance()
+                            } else {
+                                info.buildProto(collectionInfo, context)
+                            }
+                        applyOverwrites(proto)
+                    }
+
+                bgExecutor.execute {
+                    write(event, atomInfo)
                 }
-                return
-            }
-
-            val info = mItemInfo ?: return
-
-            // If the item is inside a collection, fetch collection info and then write to StatsLog
-            modelProvider.get().enqueueModelUpdateTask { _, dataModel, _ ->
-                write(
-                    event,
-                    applyOverwrites(
-                        info.buildProto(
-                            dataModel.itemsIdMap[info.container] as? CollectionInfo,
-                            context,
-                        )
-                    ),
-                )
+            } finally {
+                activityContext = null
             }
         }
 
@@ -278,6 +312,16 @@ object StatsLogCompatManager {
                 LAUNCHER_WIDGET_PICKER_APP_EXPAND_ANIMATION_END ->
                     InteractionJankMonitorWrapper.end(Cuj.CUJ_LAUNCHER_WIDGET_PICKER_APP_EXPAND)
 
+                LAUNCHER_ALL_APPS_EDU_OPEN_ANIMATION_BEGIN ->
+                    InteractionJankMonitorWrapper.begin(view, Cuj.CUJ_LAUNCHER_ALL_APPS_EDU_OPEN)
+                LAUNCHER_ALL_APPS_EDU_OPEN_ANIMATION_END ->
+                    InteractionJankMonitorWrapper.end(Cuj.CUJ_LAUNCHER_ALL_APPS_EDU_OPEN)
+
+                LAUNCHER_ALL_APPS_EDU_CLOSE_ANIMATION_BEGIN ->
+                    InteractionJankMonitorWrapper.begin(view, Cuj.CUJ_LAUNCHER_ALL_APPS_EDU_CLOSE)
+                LAUNCHER_ALL_APPS_EDU_CLOSE_ANIMATION_END ->
+                    InteractionJankMonitorWrapper.end(Cuj.CUJ_LAUNCHER_ALL_APPS_EDU_CLOSE)
+
                 else -> {}
             }
         }
@@ -308,6 +352,7 @@ object StatsLogCompatManager {
             val dstState = mDstState
             val inputType = mInputType
             val packageName = mPackageName ?: getPackageName(atomInfo)
+            val cardinality = mCardinality ?: getCardinality(atomInfo)
 
             if (IS_VERBOSE) {
                 val name =
@@ -328,6 +373,27 @@ object StatsLogCompatManager {
 
                 if (atomInfo.hasContainerInfo()) logStringBuilder.append("\n$atomInfo")
                 packageName?.let { logStringBuilder.append("\nPackage name: $it") }
+                if (cardinality > 0) {
+                    logStringBuilder.append("\nCardinality: $cardinality")
+                }
+                mRank?.let {
+                    logStringBuilder.append("\nRank: $it")
+                }
+                mTopicId?.let {
+                    logStringBuilder.append("\nTopicId: $it")
+                }
+                mTopicAppsCount?.let {
+                    logStringBuilder.append("\nTopicAppsCount: $it")
+                }
+                mTopicWidgetsCount?.let {
+                    logStringBuilder.append("\nTopicWidgetsCount: $it")
+                }
+                mLayoutArchetypeId?.let {
+                    logStringBuilder.append("\nLayoutArchetypeId: $it")
+                }
+                mFolderCreatorRemoveDuplicates?.let {
+                    logStringBuilder.append("\nFolderCreatorRemoveDuplicates: $it")
+                }
 
                 Log.d(TAG, logStringBuilder.toString())
             }
@@ -340,9 +406,14 @@ object StatsLogCompatManager {
             if (Utilities.isRunningInTestHarness()) {
                 return
             }
-            val cardinality = mCardinality ?: getCardinality(atomInfo)
 
             val features = mFeatures ?: getFeatures(atomInfo)
+            val archetypeInt = when (mLayoutArchetypeId) {
+                "MINIMALIST" -> SysUiStatsLog.LAUNCHER_UICHANGED__LAYOUT_ARCHETYPE__MINIMALIST
+                "BALANCED" -> SysUiStatsLog.LAUNCHER_UICHANGED__LAYOUT_ARCHETYPE__BALANCED
+                "MAXIMALIST" -> SysUiStatsLog.LAUNCHER_UICHANGED__LAYOUT_ARCHETYPE__MAXIMALIST
+                else -> SysUiStatsLog.LAUNCHER_UICHANGED__LAYOUT_ARCHETYPE__LAYOUT_ARCHETYPE_UNSPECIFIED
+            }
 
             SysUiStatsLog.write(
                 SysUiStatsLog.LAUNCHER_EVENT,
@@ -377,6 +448,11 @@ object StatsLogCompatManager {
                 atomInfo.userType, /* user_type */
                 displayRotation, /* display_rotation */
                 getRecentsOrientationHandler(atomInfo), /* recents_orientation_handler */
+                mTopicId, /* topic_id */
+                mFolderCreatorRemoveDuplicates ?: false, /* folder_creator_remove_duplicates */
+                mTopicAppsCount ?: 0, /* topic_apps_count */
+                mTopicWidgetsCount ?: 0, /* topic_widgets_count */
+                archetypeInt, /* layout_archetype */
             )
         }
 

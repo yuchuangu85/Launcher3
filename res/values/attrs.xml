@@ -47,10 +47,14 @@
     <attr name="overviewScrimColor" format="color" />
     <attr name="overviewScrimColorFallback" format="color" />
     <attr name="overviewScrimColorBlur" format="color" />
-    <attr name="overviewScrimForegroundPrimaryBlur" format="color" />
-    <attr name="overviewScrimForegroundPrimary" format="color" />
-    <attr name="overviewScrimForegroundSecondaryBlur" format="color" />
-    <attr name="overviewScrimForegroundSecondary" format="color" />
+    <attr name="overviewEmptyRecentsBackgroundColor" format="color" />
+    <attr name="overviewEmptyRecentsBackgroundColorBlur" format="color" />
+    <attr name="desktopTaskBackgroundColor" format="color" />
+    <attr name="desktopTaskBackgroundColorFallback" format="color" />
+    <attr name="desktopTaskBackgroundColorBlur" format="color" />
+    <attr name="desktopTaskForegroundColor" format="color" />
+    <attr name="desktopTaskForegroundColorFallback" format="color" />
+    <attr name="desktopTaskForegroundColorBlur" format="color" />
     <attr name="overviewActionsContainerStyle" format="reference" />
     <attr name="overviewActionButtonStyle" format="reference" />
     <attr name="addDesktopButtonBackgroundDrawable" format="reference" />
@@ -101,6 +105,7 @@
             <enum name="search_result_small" value="7" />
             <enum name="prediction_row" value="8" />
             <enum name="search_result_app_row" value="9" />
+            <enum name="search_result_inline" value="10" />
         </attr>
         <attr name="centerVertically" format="boolean" />
     </declare-styleable>
@@ -239,7 +244,6 @@
 
         <attr name="dbFile" format="string" />
         <attr name="defaultLayoutId" format="reference" />
-        <attr name="isScalable" format="boolean" />
         <attr name="devicePaddingId" format="reference" />
 
         <!-- File that contains the specs for the workspace.
@@ -309,6 +313,15 @@
             <flag name="twoPanelLandscape" value="8" />
         </attr>
 
+        <!-- If true, used to layout taskbar in 3 button navigation mode. -->
+        <!-- defaults to false if not specified -->
+        <attr name="startAlignTaskbar" format="boolean" />
+        <!-- defaults to startAlignTaskbar, if not specified -->
+        <attr name="startAlignTaskbarLandscape" format="boolean" />
+        <!-- defaults to startAlignTaskbarLandscape, if not specified -->
+        <attr name="startAlignTaskbarTwoPanelLandscape" format="boolean" />
+        <!-- defaults to startAlignTaskbar, if not specified -->
+        <attr name="startAlignTaskbarTwoPanelPortrait" format="boolean" />
     </declare-styleable>
 
     <declare-styleable name="DevicePadding">
@@ -378,150 +391,6 @@
         <attr name="minWidthDps" format="float" />
         <attr name="minHeightDps" format="float" />
 
-        <!-- These min cell values are only used if GridDisplayOption#isScalable is true -->
-        <attr name="minCellHeight" format="float" />
-        <attr name="minCellWidth" format="float" />
-        <!-- defaults to minCellHeight, if not specified -->
-        <attr name="minCellHeightLandscape" format="float" />
-        <!-- defaults to minCellWidth, if not specified -->
-        <attr name="minCellWidthLandscape" format="float" />
-        <!-- defaults to minCellHeight, if not specified -->
-        <attr name="minCellHeightTwoPanelPortrait" format="float" />
-        <!-- defaults to minCellWidth, if not specified -->
-        <attr name="minCellWidthTwoPanelPortrait" format="float" />
-        <!-- defaults to minCellHeight, if not specified -->
-        <attr name="minCellHeightTwoPanelLandscape" format="float" />
-        <!-- defaults to minCellWidth, if not specified -->
-        <attr name="minCellWidthTwoPanelLandscape" format="float" />
-
-        <!-- These border spaces are only used if GridDisplayOption#isScalable is true -->
-        <!-- space to be used horizontally and vertically -->
-        <attr name="borderSpace" format="float" />
-        <!-- space to the right of the cell, defaults to borderSpace if not specified -->
-        <attr name="borderSpaceHorizontal" format="float" />
-        <!-- space below the cell, defaults to borderSpace if not specified -->
-        <attr name="borderSpaceVertical" format="float" />
-        <!-- space to be used horizontally and vertically,
-        defaults to borderSpace if not specified -->
-        <attr name="borderSpaceLandscape" format="float" />
-        <!-- space to the right of the cell, defaults to borderSpaceLandscape if not specified -->
-        <attr name="borderSpaceLandscapeHorizontal" format="float" />
-        <!-- space below the cell, defaults to borderSpaceLandscape if not specified -->
-        <attr name="borderSpaceLandscapeVertical" format="float" />
-        <!-- space to be used horizontally and vertically in two panels,
-        defaults to borderSpace if not specified -->
-        <attr name="borderSpaceTwoPanelPortrait" format="float" />
-        <!-- space to the right of the cell in two panels, defaults to
-        borderSpaceTwoPanelPortrait if not specified -->
-        <attr name="borderSpaceTwoPanelPortraitHorizontal" format="float" />
-        <!-- space below the cell in two panels, defaults to borderSpaceTwoPanelPortrait
-        if not specified -->
-        <attr name="borderSpaceTwoPanelPortraitVertical" format="float" />
-        <!-- space to be used horizontally and vertically in two panels,
-        defaults to borderSpace if not specified -->
-        <attr name="borderSpaceTwoPanelLandscape" format="float" />
-        <!-- space to the right of the cell in two panels, defaults to
-        borderSpaceTwoPanelLandscape if not specified -->
-        <attr name="borderSpaceTwoPanelLandscapeHorizontal" format="float" />
-        <!-- space below the cell in two panels, defaults to borderSpaceTwoPanelLandscape
-        if not specified -->
-        <attr name="borderSpaceTwoPanelLandscapeVertical" format="float" />
-
-        <!-- defaults to minCellHeight if not specified when GridDisplayOption#isScalable is true.
-         Must be defined when GridDisplayOption#isScalable is false. -->
-        <attr name="allAppsCellHeight" format="float" />
-        <!-- These min cell values are only used if GridDisplayOption#isScalable is true -->
-        <!-- defaults to minCellWidth, if not specified -->
-        <attr name="allAppsCellWidth" format="float" />
-        <!-- defaults to allAppsCellHeight, if not specified -->
-        <attr name="allAppsCellHeightLandscape" format="float" />
-        <!-- defaults to allAppsCellWidth, if not specified -->
-        <attr name="allAppsCellWidthLandscape" format="float" />
-        <!-- defaults to allAppsCellHeight, if not specified -->
-        <attr name="allAppsCellHeightTwoPanelPortrait" format="float" />
-        <!-- defaults to allAppsCellWidth, if not specified -->
-        <attr name="allAppsCellWidthTwoPanelPortrait" format="float" />
-        <!-- defaults to allAppsCellHeight, if not specified -->
-        <attr name="allAppsCellHeightTwoPanelLandscape" format="float" />
-        <!-- defaults to allAppsCellWidth, if not specified -->
-        <attr name="allAppsCellWidthTwoPanelLandscape" format="float" />
-        <!-- The following values are only enabled if grid is supported. -->
-        <!-- defaults to iconImageSize, if not specified -->
-        <attr name="allAppsIconSize" format="float" />
-        <!-- defaults to allAppsIconSize, if not specified -->
-        <attr name="allAppsIconSizeLandscape" format="float" />
-        <!-- defaults to allAppsIconSize, if not specified -->
-        <attr name="allAppsIconSizeTwoPanelPortrait" format="float" />
-        <!-- defaults to allAppsIconSize, if not specified -->
-        <attr name="allAppsIconSizeTwoPanelLandscape" format="float" />
-        <!-- defaults to iconTextSize, if not specified -->
-        <attr name="allAppsIconTextSize" format="float" />
-        <!-- defaults to allAppsIconTextSize, if not specified -->
-        <attr name="allAppsIconTextSizeTwoPanelPortrait" format="float" />
-        <!-- defaults to allAppsIconTextSize, if not specified -->
-        <attr name="allAppsIconTextSizeTwoPanelLandscape" format="float" />
-
-        <!-- defaults to borderSpace, if not specified -->
-        <!-- space to be used horizontally and vertically -->
-        <attr name="allAppsBorderSpace" format="float" />
-        <!-- space to the right of the cell, defaults to allAppsBorderSpace if not specified -->
-        <attr name="allAppsBorderSpaceHorizontal" format="float" />
-        <!-- space below the cell, defaults to allAppsBorderSpace if not specified -->
-        <attr name="allAppsBorderSpaceVertical" format="float" />
-        <!-- space to be used horizontally and vertically,
-        defaults to allAppsBorderSpace if not specified -->
-        <attr name="allAppsBorderSpaceLandscape" format="float" />
-        <!-- space to the right of the cell, defaults to allAppsBorderSpaceLandscape
-        if not specified -->
-        <attr name="allAppsBorderSpaceLandscapeHorizontal" format="float" />
-        <!-- space below the cell, defaults to allAppsBorderSpaceLandscape if not specified -->
-        <attr name="allAppsBorderSpaceLandscapeVertical" format="float" />
-        <!-- space to be used horizontally and vertically in two panels,
-        defaults to allAppsBorderSpace if not specified -->
-        <attr name="allAppsBorderSpaceTwoPanelPortrait" format="float" />
-        <!-- space to the right of the cell in two panels, defaults to
-        allAppsBorderSpaceTwoPanelPortrait if not specified -->
-        <attr name="allAppsBorderSpaceTwoPanelPortraitHorizontal" format="float" />
-        <!-- space below the cell in two panels, defaults to allAppsBorderSpaceTwoPanelPortrait
-        if not specified -->
-        <attr name="allAppsBorderSpaceTwoPanelPortraitVertical" format="float" />
-        <!-- space to be used horizontally and vertically in two panels,
-        defaults to allAppsBorderSpace if not specified -->
-        <attr name="allAppsBorderSpaceTwoPanelLandscape" format="float" />
-        <!-- space to the right of the cell in two panels, defaults to
-        allAppsBorderSpaceTwoPanelLandscape if not specified -->
-        <attr name="allAppsBorderSpaceTwoPanelLandscapeHorizontal" format="float" />
-        <!-- space below the cell in two panels, defaults to allAppsBorderSpaceTwoPanelLandscape
-        if not specified -->
-        <attr name="allAppsBorderSpaceTwoPanelLandscapeVertical" format="float" />
-
-        <!-- defaults to res.hotseat_bar_bottom_space_default, if not specified -->
-        <attr name="hotseatBarBottomSpace" format="float" />
-        <!-- defaults to hotseatBarBottomSpace, if not specified -->
-        <attr name="hotseatBarBottomSpaceLandscape" format="float" />
-        <!-- defaults to hotseatBarBottomSpace, if not specified -->
-        <attr name="hotseatBarBottomSpaceTwoPanelLandscape" format="float" />
-        <!-- defaults to hotseatBarBottomSpace, if not specified -->
-        <attr name="hotseatBarBottomSpaceTwoPanelPortrait" format="float" />
-
-        <!-- defaults to res.hotseat_qsb_space_default, if not specified -->
-        <attr name="hotseatQsbSpace" format="float" />
-        <!-- defaults to hotseatQsbSpace, if not specified -->
-        <attr name="hotseatQsbSpaceLandscape" format="float" />
-        <!-- defaults to hotseatQsbSpace, if not specified -->
-        <attr name="hotseatQsbSpaceTwoPanelLandscape" format="float" />
-        <!-- defaults to hotseatQsbSpace, if not specified -->
-        <attr name="hotseatQsbSpaceTwoPanelPortrait" format="float" />
-
-        <!-- defaults to res.taskbar_icon_size, if not specified -->
-        <attr name="transientTaskbarIconSize" format="float" />
-        <!-- defaults to transientTaskbarIconSize, if not specified -->
-        <attr name="transientTaskbarIconSizeLandscape" format="float" />
-        <!-- defaults to transientTaskbarIconSize, if not specified -->
-        <attr name="transientTaskbarIconSizeTwoPanelLandscape" format="float" />
-        <!-- defaults to transientTaskbarIconSize, if not specified -->
-        <attr name="transientTaskbarIconSizeTwoPanelPortrait" format="float" />
-
         <attr name="iconImageSize" format="float" />
         <!-- defaults to iconImageSize, if not specified -->
         <attr name="iconSizeLandscape" format="float" />
@@ -530,35 +399,8 @@
         <!-- defaults to iconSize, if not specified -->
         <attr name="iconSizeTwoPanelLandscape" format="float" />
 
-        <attr name="iconTextSize" format="float" />
-        <!-- defaults to iconTextSize, if not specified -->
-        <attr name="iconTextSizeLandscape" format="float" />
-        <!-- defaults to iconTextSize, if not specified -->
-        <attr name="iconTextSizeTwoPanelPortrait" format="float" />
-        <!-- defaults to iconTextSize, if not specified -->
-        <attr name="iconTextSizeTwoPanelLandscape" format="float" />
-
-        <!-- If true, used to layout taskbar in 3 button navigation mode. -->
-        <!-- defaults to false if not specified -->
-        <attr name="startAlignTaskbar" format="boolean" />
-        <!-- defaults to startAlignTaskbar, if not specified -->
-        <attr name="startAlignTaskbarLandscape" format="boolean" />
-        <!-- defaults to startAlignTaskbarLandscape, if not specified -->
-        <attr name="startAlignTaskbarTwoPanelLandscape" format="boolean" />
-        <!-- defaults to startAlignTaskbar, if not specified -->
-        <attr name="startAlignTaskbarTwoPanelPortrait" format="boolean" />
-
         <!-- If set, this display option is used to determine the default grid -->
         <attr name="canBeDefault" format="boolean" />
-
-        <!-- Margin on left and right of the workspace when GridDisplayOption#isScalable is true -->
-        <attr name="horizontalMargin" format="float"/>
-        <!-- defaults to horizontalMargin if not specified -->
-        <attr name="horizontalMarginLandscape" format="float"/>
-        <!-- defaults to horizontalMargin if not specified -->
-        <attr name="horizontalMarginTwoPanelLandscape" format="float"/>
-        <!-- defaults to horizontalMargin if not specified -->
-        <attr name="horizontalMarginTwoPanelPortrait" format="float"/>
 
     </declare-styleable>
 

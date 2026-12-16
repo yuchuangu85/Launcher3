@@ -16,7 +16,6 @@
 
 package com.android.launcher3.views;
 
-import static com.android.launcher3.LauncherState.ALL_APPS;
 import static com.android.launcher3.LauncherState.NORMAL;
 
 import android.content.Context;
@@ -28,9 +27,7 @@ import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction;
 
 import androidx.annotation.Nullable;
 
-import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherState;
-import com.android.launcher3.R;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.popup.PopupData;
 import com.android.launcher3.popup.WorkspaceLongPressOptions;
@@ -52,7 +49,6 @@ public class AccessibilityActionsView extends View implements StateListener<Laun
     public AccessibilityActionsView(Context context, @Nullable AttributeSet attrs,
             int defStyleAttr) {
         super(context, attrs, defStyleAttr);
-        Launcher.getLauncher(context).getStateManager().addStateListener(this);
         setWillNotDraw(true);
     }
 
@@ -65,9 +61,10 @@ public class AccessibilityActionsView extends View implements StateListener<Laun
     @Override
     public AccessibilityNodeInfo createAccessibilityNodeInfo() {
         AccessibilityNodeInfo info = super.createAccessibilityNodeInfo();
-        for (PopupData item : WorkspaceLongPressOptions.getAll(getContext())) {
-            info.addAction(new AccessibilityAction(item.getIconResId(),
-                    getContext().getString(item.getLabelResId())));
+        Context context = ActivityContext.lookupContext(getContext());
+        for (PopupData item : WorkspaceLongPressOptions.getAll(context, true)) {
+            info.addAction(new AccessibilityAction(
+                    item.getId(), item.getLabel().getText(context)));
         }
         return info;
     }
@@ -77,19 +74,15 @@ public class AccessibilityActionsView extends View implements StateListener<Laun
         if (super.performAccessibilityAction(action, arguments)) {
             return true;
         }
-        Launcher l = Launcher.getLauncher(getContext());
-        if (action == R.string.all_apps_button_label) {
-            l.getActivityComponent().getKeyboardStateManager().setLaunchedFromA11y(true);
-            l.getStateManager().goToState(ALL_APPS);
-            return true;
-        }
-        for (PopupData item : WorkspaceLongPressOptions.getAll(l)) {
-            if (item.getLabelResId() == action) {
+        Context context = ActivityContext.lookupContext(getContext());
+        ActivityContext activityContext = (ActivityContext) context;
+        for (PopupData item : WorkspaceLongPressOptions.getAll(context, true)) {
+            if (item.getId() == action) {
                 if (item.getEventId().getId() > 0) {
-                    l.getStatsLogManager().logger().log(item.getEventId());
+                    activityContext.getStatsLogManager().logger().log(item.getEventId());
                 }
                 item.getPopupAction().invoke(
-                        ActivityContext.lookupContext(getContext()),
+                        activityContext,
                         new ItemInfo(),
                         this
                 );

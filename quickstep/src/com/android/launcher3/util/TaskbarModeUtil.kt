@@ -17,7 +17,7 @@ package com.android.launcher3.util
 
 import androidx.annotation.VisibleForTesting
 import com.android.launcher3.LauncherPrefs
-import com.android.launcher3.LauncherPrefs.Companion.TASKBAR_PINNING
+import com.android.launcher3.LauncherPrefs.Companion.TASKBAR_PINNING_IN_TOUCH_FIRST_MODE
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.display.LauncherDisplayInfo
@@ -54,14 +54,14 @@ constructor(
     fun isPinned(info: LauncherDisplayInfo): Boolean {
         val displayId =
             windowManagerProxy.getDisplay(info.context)?.displayId
-                ?: return launcherPrefs.get(TASKBAR_PINNING)
+                ?: return launcherPrefs.get(TASKBAR_PINNING_IN_TOUCH_FIRST_MODE)
         return if (
             info.showDesktopTaskbarForFreeformDisplay ||
                 desktopVisibilityController.isInDesktopMode(displayId)
         ) {
             true
         } else {
-            launcherPrefs.get(TASKBAR_PINNING)
+            launcherPrefs.get(TASKBAR_PINNING_IN_TOUCH_FIRST_MODE)
         }
     }
 

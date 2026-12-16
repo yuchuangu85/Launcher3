@@ -21,7 +21,6 @@ import android.graphics.Rect
 import android.util.AttributeSet
 import android.util.FloatProperty
 import android.widget.Button
-import com.android.launcher3.Flags.enableFocusOutline
 import com.android.launcher3.R
 import com.android.launcher3.util.KFloatProperty
 import com.android.launcher3.util.MultiPropertyDelegate
@@ -119,24 +118,22 @@ constructor(
                 return
             }
             field = value
-            focusBorderAnimator?.setBorderVisibility(visible = field && isFocused, animated = true)
+            focusBorderAnimator.setBorderVisibility(visible = field && isFocused, animated = true)
         }
 
-    private val focusBorderAnimator: BorderAnimator? =
-        if (enableFocusOutline())
-            createSimpleBorderAnimator(
-                context.resources.getDimensionPixelSize(R.dimen.recents_clear_all_outline_radius),
-                context.resources.getDimensionPixelSize(R.dimen.keyboard_quick_switch_border_width),
-                this::getBorderBounds,
-                this,
-                context
-                    .obtainStyledAttributes(attrs, R.styleable.ClearAllButton)
-                    .getColor(
-                        R.styleable.ClearAllButton_focusBorderColor,
-                        BorderAnimator.DEFAULT_BORDER_COLOR,
-                    ),
-            )
-        else null
+    private val focusBorderAnimator: BorderAnimator =
+        createSimpleBorderAnimator(
+            context.resources.getDimensionPixelSize(R.dimen.recents_clear_all_outline_radius),
+            context.resources.getDimensionPixelSize(R.dimen.keyboard_quick_switch_border_width),
+            this::getBorderBounds,
+            this,
+            context
+                .obtainStyledAttributes(attrs, R.styleable.ClearAllButton)
+                .getColor(
+                    R.styleable.ClearAllButton_focusBorderColor,
+                    BorderAnimator.DEFAULT_BORDER_COLOR,
+                ),
+        )
 
     private fun getBorderBounds(bounds: Rect) {
         bounds.set(0, 0, width, height)
@@ -153,12 +150,12 @@ constructor(
     ) {
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
         if (borderEnabled) {
-            focusBorderAnimator?.setBorderVisibility(gainFocus, /* animated= */ true)
+            focusBorderAnimator.setBorderVisibility(gainFocus, /* animated= */ true)
         }
     }
 
     override fun draw(canvas: Canvas) {
-        focusBorderAnimator?.drawBorder(canvas)
+        focusBorderAnimator.drawBorder(canvas)
         super.draw(canvas)
     }
 

@@ -36,6 +36,8 @@
 
     <!-- Title and content description for Desktop tile in Recents screen that contains apps opened inside desktop windowing mode [CHAR LIMIT=NONE] -->
     <string name="recent_task_desktop">Desktop</string>
+    <!-- Toast message shown when moving a task between desktop cards fails [CHAR LIMIT=NONE] -->
+    <string name="desktop_move_task_failed">Failed to move Task</string>
 
     <!-- Recents: The empty recents string. [CHAR LIMIT=NONE] -->
     <string name="recents_empty_message">No recent items</string>
@@ -234,6 +236,8 @@
     <string name="allset_button_hint_expressive">Tap the home button</string>
     <!-- String representing device type of a Tablet [CHAR LIMIT=30] -->
     <string name="allset_device_type_tablet">tablet</string>
+    <!-- String representing device type of a Desktop device [CHAR LIMIT=30] -->
+    <string name="allset_device_type_other">device</string>
     <!-- String representing device type of a Phone [CHAR LIMIT=30] -->
     <string name="allset_device_type_phone">phone</string>
 
@@ -255,6 +259,10 @@
     <string name="toast_split_app_unsupported">Choose another app to use split screen</string>
     <!-- Message shown when an action is blocked by a policy enforced by the app or the organization managing the device. [CHAR_LIMIT=NONE] -->
     <string name="blocked_by_policy">This action isn\'t allowed by the app or your organization</string>
+    <!-- Message shown when an action is blocked by App Lock [CHAR_LIMIT=NONE] -->
+    <string name="blocked_by_app_lock">Disabled by app lock</string>
+    <!-- Message shown when a screenshot action is unavailable. [CHAR_LIMIT=NONE] -->
+    <string name="app_screenshot_unavailable">App screenshot unavailable</string>
     <string name="split_widgets_not_supported">Widgets not currently supported, please select another app</string>
     <!-- Label for the sharesheet Image copy action [CHAR LIMIT=32] -->
     <string name="action_image_copy">Copy</string>
@@ -274,8 +282,8 @@
     <string name="taskbar_edu_bubbles_animation_description">Animation showing how to create a bubble from the taskbar using a drag gesture</string>
     <!-- Text description to describe Taskbar education animation for split screen functionality. [CHAR_LIMIT=NONE] -->
     <string name="taskbar_edu_split_screen_animation_description">Animation showing how to create a split screen, by dragging and dropping an app from the taskbar above an open app</string>
-    <!-- Text description to describe Taskbar education animation for app suggestion functionality. [CHAR_LIMIT=NONE] -->
-    <string name="taskbar_edu_suggested_app_animation_description">Animation showing how to access suggested apps on your device</string>
+    <!-- Text description to describe Taskbar education animation for recent apps functionality. [CHAR_LIMIT=NONE] -->
+    <string name="taskbar_edu_recent_apps_animation_description">Animation showing how to access recent apps on your device</string>
     <!-- Text description to describe Taskbar education animation for app suggestion functionality. [CHAR_LIMIT=NONE] -->
     <string name="taskbar_edu_suggested_search_animation_description">Animation showing how to search for an item on screen, by touching and holding the action key and selecting the area the item is in</string>
     <!-- Accessibility title for the Taskbar education window. [CHAR_LIMIT=NONE] -->
@@ -286,8 +294,8 @@
     <string name="taskbar_edu_bubbles">Drag to the bottom corners to make it float</string>
     <!-- Text in dialog that lets a user know how they can show the Taskbar on their device. [CHAR_LIMIT=60] -->
     <string name="taskbar_edu_stashing">Swipe up slowly to show the Taskbar</string>
-    <!-- Text in dialog that lets a user know how the Taskbar suggests apps based on their usage. [CHAR_LIMIT=60] -->
-    <string name="taskbar_edu_suggestions">Get app suggestions based on your routine</string>
+    <!-- Text in dialog that lets a user know how the Taskbar shows up to two of their most recently used apps. [CHAR_LIMIT=60] -->
+    <string name="taskbar_edu_recents">Quickly open recently used apps</string>
     <!-- Title in dialog that shows a user how to pin the Taskbar. [CHAR_LIMIT 60] -->
     <string name="taskbar_edu_pinning">Long press on the divider to pin the Taskbar</string>
     <!-- Title in dialog that shows a user what they can do with the Taskbar. [CHAR_LIMIT=60] -->
@@ -330,8 +338,6 @@
     <string name="bubble_bar_a11y_title">Bubble bar</string>
     <!-- Accessibility title for the Taskbar window on phones. [CHAR_LIMIT=NONE] -->
     <string name="taskbar_phone_a11y_title">Navigation bar</string>
-    <!-- Text in popup dialog for user to switch between always showing Taskbar or not. [CHAR LIMIT=30] -->
-    <string name="always_show_taskbar">Always show Taskbar</string>
     <!-- Text in popup dialog for user to switch between system navigation modes. [CHAR LIMIT=30] -->
     <string name="change_navigation_mode">Change navigation mode</string>
     <!-- Accessibility title for the Taskbar vertical divider icon. [CHAR_LIMIT=NONE] -->
@@ -342,6 +348,8 @@
     <string name="taskbar_pinned_overflow_a11y_title">Other apps</string>
     <!-- Title of the tooltip that appears when the user drags an item to the unpin area of the taskbar. [CHAR LIMIT=NONE]-->
     <string name="taskbar_drag_to_unpin_title">Remove</string>
+    <!-- Toast message shown to the user if they try to add an app pair icon to split screen from taskbar. [CHAR_LIMIT=NONE]-->
+    <string name="taskbar_app_pair_split_selection_error_toast">Unable to split with an app pair. Select another app.</string>
 
     <!-- Label for moving drop target to the top or left side of the screen, depending on orientation (from the Taskbar only). -->
     <string name="move_drop_target_top_or_left">Move to top&#47;left</string>
@@ -360,15 +368,6 @@
 
     <!-- Content description for the quick switch view, which lists apps opened by the user, ordered by how recently the app was opened. -->
     <string name="quick_switch_content_description">Recent app list</string>
-
-    <!-- Label for quick switch tile showing how many more apps are available. The number will be displayed above this text. [CHAR LIMIT=NONE] -->
-    <string name="quick_switch_overflow">{count, plural,
-            =1{more app}
-            other{more apps}
-        }</string>
-
-    <!-- Label for quick switch tile to launch desktop mode [CHAR LIMIT=NONE] -->
-    <string name="quick_switch_desktop">Desktop</string>
 
     <!-- Accessibility label for quick switch tiles showing split tasks [CHAR LIMIT=NONE] -->
     <string name="quick_switch_split_task"><xliff:g id="app_name_1" example="Chrome">%1$s</xliff:g> and <xliff:g id="app_name_2" example="Gmail">%2$s</xliff:g></string>
@@ -395,10 +394,17 @@
     <string name="bubble_bar_action_move_right">Move right</string>
     <!-- Action in accessibility menu to dismiss all bubbles. [CHAR_LIMIT=30] -->
     <string name="bubble_bar_action_dismiss_all">Dismiss all</string>
+    <!-- Action in accessibility menu to move a bubble to fullscreen. [CHAR_LIMIT=30] -->
+    <string name="bubble_bar_action_move_to_fullscreen">Move to fullscreen</string>
 
     <!-- Name of Google's new feature to circle to search anything on your phone screen, without
      switching apps. [CHAR_LIMIT=60] -->
     <string name="search_gesture_feature_title">Circle to Search</string>
+
+    <!-- Text on toast hint that minus one page has been paused. -->
+    <string name="ose_pkg_suspended_toast_hint"><xliff:g id="app_name" example="Google">%1$s</xliff:g> app has been paused</string>
+    <!-- Accessibility action title to scroll to minus one page  -->
+    <string name="scroll_to_minus_one_action">Scroll to show <xliff:g id="app_name" example="Google">%1$s</xliff:g> app</string>
 
     <!-- Strings for task thumbnail header in Overview -->
     <!-- Content description for the header app icon. [CHAR LIMIT=NONE] -->
@@ -417,28 +423,7 @@
 
     <!-- Content description for running app in desktop mode if it is active or minimized. [CHAR_LIMIT=NONE] -->
     <string name="running_app_description"><xliff:g id="app_title" example="Gmail">%1$s</xliff:g> <xliff:g id="running_state" example="Active or Minimized">%2$s</xliff:g></string>
-    <!-- Description of the icon on the educational tooltip. [CHAR LIMIT=NONE] -->
-    <string name="ambientcue_first_time_edu_icon_description">
-        Icon
-    </string>
-    <!-- Title of the first time usage tooltip of the "ambientcue" area. [CHAR LIMIT=NONE] -->
-    <string name="ambientcue_first_time_edu_title">
-        Get helpful suggestions
-    </string>
-    <!-- Text of the first time usage tooltip of the "ambientcue" area. [CHAR LIMIT=NONE] -->
-    <string name="ambientcue_first_time_edu_text">
-        We use AI to proactively suggest info and actions relevant to what you’re doing on screen
-    </string>
-    <!-- Description for the Underlay close button. The Underlay view appears on the bottom of the screen and shows some AI hints. The button will dismiss the underlay view. [CHAR LIMIT=NONE] -->
-    <string name="underlay_close_button_content_description">Close</string>
-    <!-- Description for the Ambient Cue accessibility action label for expanding. [CHAR LIMIT=NONE] -->
-    <string name="ambient_cue_expand_action">expand</string>
-    <!-- Description for the Ambient Cue Icon. The icon appears on the bottom of the screen with some AI hints. [CHAR LIMIT=NONE] -->
-    <string name="ambient_cue_icon_content_description">Ambient Suggestions Icon</string>
-    <!-- Tooltip suggesting that user can long press on a suggestion to see data sources. [CHAR LIMIT=NONE] -->
-    <string name="ambientcue_long_press_edu_text">
-        Touch &amp; hold to see how suggestions are generated
-    </string>
-    <!-- Description for the Ambient Cue accessibility action label for autofilling. [CHAR LIMIT=NONE] -->
-    <string name="ambient_cue_autofill_action">autofill</string>
+
+    <!-- Setting key for AmbientCue to be overridden. -->
+    <string name="ambientcue_setting_key" translatable="false"></string>
 </resources>

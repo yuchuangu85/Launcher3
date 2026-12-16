@@ -114,19 +114,19 @@ class TooltipEduCombinator(
                 message = context.getString(R.string.taskbar_edu_bubbles_standalone)
             )
 
-    /** Creates the [TooltipInfo] for the app suggestions educational tooltip. */
-    private val suggestionsTooltipInfo: TooltipInfo
+    /** Creates the [TooltipInfo] for the app recents educational tooltip. */
+    private val recentsTooltipInfo: TooltipInfo
         get() =
             TooltipInfo(
-                message = context.getString(R.string.taskbar_edu_suggestions),
+                message = context.getString(R.string.taskbar_edu_recents),
                 animationResId =
                     if (context.isTransientTaskbar) {
-                        R.raw.taskbar_edu_suggestions_transient
+                        R.raw.taskbar_edu_recents_transient
                     } else {
-                        R.raw.taskbar_edu_suggestions_persistent
+                        R.raw.taskbar_edu_recents_persistent
                     },
                 animationDescription =
-                    context.getString(R.string.taskbar_edu_suggested_app_animation_description),
+                    context.getString(R.string.taskbar_edu_recent_apps_animation_description),
             )
 
     /** Creates the [TooltipInfo] for the taskbar pinning educational tooltip. */
@@ -346,11 +346,11 @@ class TooltipEduCombinator(
         if (
             setFlagIfUnset(
                 optionalCondition = { enableRecentsInTaskbar() },
-                flag = TASKBAR_SUGGESTIONS_EDU_SEEN_FLAG,
+                flag = TASKBAR_RECENTS_EDU_SEEN_FLAG,
                 updateFlag = updateFlags,
             )
         ) {
-            tooltipsToShow.add(suggestionsTooltipInfo)
+            tooltipsToShow.add(recentsTooltipInfo)
         }
 
         if (
@@ -463,8 +463,8 @@ class TooltipEduCombinator(
         if (getFlag(TASKBAR_BUBBLES_EDU_SEEN_FLAG)) {
             shownTooltips.add("bubbles")
         }
-        if (getFlag(TASKBAR_SUGGESTIONS_EDU_SEEN_FLAG)) {
-            shownTooltips.add("suggestions")
+        if (getFlag(TASKBAR_RECENTS_EDU_SEEN_FLAG)) {
+            shownTooltips.add("recents")
         }
         if (getFlag(TASKBAR_PINNING_EDU_SEEN_FLAG)) {
             shownTooltips.add("pinning")
@@ -497,8 +497,8 @@ class TooltipEduCombinator(
         /** Flag indicating whether the user has seen the educational tooltip for bubbles. */
         const val TASKBAR_BUBBLES_EDU_SEEN_FLAG = 1 shl 2
 
-        /** Flag indicating whether the user has seen the educational tooltip for suggestions. */
-        const val TASKBAR_SUGGESTIONS_EDU_SEEN_FLAG = 1 shl 3
+        /** Flag indicating whether the user has seen the educational tooltip for recents. */
+        const val TASKBAR_RECENTS_EDU_SEEN_FLAG = 1 shl 3
 
         /**
          * Flag indicating whether the user has seen the educational tooltip for taskbar pinning.

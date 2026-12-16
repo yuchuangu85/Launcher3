@@ -197,8 +197,10 @@ constructor(
         fun unregister() {
             retryingExecutor.cancel()
             synchronized(syncToken) {
-                inputManager?.unregisterKeyGestureEventHandler(this)
-                keyHandlerRegistered = false
+                if (keyHandlerRegistered) {
+                    inputManager?.unregisterKeyGestureEventHandler(this)
+                    keyHandlerRegistered = false
+                }
             }
         }
 

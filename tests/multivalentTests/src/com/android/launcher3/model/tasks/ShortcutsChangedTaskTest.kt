@@ -23,12 +23,10 @@ import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.os.Process.myUserHandle
 import android.os.UserHandle
-import android.platform.test.annotations.EnableFlags
 import android.platform.test.flag.junit.SetFlagsRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import androidx.test.platform.app.InstrumentationRegistry.getInstrumentation
-import com.android.launcher3.Flags
 import com.android.launcher3.model.TestableModelState
 import com.android.launcher3.model.data.WorkspaceChangeEvent
 import com.android.launcher3.model.data.WorkspaceChangeEvent.RemoveEvent
@@ -141,7 +139,6 @@ class ShortcutsChangedTaskTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MODEL_REPOSITORY)
     fun `When installed pinned shortcut is found then keep in workspace`() {
         TestUtil.runOnExecutorSync(MODEL_EXECUTOR) {
             whenever(mockShortcut.isPinned).thenReturn(true)
@@ -156,7 +153,6 @@ class ShortcutsChangedTaskTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MODEL_REPOSITORY)
     fun `When installed unpinned shortcut is found with Flag on then keep in workspace`() {
         TestUtil.runOnExecutorSync(MODEL_EXECUTOR) {
             // Given
@@ -172,7 +168,6 @@ class ShortcutsChangedTaskTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MODEL_REPOSITORY)
     fun `When shortcut app is uninstalled then skip handling`() {
         TestUtil.runOnExecutorSync(MODEL_EXECUTOR) {
             whenever(mockShortcut.isPinned).thenReturn(true)
@@ -187,7 +182,6 @@ class ShortcutsChangedTaskTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MODEL_REPOSITORY)
     fun `When updateIdMap true then trigger deep shortcut binding`() {
         TestUtil.runOnExecutorSync(MODEL_EXECUTOR) {
             val expectedKey = ComponentKey(ComponentName(TEST_PACKAGE, "expectedClass"), user)
@@ -205,7 +199,6 @@ class ShortcutsChangedTaskTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MODEL_REPOSITORY)
     fun `When updateIdMap false then do not trigger deep shortcut binding`() {
         TestUtil.runOnExecutorSync(MODEL_EXECUTOR) {
             val expectedKey = ComponentKey(ComponentName(TEST_PACKAGE, "expectedClass"), user)
@@ -223,7 +216,6 @@ class ShortcutsChangedTaskTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MODEL_REPOSITORY)
     fun `When restoring archived shortcut with flag on then skip handling`() {
         TestUtil.runOnExecutorSync(MODEL_EXECUTOR) {
             whenever(mockShortcut.isPinned).thenReturn(true)

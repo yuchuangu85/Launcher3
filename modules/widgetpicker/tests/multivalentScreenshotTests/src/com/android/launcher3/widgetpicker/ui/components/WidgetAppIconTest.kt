@@ -34,6 +34,7 @@ import com.android.launcher3.widgetpicker.tests.R
 import com.android.launcher3.widgetpicker.ui.components.WidgetAppIconTest.Companion.TestBadge
 import com.android.launcher3.widgetpicker.ui.testdata.ScreenshotTestData.Companion.createBitmapIcon
 import com.android.launcher3.widgetpicker.ui.theme.WidgetPickerTheme
+import com.android.systemui.dynamiccolors.DynamicColorsVersion
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,25 +43,23 @@ import platform.test.runner.parameterized.Parameters
 import platform.test.screenshot.DeviceEmulationSpec
 import platform.test.screenshot.Displays
 import platform.test.screenshot.getEmulatedDevicePathConfig
-import platform.test.screenshot.utils.compose.ComposeScreenshotTestRule
+import platform.test.screenshot.utils.compose.createComposeScreenshotTestRule
 
 @RunWith(ParameterizedAndroidJunit4::class)
 class WidgetAppIconTest(emulationSpec: DeviceEmulationSpec) {
-    @get:Rule(order = 0)
-    val disableAnimationsRule = DisableAnimationsRule()
+    @get:Rule(order = 0) val disableAnimationsRule = DisableAnimationsRule()
 
     @get:Rule(order = 1)
     val screenshotRule =
-        ComposeScreenshotTestRule(
+        createComposeScreenshotTestRule(
             emulationSpec,
             WidgetPickerGoldenPathManager(getEmulatedDevicePathConfig(emulationSpec)),
+            dynamicColorsVersion = DynamicColorsVersion.V1,
         )
 
     @Test
     fun widgetPickerAppIcons() {
-        screenshotRule.screenshotTest("widgetPickerAppIcons") {
-            WidgetAppIconsPreview()
-        }
+        screenshotRule.screenshotTest("widgetPickerAppIcons") { WidgetAppIconsPreview() }
     }
 
     companion object {
@@ -70,7 +69,7 @@ class WidgetAppIconTest(emulationSpec: DeviceEmulationSpec) {
             return DeviceEmulationSpec.forDisplays(
                 Displays.Phone,
                 isLandscape = false,
-                isDarkTheme = false
+                isDarkTheme = false,
             )
         }
 
@@ -78,10 +77,11 @@ class WidgetAppIconTest(emulationSpec: DeviceEmulationSpec) {
         const val CIRCLE_CENTER = BITMAP_SIZE / 2f
         const val ROUND_RECT_RADIUS = 10f
 
-        val TestBadge = AppIconBadge.DrawableBadge(
-            R.drawable.test_badge,
-            tintColor = android.R.color.holo_blue_dark
-        )
+        val TestBadge =
+            AppIconBadge.DrawableBadge(
+                R.drawable.test_badge,
+                tintColor = android.R.color.holo_blue_dark,
+            )
     }
 }
 
@@ -90,45 +90,49 @@ class WidgetAppIconTest(emulationSpec: DeviceEmulationSpec) {
 private fun WidgetAppIconsPreview() {
     WidgetPickerTheme {
         FlowRow(
-            modifier = Modifier
-                .wrapContentSize()
-                .background(WidgetPickerTheme.colors.expandableListItemsBackground)
-                .padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier =
+                Modifier.wrapContentSize()
+                    .background(WidgetPickerTheme.colors.expandableListItemsBackground)
+                    .padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (size in listOf(AppIconSize.MEDIUM, AppIconSize.SMALL)) {
                 // Full bleed; no badge
                 WidgetAppIcon(
                     size = size,
-                    widgetAppIcon = com.android.launcher3.widgetpicker.shared.model.WidgetAppIcon(
-                        icon = createBitmapIcon(color = Color.GREEN, fullBleed = true),
-                        badge = AppIconBadge.NoBadge
-                    )
+                    widgetAppIcon =
+                        com.android.launcher3.widgetpicker.shared.model.WidgetAppIcon(
+                            icon = createBitmapIcon(color = Color.GREEN, fullBleed = true),
+                            badge = AppIconBadge.NoBadge,
+                        ),
                 )
                 // Full bleed and a badge
                 WidgetAppIcon(
                     size = size,
-                    widgetAppIcon = com.android.launcher3.widgetpicker.shared.model.WidgetAppIcon(
-                        icon = createBitmapIcon(color = Color.YELLOW, fullBleed = true),
-                        badge = TestBadge
-                    )
+                    widgetAppIcon =
+                        com.android.launcher3.widgetpicker.shared.model.WidgetAppIcon(
+                            icon = createBitmapIcon(color = Color.YELLOW, fullBleed = true),
+                            badge = TestBadge,
+                        ),
                 )
                 // Full bleed with circle shape and a badge
                 WidgetAppIcon(
                     iconShape = CircleShape,
                     size = size,
-                    widgetAppIcon = com.android.launcher3.widgetpicker.shared.model.WidgetAppIcon(
-                        icon = createBitmapIcon(color = Color.RED, fullBleed = true),
-                        badge = TestBadge
-                    )
+                    widgetAppIcon =
+                        com.android.launcher3.widgetpicker.shared.model.WidgetAppIcon(
+                            icon = createBitmapIcon(color = Color.RED, fullBleed = true),
+                            badge = TestBadge,
+                        ),
                 )
                 // non full bleed i.e. pre-shaped; and a badge
                 WidgetAppIcon(
                     size = size,
-                    widgetAppIcon = com.android.launcher3.widgetpicker.shared.model.WidgetAppIcon(
-                        icon = createBitmapIcon(color = Color.BLUE, fullBleed = false),
-                        badge = TestBadge
-                    )
+                    widgetAppIcon =
+                        com.android.launcher3.widgetpicker.shared.model.WidgetAppIcon(
+                            icon = createBitmapIcon(color = Color.BLUE, fullBleed = false),
+                            badge = TestBadge,
+                        ),
                 )
             }
         }

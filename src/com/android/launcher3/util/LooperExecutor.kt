@@ -21,14 +21,15 @@ import android.os.Looper
 import android.os.Process
 import android.os.Process.THREAD_PRIORITY_FOREGROUND
 import androidx.annotation.IntDef
-
 import com.google.common.util.concurrent.AbstractListeningExecutorService
-
+import java.util.concurrent.Callable
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import kotlin.annotation.AnnotationRetention.SOURCE
 
 /** Extension of [AbstractListeningExecutorService] which executed on a provided looper. */
-class LooperExecutor(looper: Looper, private val defaultPriority: Int) : AbstractListeningExecutorService() {
+class LooperExecutor(looper: Looper, private val defaultPriority: Int) :
+    AbstractListeningExecutorService() {
     val handler: Handler = Handler(looper)
 
     @JvmOverloads
@@ -99,6 +100,18 @@ class LooperExecutor(looper: Looper, private val defaultPriority: Int) : Abstrac
         elevationFlags = elevationFlags.and(caller.inv())
         if (elevationFlags == 0 && wasElevated)
             Process.setThreadPriority((thread as HandlerThread).threadId, defaultPriority)
+    }
+
+    /**
+     * Executes the given [callable] synchronously on this executor's looper. If the current thread
+     * is the executor's thread, it runs immediately.
+     */
+    fun <T> executeSynchronously(callable: Callable<T>): T {
+        return if (looper == Looper.myLooper()) {
+            callable.call()
+        } else {
+            FutureTask(callable).also(::execute).get()
+        }
     }
 
     @Retention(SOURCE)

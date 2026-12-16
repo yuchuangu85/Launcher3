@@ -15,23 +15,19 @@
  */
 package com.android.launcher3.taskbar;
 
-import static com.android.launcher3.Flags.enableTaskbarUiThread;
+import static com.android.launcher3.Flags.allAppsSurface;
+import static com.android.launcher3.InvariantDeviceProfile.TYPE_DESKTOP;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS;
+import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS_PREDICTION;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT;
-import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT_PREDICTION;
 import static com.android.launcher3.model.data.AppInfo.COMPONENT_KEY_COMPARATOR;
 import static com.android.launcher3.model.data.AppInfo.PACKAGE_KEY_COMPARATOR;
 import static com.android.launcher3.popup.PopupEventLoggerKt.logEvent;
-import static com.android.launcher3.util.SplitConfigurationOptions.getLogEventForPosition;
+import static com.android.launcher3.popup.SystemShortcut.APP_INFO;
+import static com.android.launcher3.popup.SystemShortcut.BUBBLE_SHORTCUT;
+import static com.android.launcher3.popup.SystemShortcut.UNINSTALL_APP;
 import static com.android.window.flags.Flags.enableOverflowButtonForTaskbarPinnedItems;
 
-import android.content.Intent;
-import android.content.pm.LauncherApps;
-import android.graphics.Point;
-import android.os.UserHandle;
-import android.util.Pair;
-import android.util.SparseArray;
-import android.view.MotionEvent;
 import android.view.View;
 
 import androidx.annotation.AnyThread;
@@ -39,47 +35,42 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
-import com.android.internal.logging.InstanceId;
-import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.Flags;
+import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherModel;
-import com.android.launcher3.LauncherSettings;
 import com.android.launcher3.allapps.AllAppsStore;
+import com.android.launcher3.dagger.LauncherComponentProvider;
 import com.android.launcher3.folder.FolderIcon;
+import com.android.launcher3.model.WellbeingModel;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.TaskItemInfo;
-import com.android.launcher3.model.data.WorkspaceItemInfo;
-import com.android.launcher3.popup.PinToTaskbarShortcut;
 import com.android.launcher3.popup.Popup;
 import com.android.launcher3.popup.PopupCategory;
 import com.android.launcher3.popup.PopupContainer;
 import com.android.launcher3.popup.PopupContainerWithArrow;
 import com.android.launcher3.popup.PopupController;
 import com.android.launcher3.popup.PopupEvent;
-import com.android.launcher3.popup.PopupItemDragHandler;
 import com.android.launcher3.popup.SystemShortcut;
+import com.android.launcher3.popup.TaskbarPopupItemDragHandler;
 import com.android.launcher3.popup.ui.PopupItem;
-import com.android.launcher3.shortcuts.DeepShortcutView;
 import com.android.launcher3.splitscreen.SplitShortcut;
 import com.android.launcher3.util.ComponentKey;
-import com.android.launcher3.util.ShortcutUtil;
-import com.android.launcher3.util.SplitConfigurationOptions.SplitPositionOption;
 import com.android.launcher3.views.ActivityContext;
-import com.android.quickstep.SystemUiProxy;
-import com.android.quickstep.util.LogUtils;
 import com.android.quickstep.util.SingleTask;
-import com.android.systemui.shared.recents.model.Task;
 import com.android.wm.shell.shared.desktopmode.DesktopModeStatus;
 
 import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import javax.inject.Inject;
 
 /**
  * Implements interfaces required to show and allow interacting with a PopupContainerWithArrow.
@@ -88,21 +79,53 @@ import java.util.stream.Stream;
 public class TaskbarPopupController implements TaskbarControllers.LoggableTaskbarController,
         PopupController {
 
-    private static final SystemShortcut.Factory<BaseTaskbarContext>
-            APP_INFO = SystemShortcut.AppInfo::new;
+    private static final SystemShortcut.Factory<BaseTaskbarContext> WIDGETS_FACTORY =
+            new SystemShortcut.WidgetsFactory<>();
 
-    private static final SystemShortcut.Factory<BaseTaskbarContext>
-            BUBBLE = SystemShortcut.BubbleShortcut::new;
+    private static final SystemShortcut.Factory<BaseTaskbarContext> PAUSE_APP_FACTORY =
+            new WellbeingModel.WellbeingShortcutFactory<>();
+
+    private static final SystemShortcut.Factory<BaseTaskbarContext> WIDGETS =
+            (context, itemInfo, originalView) -> {
+                if (!allAppsSurface()) {
+                    return null;
+                }
+                if (itemInfo.container != CONTAINER_ALL_APPS
+                        && itemInfo.container != CONTAINER_ALL_APPS_PREDICTION) {
+                    return null;
+                }
+                return WIDGETS_FACTORY.getShortcut(context, itemInfo, originalView);
+            };
+
+    private static final SystemShortcut.Factory<BaseTaskbarContext> ADD_TO_HOME_SCREEN =
+            (context, itemInfo, originalView) -> {
+                if (!context.canAddWorkspaceShortcut() || !allAppsSurface()) {
+                    return null;
+                }
+                if (itemInfo.container != CONTAINER_ALL_APPS
+                        && itemInfo.container != CONTAINER_ALL_APPS_PREDICTION) {
+                    return null;
+                }
+                return new SystemShortcut.AddToHomeScreen<>(context, itemInfo, originalView);
+            };
+
+    private static final SystemShortcut.Factory<BaseTaskbarContext> PAUSE_APP =
+            (context, itemInfo, originalView) -> {
+                if (!allAppsSurface()) {
+                    return null;
+                }
+                if (itemInfo.container != CONTAINER_ALL_APPS
+                        && itemInfo.container != CONTAINER_ALL_APPS_PREDICTION) {
+                    return null;
+                }
+                return PAUSE_APP_FACTORY.getShortcut(context, itemInfo, originalView);
+            };
 
     private final TaskbarActivityContext mContext;
 
     // Initialized in init.
     private TaskbarControllers mControllers;
-    private boolean mAllowInitialSplitSelection;
     private AppInfo[] mAppInfosList = AppInfo.EMPTY_ARRAY;
-    // Saves the ItemInfos in the hotseat without the predicted items.
-    private final Object mTaskbarInfoListLock = new Object();
-    private SparseArray<ItemInfo> mTaskbarInfoList;
     private ManageWindowsTaskbarShortcut<BaseTaskbarContext> mManageWindowsTaskbarShortcut;
 
     public TaskbarPopupController(TaskbarActivityContext context) {
@@ -130,24 +153,33 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
         mManageWindowsTaskbarShortcut = null;
     }
 
-    public void setAllowInitialSplitSelection(boolean allowInitialSplitSelection) {
-        mAllowInitialSplitSelection = allowInitialSplitSelection;
-    }
-
     // Create a Stream of all applicable system shortcuts
     @VisibleForTesting
     Stream<SystemShortcut.Factory<BaseTaskbarContext>> getSystemShortcuts() {
         // append split options to APP_INFO shortcut if not in Desktop Windowing mode, the order
         // here will reflect in the popup
         ArrayList<SystemShortcut.Factory<BaseTaskbarContext>> shortcuts = new ArrayList<>();
-        shortcuts.add(APP_INFO);
-        if (mControllers.taskbarStashController.isInOverview()
-            ||!mControllers.taskbarDesktopModeController
-                .shouldShowDesktopTasksInTaskbar(mContext.getDisplayId())) {
-            shortcuts.addAll(mControllers.uiController.getSplitMenuOptions().toList());
+        shortcuts.add(castFactory(mContext.getActivityComponent().getPinToTaskbarShortcut()));
+        shortcuts.add(castFactory(APP_INFO));
+        shortcuts.add(PAUSE_APP);
+        shortcuts.add(WIDGETS);
+        shortcuts.add(ADD_TO_HOME_SCREEN);
+        LauncherComponentProvider.get(mContext).getTaskbarPopupShortcutFactoryProvider()
+                .getSupportedShortcuts().forEach(f -> shortcuts.add(castFactory(f)));
+        if (Flags.enableDesktopAllAppsUninstall()) {
+            shortcuts.add((context, itemInfo, originalView) -> {
+                if (itemInfo.container != CONTAINER_ALL_APPS) {
+                    return null;
+                }
+                if (InvariantDeviceProfile.INSTANCE.get(context).deviceType != TYPE_DESKTOP) {
+                    return null;
+                }
+                return castFactory(UNINSTALL_APP).getShortcut(context, itemInfo, originalView);
+            });
         }
+        shortcuts.add(SplitShortcut.getShortcutFactory());
         if (mControllers.taskbarActivityContext.areAppBubblesSupported()) {
-            shortcuts.add(BUBBLE);
+            shortcuts.add(castFactory(BUBBLE_SHORTCUT));
         }
 
         if (Flags.enableMultiInstanceMenuTaskbar()
@@ -165,58 +197,6 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
         return shortcuts.stream();
     }
 
-    @Nullable
-    @VisibleForTesting
-    SystemShortcut<BaseTaskbarContext> createPinShortcut(BaseTaskbarContext target,
-            ItemInfo itemInfo, View originalView) {
-        // Predicted items use {@code HotseatPredictionController.PinPrediction} shortcut to pin.
-        if (itemInfo.container == CONTAINER_HOTSEAT_PREDICTION) {
-            return null;
-        }
-
-        SparseArray<ItemInfo> taskbarInfoList;
-        if (enableTaskbarUiThread()) {
-            // As we need to share mTaskbarInfoList to SystemShortcut within taskbar in below code,
-            // rather than gating all read & write access with synchronized() block, we can create a
-            // shadow copy of the sparse array.
-            // Note that the assumption is that changes in SystemShortcut does NOT need to be
-            // reflected back to in mTaskbarInfoList in this class. If such assumption changes, we
-            // should not make a shadow copy to share, but instead, either pass mTaskbarInfoListLock
-            // to SystemShortcut, or switch to use CopyOnWriteArrayList for mTaskbarInfoList.
-            synchronized (mTaskbarInfoListLock) {
-                taskbarInfoList = mTaskbarInfoList.clone();
-            }
-        } else {
-            taskbarInfoList = mTaskbarInfoList;
-        }
-
-
-        int maxPinnableCount = mContext.getTaskbarSpecsEvaluator().getMaxPinnableCount();
-        if (itemInfo.container == CONTAINER_HOTSEAT) {
-            return new PinToTaskbarShortcut<>(target, itemInfo, originalView, false,
-                    maxPinnableCount, taskbarInfoList);
-        }
-
-        if (itemInfo.isInAllApps()) {
-            // If the target ItemInfo is already pinned on taskbar. Show the unpin option instead.
-            for (int i = 0; i < taskbarInfoList.size(); i++) {
-                if (Objects.equals(taskbarInfoList.valueAt(i).getComponentKey(),
-                        itemInfo.getComponentKey())) {
-                    return new PinToTaskbarShortcut<>(target, itemInfo, originalView, false,
-                            maxPinnableCount, taskbarInfoList);
-                }
-            }
-        }
-
-        if (canPinAppsOverflow() || taskbarInfoList.size()
-                < mContext.getTaskbarSpecsEvaluator().getMaxPinnableCount()) {
-            return new PinToTaskbarShortcut<>(target, itemInfo, originalView, true,
-                    maxPinnableCount, taskbarInfoList);
-        }
-
-        return null;
-    }
-
     @Override
     public void dumpLogs(String prefix, PrintWriter pw) {
         pw.println(prefix + "TaskbarPopupController:");
@@ -225,6 +205,10 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
     @Nullable
     @Override
     public Popup show(@NonNull View view) {
+        if (PopupController.shouldUseInjectablePopupController()) {
+            BaseTaskbarContext context = ActivityContext.lookupContext(view.getContext());
+            return context.getActivityComponent().getPopupController().show(view);
+        }
         if (view instanceof FolderIcon folder) {
             return showPopupContainerForFolder(folder);
         }
@@ -237,22 +221,8 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
             return null;
         }
 
-        ItemInfo itemInfo = null;
-        if (icon.getTag() instanceof ItemInfo item && ShortcutUtil.supportsShortcuts(item)) {
-            itemInfo = item;
-        } else if (icon.getTag() instanceof SingleTask task) {
-            Task.TaskKey key = task.getTask().getKey();
-            AppInfo appInfo = getApp(
-                    new ComponentKey(key.getComponent(), UserHandle.of(key.userId)));
-            if (appInfo != null) {
-                WorkspaceItemInfo wif = appInfo.makeWorkspaceItem(icon.getContext());
-                itemInfo = SingleTask.Companion.createTaskItemInfo(task, wif);
-            }
-        }
-
-        if (itemInfo == null) {
-            return null;
-        }
+        ItemInfo itemInfo = PopupController.getItemInfoForDragFromViewTag(context, icon.getTag());
+        if (itemInfo == null) return null;
 
         PopupContainerWithArrow<BaseTaskbarContext> container;
         int deepShortcutCount = mContext.getActivityComponent()
@@ -264,15 +234,6 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
 
-        // TODO(b/375648361): Revisit to see if this can be implemented within getSystemShortcuts().
-        if (canPinAppWithContextMenu(mContext)) {
-            SystemShortcut<BaseTaskbarContext> shortcut =
-                    createPinShortcut(context, itemInfo, icon);
-            if (shortcut != null) {
-                systemShortcuts.add(0, shortcut);
-            }
-        }
-
         container = PopupContainerWithArrow.create(context, /* originalView */ icon,
                 /*itemInfo */ itemInfo,
                 /* updateIconUi */ false);
@@ -281,7 +242,7 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
             List<PopupItem> systemShortcutPopups =
                     systemShortcuts.stream().map(shortcut -> new PopupItem(
                             shortcut.getIconResId(),
-                            shortcut.getLabelResId(),
+                            shortcut.getLabel(),
                             () -> {
                                 shortcut.onClick(icon);
                                 return kotlin.Unit.INSTANCE;
@@ -297,8 +258,8 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
             // TODO (b/198438631): configure for taskbar/context
             container.populateAndShowRows(deepShortcutCount, systemShortcuts);
         }
-        container.setPopupItemDragHandler(new TaskbarPopupItemDragHandler());
-        context.getDragController().addDragListener(container);
+        container.setItemDragHandler(new TaskbarPopupItemDragHandler(mContext));
+        context.getDragController().addDragSessionListener(container);
         container.requestFocus();
 
         // Make focusable to receive back events
@@ -324,12 +285,12 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
                 /*itemInfo */ itemInfo,
                 /* updateIconUi */ false);
         // TODO (b/198438631): configure for taskbar/context
-        SystemShortcut<BaseTaskbarContext> pinShortcut = createPinShortcut(context, itemInfo,
-                folder);
-        if (pinShortcut == null) {
-            return null;
+        SystemShortcut.Factory<BaseTaskbarContext> pinShortcutFactory =
+                castFactory(mContext.getActivityComponent().getPinToTaskbarShortcut());
+        SystemShortcut<BaseTaskbarContext> pinShortcut =
+                pinShortcutFactory.getShortcut(context, itemInfo, folder);
+        if (pinShortcut == null) return null;
 
-        }
         container.showSystemShortcuts(List.of(pinShortcut));
         container.requestFocus();
 
@@ -342,65 +303,6 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
         logEvent(context.getStatsLogManager(), itemInfo.itemType, PopupEvent.OPEN);
 
         return container;
-    }
-
-    @Override
-    public void dismiss() {}
-
-    private class TaskbarPopupItemDragHandler implements
-            PopupItemDragHandler {
-
-        protected final Point mIconLastTouchPos = new Point();
-
-        TaskbarPopupItemDragHandler() {}
-
-        @Override
-        public boolean onTouch(View view, MotionEvent ev) {
-            // Touched a shortcut, update where it was touched so we can drag from there on
-            // long click.
-            switch (ev.getAction()) {
-                case MotionEvent.ACTION_DOWN:
-                case MotionEvent.ACTION_MOVE:
-                    mIconLastTouchPos.set((int) ev.getX(), (int) ev.getY());
-                    break;
-            }
-            return false;
-        }
-
-        @Override
-        public boolean onLongClick(View v) {
-            // Return early if not the correct view
-            if (!(v.getParent() instanceof DeepShortcutView)) return false;
-
-            DeepShortcutView sv = (DeepShortcutView) v.getParent();
-            sv.setWillDrawIcon(false);
-
-            // Move the icon to align with the center-top of the touch point
-            Point iconShift = new Point();
-            iconShift.x = mIconLastTouchPos.x - sv.getIconCenter().x;
-            iconShift.y = mIconLastTouchPos.y
-                    - mContext.getDeviceProfile()
-                    .getTaskbarProfile()
-                    .getIconSize();
-
-            ((TaskbarDragController) ActivityContext.lookupContext(
-                    v.getContext()).getDragController()).startDragOnLongClick(sv, iconShift);
-
-            return false;
-        }
-    }
-
-    /**
-     * Creates a factory function representing a single "split position" menu item ("Split left,"
-     * "Split right," or "Split top").
-     * @param position A SplitPositionOption representing whether we are splitting top, left, or
-     *                 right.
-     * @return A factory function to be used in populating the long-press menu.
-     */
-    SystemShortcut.Factory<BaseTaskbarContext> createSplitShortcutFactory(
-            SplitPositionOption position) {
-        return (context, itemInfo, originalView) -> new TaskbarSplitShortcut(context, itemInfo,
-                originalView, position, mAllowInitialSplitSelection);
     }
 
     /**
@@ -440,38 +342,15 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
     }
 
     /**
-     * if enableTaskbarUiThread() is enabled, taskbar info list can be cloned and shared to launcher
-     * on different thread. Thus we should clone() the list when its passed from
-     * {@link TaskbarModelCallbacks}.
-     */
-    public void setTaskbarInfoList(SparseArray<ItemInfo> info) {
-        if (enableTaskbarUiThread()) {
-            synchronized (mTaskbarInfoListLock) {
-                mTaskbarInfoList = info.clone();
-            }
-        } else {
-            mTaskbarInfoList = info;
-        }
-    }
-
-    @AnyThread
-    public SparseArray<ItemInfo> getTaskbarInfoList() {
-        if (enableTaskbarUiThread()) {
-            synchronized (mTaskbarInfoListLock) {
-                return mTaskbarInfoList.clone();
-            }
-        } else {
-            return mTaskbarInfoList.clone();
-        }
-    }
-
-    /**
      * Returns a stream of Multi Instance menu options if an app supports it.
      */
     Stream<SystemShortcut.Factory<BaseTaskbarContext>> getMultiInstanceMenuOptions() {
-        SystemShortcut.Factory<BaseTaskbarContext> f1 = createNewWindowShortcutFactory();
-        SystemShortcut.Factory<BaseTaskbarContext> f2 = createManageWindowsShortcutFactory();
-        return f1 != null ? Stream.of(f1, f2) : Stream.empty();
+        SystemShortcut.Factory<BaseTaskbarContext> newWindowFactory =
+                createNewWindowShortcutFactory();
+        if (Flags.enableTaskbarIconDesktopClicks()) {
+            return Stream.of(newWindowFactory);
+        }
+        return Stream.of(newWindowFactory, createManageWindowsShortcutFactory());
     }
 
     /**
@@ -495,13 +374,43 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
      */
     public SystemShortcut.Factory<BaseTaskbarContext> createManageWindowsShortcutFactory() {
         return (context, itemInfo, originalView) -> {
-            if (shouldShowMultiInstanceOptions(itemInfo)) {
-                mManageWindowsTaskbarShortcut = new ManageWindowsTaskbarShortcut<>(
-                        context, itemInfo, originalView, mControllers);
-                return mManageWindowsTaskbarShortcut;
+            if (!isAppRunning(itemInfo) || !shouldShowMultiInstanceOptions(itemInfo)) {
+                return null;
             }
-            return null;
+            mManageWindowsTaskbarShortcut = new ManageWindowsTaskbarShortcut<>(
+                    context, itemInfo, originalView, mControllers);
+            return mManageWindowsTaskbarShortcut;
         };
+    }
+
+    /**
+     * Toggle the multi-instance menu on and off for the given icon view.
+     */
+    public void toggleMultiInstanceMenu(View originalView) {
+        if (isManageWindowsViewOpen()) {
+            maybeCloseMultiInstanceMenu();
+            return;
+        }
+
+        Object tag = originalView.getTag();
+        ItemInfo itemInfo = null;
+
+        if (tag instanceof ItemInfo) {
+            itemInfo = (ItemInfo) tag;
+        } else if (tag instanceof SingleTask singleTask) {
+            itemInfo = singleTask.makeWorkspaceItem(mContext);
+        }
+
+        if (itemInfo == null) {
+            return;
+        }
+
+        if (mManageWindowsTaskbarShortcut != null) {
+            mManageWindowsTaskbarShortcut.closeMultiInstanceMenu();
+        }
+        mManageWindowsTaskbarShortcut = new ManageWindowsTaskbarShortcut<>(
+                mContext, itemInfo, originalView, mControllers);
+        mManageWindowsTaskbarShortcut.activate();
     }
 
     public boolean isManageWindowsViewOpen() {
@@ -518,8 +427,7 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
     @VisibleForTesting
     SystemShortcut.Factory<BaseTaskbarContext> createCloseAppTaskbarShortcutFactory() {
         return (context, itemInfo, originalView) -> {
-            if (mControllers.taskbarRecentAppsController.getTaskbarItemState(
-                    itemInfo).getRunningAppState() == BubbleTextView.RunningAppState.NOT_RUNNING) {
+            if (!isAppRunning(itemInfo)) {
                 return null;
             }
             return new CloseAppTaskbarShortcut<>(context, itemInfo, originalView, mControllers);
@@ -539,8 +447,15 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
                 && (itemInfo instanceof TaskItemInfo || itemInfo.container != CONTAINER_ALL_APPS);
     }
 
-    protected static boolean canPinAppWithContextMenu(TaskbarActivityContext context) {
-        return context.isTaskbarShowingDesktopTasks();
+    /**
+     * Determines whether the app is running or not.
+     *
+     * @return true if the app is running, false otherwise.
+     */
+    private boolean isAppRunning(ItemInfo itemInfo) {
+        return mControllers.taskbarRecentAppsController
+                .getTaskbarItemState(itemInfo)
+                .getRunningAppState() != BubbleTextView.RunningAppState.NOT_RUNNING;
     }
 
     /**
@@ -552,70 +467,23 @@ public class TaskbarPopupController implements TaskbarControllers.LoggableTaskba
         return enableOverflowButtonForTaskbarPinnedItems();
     }
 
+    private static SystemShortcut.Factory<BaseTaskbarContext> castFactory(
+            SystemShortcut.Factory factory) {
+        return (SystemShortcut.Factory<BaseTaskbarContext>) factory;
+    }
+
     /**
-     * A single menu item ("Split left," "Split right," or "Split top") that executes a split
-     * from the taskbar, as if the user performed a drag and drop split.
-     * Includes an onClick method that initiates the actual split.
+     * Class to provide additional long-press options in taskbar
+     * TODO (b/510028415) Temporary workaround until injectablePopupController is released
      */
-    private static class TaskbarSplitShortcut extends
-             SplitShortcut<BaseTaskbarContext> {
-         /**
-          * If {@code true}, clicking this shortcut will not attempt to start a split app directly,
-          * but be the first app in split selection mode
-          */
-         private final boolean mAllowInitialSplitSelection;
+    public static class TaskbarPopupShortcutFactoryProvider {
 
-         TaskbarSplitShortcut(BaseTaskbarContext context, ItemInfo itemInfo, View originalView,
-                SplitPositionOption position, boolean allowInitialSplitSelection) {
-             super(position.iconResId, position.textResId, context, itemInfo, originalView,
-                     position);
-             mAllowInitialSplitSelection = allowInitialSplitSelection;
-         }
+        @Inject
+        public TaskbarPopupShortcutFactoryProvider() { }
 
-        @Override
-        public void onClick(View view) {
-            // Add callbacks depending on what type of Taskbar context we're in (Taskbar or AllApps)
-            mTarget.onSplitScreenMenuButtonClicked();
-            AbstractFloatingView.closeAllOpenViews(mTarget);
-
-            // Depending on what app state we're in, we either want to initiate the split screen
-            // staging process or immediately launch a split with an existing app.
-            // - Initiate the split screen staging process
-             if (mAllowInitialSplitSelection) {
-                 super.onClick(view);
-                 return;
-             }
-
-            // - Immediately launch split with the running app
-            Pair<InstanceId, com.android.launcher3.logging.InstanceId> instanceIds =
-                    LogUtils.getShellShareableInstanceId();
-            mTarget.getStatsLogManager().logger()
-                    .withItemInfo(mItemInfo)
-                    .withInstanceId(instanceIds.second)
-                    .log(getLogEventForPosition(getPosition().stagePosition));
-
-            if (mItemInfo.itemType == LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT) {
-                WorkspaceItemInfo workspaceItemInfo = (WorkspaceItemInfo) mItemInfo;
-                SystemUiProxy.INSTANCE.get(mTarget).startShortcut(
-                        workspaceItemInfo.getIntent().getPackage(),
-                        workspaceItemInfo.getDeepShortcutId(),
-                        getPosition().stagePosition,
-                        null,
-                        workspaceItemInfo.user,
-                        instanceIds.first);
-            } else {
-                SystemUiProxy.INSTANCE.get(mTarget).startIntent(
-                        mTarget.getSystemService(LauncherApps.class).getMainActivityLaunchIntent(
-                                mItemInfo.getIntent().getComponent(),
-                                null,
-                                mItemInfo.user),
-                        mItemInfo.user.getIdentifier(),
-                        new Intent(),
-                        getPosition().stagePosition,
-                        null,
-                        instanceIds.first);
-            }
+        /** Returns additional shortcuts for taskbar popup */
+        public List<SystemShortcut.Factory<ActivityContext>> getSupportedShortcuts() {
+            return Collections.emptyList();
         }
     }
 }
-

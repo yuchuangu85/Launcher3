@@ -36,6 +36,8 @@ import com.android.quickstep.SystemUiProxy;
 import com.android.quickstep.util.MotionPauseDetector;
 import com.android.systemui.shared.system.InputMonitorCompat;
 
+import javax.annotation.Nullable;
+
 /**
  * Input consumer for two finger swipe actions for accessibility actions
  */
@@ -44,13 +46,15 @@ public class AccessibilityInputConsumer extends DelegateInputConsumer {
     private static final String TAG = "A11yInputConsumer";
 
     private final Context mContext;
-    private final VelocityTracker mVelocityTracker;
     private final MotionPauseDetector mMotionPauseDetector;
     private final RecentsAnimationDeviceState mDeviceState;
     private final RotationTouchHelper mRotationHelper;
 
     private final float mMinGestureDistance;
     private final float mMinFlingVelocity;
+
+    @Nullable
+    private VelocityTracker mVelocityTracker;
 
     private int mActivePointerId = -1;
     private float mDownY;
@@ -82,6 +86,9 @@ public class AccessibilityInputConsumer extends DelegateInputConsumer {
 
     @Override
     public void onMotionEvent(MotionEvent ev) {
+        if (mVelocityTracker == null) {
+            return;
+        }
         if (mState != STATE_DELEGATE_ACTIVE) {
             mVelocityTracker.addMovement(ev);
         }
@@ -145,9 +152,10 @@ public class AccessibilityInputConsumer extends DelegateInputConsumer {
                         }
                     }
                 }
-                // Follow through
+                // Fall through
             case ACTION_CANCEL: {
                 mVelocityTracker.recycle();
+                mVelocityTracker = null;
                 mMotionPauseDetector.clear();
                 break;
             }

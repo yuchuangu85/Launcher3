@@ -201,9 +201,11 @@ public abstract class BaseDragLayer<T extends Context & ActivityContext>
             return topView;
         }
 
-        for (TouchController controller : mControllers) {
-            if (controller.onControllerInterceptTouchEvent(ev)) {
-                return controller;
+        if (mControllers != null) {
+            for (TouchController controller : mControllers) {
+                if (controller.onControllerInterceptTouchEvent(ev)) {
+                    return controller;
+                }
             }
         }
         return null;
@@ -236,11 +238,13 @@ public abstract class BaseDragLayer<T extends Context & ActivityContext>
         View topView = AbstractFloatingView.getTopOpenViewWithType(mContainer,
                 AbstractFloatingView.TYPE_ACCESSIBLE);
         if (topView != null) {
-            if (child == topView) {
+            View resizeFrame = AbstractFloatingView.getOpenView(mContainer,
+                    AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME);
+            if (child == topView || child == resizeFrame) {
                 return super.onRequestSendAccessibilityEvent(child, event);
             }
             // Skip propagating onRequestSendAccessibilityEvent for all other children
-            // which are not topView
+            // which are not topView or resizeFrame
             return false;
         }
         return super.onRequestSendAccessibilityEvent(child, event);
@@ -253,6 +257,11 @@ public abstract class BaseDragLayer<T extends Context & ActivityContext>
         if (topView != null) {
             // Only add the top view as a child for accessibility when it is open
             addAccessibleChildToList(topView, childrenForAccessibility);
+            View resizeFrame = AbstractFloatingView.getOpenView(mContainer,
+                    AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME);
+            if (resizeFrame != null) {
+                addAccessibleChildToList(resizeFrame, childrenForAccessibility);
+            }
         } else {
             super.addChildrenForAccessibility(childrenForAccessibility);
         }
@@ -499,9 +508,22 @@ public abstract class BaseDragLayer<T extends Context & ActivityContext>
 
     @Override
     public void addFocusables(ArrayList<View> views, int direction, int focusableMode) {
-        View topView = AbstractFloatingView.getTopOpenView(mContainer);
+        AbstractFloatingView topView = AbstractFloatingView.getTopOpenView(mContainer);
         if (topView != null) {
-            topView.addFocusables(views, direction);
+            topView.addFocusables(views, direction, focusableMode);
+
+            // If both ActionPopup and AppWidgetResizeFrame are open, add focusables from the other
+            // one so the user can navigate between the resize frame and its popup menu.
+            AbstractFloatingView actionPopup = AbstractFloatingView.getOpenView(
+                    mContainer, AbstractFloatingView.TYPE_ACTION_POPUP);
+            AbstractFloatingView resizeFrame = AbstractFloatingView.getOpenView(
+                    mContainer, AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME);
+
+            if (topView == actionPopup && resizeFrame != null) {
+                resizeFrame.addFocusables(views, direction, focusableMode);
+            } else if (topView == resizeFrame && actionPopup != null) {
+                actionPopup.addFocusables(views, direction, focusableMode);
+            }
         } else {
             super.addFocusables(views, direction, focusableMode);
         }

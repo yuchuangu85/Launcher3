@@ -16,54 +16,88 @@
 
 package com.android.launcher3.widget
 
+import android.appwidget.AppWidgetEvent
 import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.util.SparseArray
+import android.widget.RemoteViews
+import androidx.annotation.AnyThread
+import androidx.annotation.VisibleForTesting
+import androidx.core.util.getOrPut
+import androidx.core.util.valueIterator
+import com.android.launcher3.Flags
 import com.android.launcher3.InvariantDeviceProfile
+import com.android.launcher3.R
 import com.android.launcher3.util.Executors
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.android.launcher3.util.LooperExecutor
-import java.util.concurrent.CopyOnWriteArraySet
+import com.android.launcher3.widget.ListenableAppWidgetHost.UpdateKey.CollectWidgetEvent
+import com.android.launcher3.widget.ListenableAppWidgetHost.UpdateKey.ProviderUpdate
+import com.android.launcher3.widget.ListenableAppWidgetHost.UpdateKey.ViewsUpdate
+import java.util.Collections
+import java.util.WeakHashMap
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executor
 
-open class ListenableAppWidgetHost(private val ctx: Context, hostId: Int) :
-    AppWidgetHost(ctx, hostId) {
+class ListenableAppWidgetHost(private val ctx: Context, hostId: Int) : AppWidgetHost(ctx, hostId) {
 
-    protected val holders = mutableListOf<LauncherWidgetHolder>()
-    private val updateDispatcher = CopyOnWriteArraySet<ProvidersUpdateDispatcher>()
+    private val widgetsEnabled = ctx.resources.getBoolean(R.bool.config_widgets_enabled)
+    private val listeners = SparseArray<HostListenerDelegate>()
 
-    override fun onProvidersChanged() {
+    val holders = mutableListOf<LauncherWidgetHolder>()
+
+    private val providersChangedRunnable = Runnable {
+        holders.forEach { holder ->
+            // Listeners might remove themselves from the list during the iteration.
+            // Creating a copy of the list to avoid exceptions for concurrent modification.
+            holder.providerChangedListeners.toList().forEach { it.notifyWidgetProvidersChanged() }
+        }
+    }
+
+    @VisibleForTesting(otherwise = VisibleForTesting.PROTECTED)
+    public override fun onProvidersChanged() {
         MAIN_EXECUTOR.execute {
-            holders.forEach { holder ->
-                // Listeners might remove themselves from the list during the iteration.
-                // Creating a copy of the list to avoid exceptions for concurrent modification.
-                holder.mProviderChangedListeners.toList().forEach {
-                    it.notifyWidgetProvidersChanged()
-                }
+            if (Flags.debounceWidgetProviderChanges()) {
+                // In certain situations, e.g. work profile added, many provider changes can happen
+                // in quick succession, which can saturate the threads uses by listeners. Debounce
+                // to avoid this.
+                MAIN_EXECUTOR.handler.removeCallbacks(providersChangedRunnable)
+                MAIN_EXECUTOR.handler.postDelayed(
+                    providersChangedRunnable,
+                    PROVIDERS_CHANGED_DEBOUNCE_MILLIS,
+                )
+            } else {
+                providersChangedRunnable.run()
             }
         }
     }
+
+    override fun startListening() {
+        if (widgetsEnabled) super.startListening()
+    }
+
+    override fun stopListening() {
+        super.stopListening()
+        MAIN_EXECUTOR.handler.removeCallbacks(providersChangedRunnable)
+    }
+
+    override fun allocateAppWidgetId(): Int =
+        if (widgetsEnabled) super.allocateAppWidgetId() else AppWidgetManager.INVALID_APPWIDGET_ID
 
     override fun onAppWidgetRemoved(appWidgetId: Int) {
         // Route the call via model thread, in case it comes while a loader-bind is in progress
         MODEL_EXECUTOR.execute {
             MAIN_EXECUTOR.execute {
-                holders.forEach { it.mAppWidgetRemovedCallback?.accept(appWidgetId) }
+                holders.forEach { it.appWidgetRemovedCallback?.accept(appWidgetId) }
             }
         }
     }
 
-    fun registerUpdateDispatcher(dispatcher: ProvidersUpdateDispatcher) {
-        updateDispatcher.add(dispatcher)
-    }
-
-    fun unregisterUpdateDispatcher(dispatcher: ProvidersUpdateDispatcher) {
-        updateDispatcher.remove(dispatcher)
-    }
-
     override fun onProviderChanged(appWidgetId: Int, appWidget: AppWidgetProviderInfo) {
         val info = LauncherAppWidgetProviderInfo.fromProviderInfo(ctx, appWidget)
-        updateDispatcher.forEach { it.dispatchUpdate(appWidgetId, info) }
         super.onProviderChanged(appWidgetId, info)
         // The super method updates the dimensions of the providerInfo. Update the
         // launcher spans accordingly.
@@ -76,7 +110,90 @@ open class ListenableAppWidgetHost(private val ctx: Context, hostId: Int) :
         fun notifyWidgetProvidersChanged()
     }
 
+    override fun deleteAppWidgetId(appWidgetId: Int) {
+        super.deleteAppWidgetId(appWidgetId)
+        synchronized(listeners) { listeners.remove(appWidgetId) }
+    }
+
+    /** Returns the listener delegate for [appWidgetId] or adds one if not already present */
+    fun getListenerDelegate(appWidgetId: Int): HostListenerDelegate {
+        synchronized(listeners) {
+            return listeners.getOrPut(appWidgetId) {
+                HostListenerDelegate(appWidgetId, MAIN_EXECUTOR).also {
+                    setListener(appWidgetId, it)
+                }
+            }
+        }
+    }
+
+    fun clearUpdateHandler(handler: UpdateHandler) {
+        synchronized(listeners) {
+            listeners.valueIterator().forEach { it.removeUpdateHandler(handler) }
+        }
+    }
+
+    /** Class indicating widget update event corresponding to the data [T] */
+    sealed class UpdateKey<T>(val action: AppWidgetHostListener.(T) -> Unit) {
+        data object ProviderUpdate : UpdateKey<AppWidgetProviderInfo?>({ onUpdateProviderInfo(it) })
+
+        data object ViewsUpdate : UpdateKey<RemoteViews?>({ updateAppWidget(it) })
+
+        data object CollectWidgetEvent :
+            UpdateKey<AppWidgetEvent.Builder>({ it.merge(collectWidgetEvent()) })
+    }
+
+    interface UpdateHandler {
+        fun <T> onWidgetUpdate(widgetId: Int, key: UpdateKey<T>, data: T)
+    }
+
+    class HostListenerDelegate(val widgetId: Int, val executor: Executor) : AppWidgetHostListener {
+
+        // Static listeners should use a set that is backed by WeakHashMap to avoid memory leak
+        private val listeningHolders: MutableSet<UpdateHandler> =
+            Collections.newSetFromMap(WeakHashMap())
+
+        @Volatile private var remoteViews: RemoteViews? = null
+
+        fun addUpdateHandler(holder: UpdateHandler): RemoteViews? {
+            executor.execute { listeningHolders.add(holder) }
+            return remoteViews
+        }
+
+        fun removeUpdateHandler(holder: UpdateHandler) = executor.execute {
+            listeningHolders.remove(holder)
+        }
+
+        @AnyThread
+        override fun onUpdateProviderInfo(info: AppWidgetProviderInfo?) {
+            remoteViews = null
+            executeOnExecutor(ProviderUpdate, info)
+        }
+
+        @AnyThread
+        override fun updateAppWidget(views: RemoteViews?) {
+            remoteViews = views
+            executeOnExecutor(ViewsUpdate, views)
+        }
+
+        override fun collectWidgetEvent(): AppWidgetEvent? {
+            if (!com.android.launcher3.mx.compat.WidgetFlagsCompat.isEngagementMetricsEnabled()) return null
+
+            val future = CompletableFuture<AppWidgetEvent?>()
+            executor.execute {
+                val event = AppWidgetEvent.Builder()
+                listeningHolders.forEach { it.onWidgetUpdate(widgetId, CollectWidgetEvent, event) }
+                future.complete(if (event.isEmpty()) null else event.build())
+            }
+            return runCatching { future.get() }.getOrNull()
+        }
+
+        private inline fun <T> executeOnExecutor(key: UpdateKey<T>, data: T) {
+            executor.execute { listeningHolders.forEach { it.onWidgetUpdate(widgetId, key, data) } }
+        }
+    }
+
     companion object {
+        private const val PROVIDERS_CHANGED_DEBOUNCE_MILLIS = 1000L
 
         @JvmStatic val widgetHolderExecutor: LooperExecutor = Executors.UI_HELPER_EXECUTOR
     }

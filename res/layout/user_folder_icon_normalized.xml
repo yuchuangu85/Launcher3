@@ -33,6 +33,7 @@
         android:layout_width="match_parent"
         android:layout_height="@dimen/folder_footer_height_default"
         android:clipChildren="false"
+        android:clipToPadding="false"
         android:orientation="horizontal"
         android:paddingLeft="@dimen/folder_footer_horiz_padding"
         android:paddingRight="@dimen/folder_footer_horiz_padding">

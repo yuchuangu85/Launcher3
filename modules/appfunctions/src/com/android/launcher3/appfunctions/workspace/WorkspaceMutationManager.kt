@@ -16,15 +16,23 @@
 
 package com.android.launcher3.appfunctions.workspace
 
+import com.android.launcher3.appfunctions.debug.AppFunctionLogbook
 import com.android.launcher3.appfunctions.workspace.WorkspaceAppFunctions.Proof
+import com.android.launcher3.appfunctions.workspace.validators.AddItemValidator
+import com.android.launcher3.appfunctions.workspace.validators.CreateFolderValidator
+import com.android.launcher3.appfunctions.workspace.validators.MoveItemValidator
 import com.android.launcher3.appfunctions.workspace.validators.RemoveItemValidator
+import com.android.launcher3.appfunctions.workspace.validators.RemoveScreenValidator
+import com.android.launcher3.appfunctions.workspace.validators.SelectorValidator
 import com.android.launcher3.appfunctions.workspace.validators.ValidationResult
 
-/**
- * Manages workspace mutations by validating requests before execution.
- */
-class WorkspaceMutationManager(private val repository: WorkspaceRepository) {
-
+/** Manages workspace mutations by validating requests before execution. */
+class WorkspaceMutationManager(
+    private val repository: WorkspaceRepository,
+    private val transactionFactory: WorkspaceTransactionFactory,
+    private val logbook: AppFunctionLogbook,
+    private val workspaceReloader: WorkspaceReloader,
+) {
     /**
      * Executes a remove item operation after validation.
      *
@@ -32,37 +40,129 @@ class WorkspaceMutationManager(private val repository: WorkspaceRepository) {
      * @return [WorkspaceUpdateResult] indicating success or failure.
      */
     suspend fun removeItem(params: RemoveItemParamsSpec): WorkspaceUpdateResult {
-        val validator = RemoveItemValidator(params, repository)
+        logbook.log(TAG, "Executing removeItem with params: $params")
+        return executeMutation(
+            validator = RemoveItemValidator(params, repository),
+            executeTransaction = {
+                transactionFactory.createRemoveItemTransaction(params).execute()
+            },
+            successMessage = "Item removed",
+            proof = Proof.REMOVE_ITEM_PROOF,
+        )
+    }
+
+    /**
+     * Executes a move item operation after validation.
+     *
+     * @param params Parameters for the move operation.
+     * @return [WorkspaceUpdateResult] indicating success or failure.
+     */
+    suspend fun moveItem(params: MoveItemParamsSpec): WorkspaceUpdateResult {
+        logbook.log(TAG, "Executing moveItem with params: $params")
+        return executeMutation(
+            validator = MoveItemValidator(params, repository),
+            executeTransaction = { transactionFactory.createMoveItemTransaction(params).execute() },
+            successMessage = "Item moved",
+            proof = Proof.MOVE_ITEM_PROOF,
+        )
+    }
+
+    /**
+     * Executes an add item operation after validation.
+     *
+     * @param params Parameters for the add operation.
+     * @return [WorkspaceUpdateResult] indicating success or failure.
+     */
+    suspend fun addItem(params: AddItemParamsSpec): WorkspaceUpdateResult {
+        logbook.log(TAG, "Executing addItem with params: $params")
+        return executeMutation(
+            validator = AddItemValidator(params, repository),
+            executeTransaction = { transactionFactory.createAddItemTransaction(params).execute() },
+            successMessage = "Item added",
+            proof = Proof.ADD_ITEM_PROOF,
+        )
+    }
+
+    /**
+     * Executes a remove screen operation after validation.
+     *
+     * @param screenIndex Index of screen to remove.
+     * @return [WorkspaceUpdateResult] indicating success or failure.
+     */
+    suspend fun removeScreen(screenIndex: Int): WorkspaceUpdateResult {
+        logbook.log(TAG, "Executing removeScreen for index: $screenIndex")
+        return executeMutation(
+            validator = RemoveScreenValidator(screenIndex, repository),
+            executeTransaction = {
+                transactionFactory.createRemoveScreenTransaction(screenIndex).execute()
+            },
+            successMessage = "Screen removed",
+            proof = Proof.REMOVE_SCREEN_PROOF,
+        )
+    }
+
+    /**
+     * Executes a create folder operation after validation.
+     *
+     * @param params Parameters for the create folder operation.
+     * @return [WorkspaceUpdateResult] indicating success or failure.
+     */
+    suspend fun createFolder(params: CreateFolderParamsSpec): WorkspaceUpdateResult {
+        logbook.log(TAG, "Executing createFolder with params: $params")
+        return executeMutation(
+            validator = CreateFolderValidator(params, repository),
+            executeTransaction = {
+                transactionFactory.createCreateFolderTransaction(params).execute()
+            },
+            successMessage = "Folder created",
+            proof = Proof.CREATE_FOLDER_PROOF,
+        )
+    }
+
+    private suspend fun executeMutation(
+        validator: SelectorValidator,
+        executeTransaction: suspend () -> WorkspaceSpec,
+        successMessage: String,
+        proof: Proof,
+    ): WorkspaceUpdateResult {
+        logbook.log(TAG, "Validating mutation...")
         return when (val validationResult = validator.validate()) {
             is ValidationResult.Valid -> {
-                val newWorkspace = repository.newTransaction()
-                    .removeItem(params)
-                    .commit()
+                logbook.log(TAG, "Validation successful, executing transaction")
+                val beforeWorkspace = repository.getWorkspace()
+                val afterWorkspace = try {
+                    val after = executeTransaction()
+                    workspaceReloader.reload()
+                    after
+                } catch (e: Exception) {
+                    logbook.log(TAG, "Transaction failed: ${e.message}")
+                    throw ErrorCode(ErrorCode.PROVIDER_ERROR)
+                        .toAppFunctionException(e.message ?: "Unknown error")
+                }
 
-        // TODO b/494314201: add diffing logic
-        // TODO b/493993708: replace any dummy data with real implementation
+                val diffString = WorkspaceDiff.diff(beforeWorkspace, afterWorkspace)
+
+                // TODO b/493993708: replace any dummy data with real implementation
                 WorkspaceUpdateResult(
                     success = true,
-                    message = "Item removed",
-                    changes = "Removed item ${params.item}",
+                    message = successMessage,
+                    changes = diffString,
                     errorCode = null,
                     resolvedItemIdentifier = null,
                     resolutionDetails = null,
-                    proof = Proof.REMOVE_ITEM_PROOF
+                    proof = proof,
                 )
             }
 
             is ValidationResult.Invalid -> {
-                WorkspaceUpdateResult(
-                    success = false,
-                    message = validationResult.message,
-                    changes = null,
-                    errorCode = validationResult.errorCode,
-                    resolvedItemIdentifier = null,
-                    resolutionDetails = validationResult.resolutionDetails,
-                    proof = Proof.REMOVE_ITEM_PROOF
-                )
+                logbook.log(TAG, "Validation failed: ${validationResult.message}")
+                throw requireNotNull(validationResult.errorCode)
+                    .toAppFunctionException(validationResult.message)
             }
         }
+    }
+
+    companion object {
+        private const val TAG = "WorkspaceMutationManager"
     }
 }

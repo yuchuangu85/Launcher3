@@ -5,4 +5,7 @@
 <resources>
     <dimen name="drag_zone_bubble_fold">140dp</dimen>
     <dimen name="drag_zone_bubble_tablet">200dp</dimen>
+    <dimen name="floating_dismiss_background_size">96dp</dimen>
+    <dimen name="floating_dismiss_icon_size">32dp</dimen>
+    <dimen name="desktop_windowing_freeform_rounded_corner_radius">16dp</dimen>
 </resources>

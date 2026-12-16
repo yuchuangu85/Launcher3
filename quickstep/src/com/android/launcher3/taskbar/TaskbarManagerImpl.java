@@ -21,9 +21,13 @@ import static android.view.WindowManager.LayoutParams.TYPE_NAVIGATION_BAR_PANEL;
 
 import static com.android.launcher3.BaseActivity.EVENT_DESTROYED;
 import static com.android.launcher3.Flags.enableGrowthNudge;
-import static com.android.launcher3.LauncherPrefs.TASKBAR_PINNING;
+import static com.android.launcher3.OverviewFlags.enableEnforceMainThreadRecents;
+import static com.android.launcher3.LauncherPrefs.TASKBAR_PINNING_IN_DESKTOP_FIRST_FULLSCREEN_MODE;
+import static com.android.launcher3.LauncherPrefs.TASKBAR_PINNING_IN_TOUCH_FIRST_MODE;
 import static com.android.launcher3.LauncherPrefs.TASKBAR_PINNING_IN_DESKTOP_MODE;
-import static com.android.launcher3.LauncherPrefs.TASKBAR_PINNING_KEY;
+import static com.android.launcher3.LauncherPrefs.TASKBAR_PINNING_DESKTOP_MODE_KEY;
+import static com.android.launcher3.LauncherPrefs.TASKBAR_PINNING_IN_DESKTOP_FIRST_FULLSCREEN_MODE_KEY;
+import static com.android.launcher3.LauncherPrefs.TASKBAR_PINNING_IN_TOUCH_FIRST_MODE_KEY;
 import static com.android.launcher3.display.LauncherDisplayInfo.getChangeFlagsString;
 import static com.android.launcher3.statehandlers.DesktopVisibilityController.INACTIVE_DESK_ID;
 import static com.android.launcher3.taskbar.growth.GrowthConstants.BROADCAST_SHOW_NUDGE;
@@ -34,6 +38,9 @@ import static com.android.launcher3.util.FlagDebugUtils.formatFlagChange;
 import static com.android.launcher3.util.SimpleBroadcastReceiver.actionsFilter;
 import static com.android.quickstep.dagger.SysUIConnectionComponentKt.CONNECTION_CLEANER;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_NAVIGATION_BAR_DISABLED;
+import static com.android.window.flags.Flags.enableDesktopTaskbarInFullscreenMode;
+import static com.android.window.flags.Flags.hide3buttonNavOnExternalDisplay;
+import static com.android.window.flags.Flags.newAppWindowAnimationsFullOpacity;
 
 import static java.util.Objects.requireNonNull;
 
@@ -62,7 +69,10 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
+import com.android.app.displaylib.PerDisplayRepository;
+import com.android.cuebar.data.AmbientCueRepository;
 import com.android.internal.util.ToBooleanFunction;
+import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.ActivityInteractor;
 import com.android.launcher3.AsyncAnimatorPlaybackController;
 import com.android.launcher3.DeviceProfile;
@@ -72,13 +82,17 @@ import com.android.launcher3.LauncherInteractor;
 import com.android.launcher3.LauncherPrefChangeListener;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
+import com.android.launcher3.Utilities;
 import com.android.launcher3.anim.AnimatorListeners;
 import com.android.launcher3.concurrent.annotations.TaskbarUi;
 import com.android.launcher3.dagger.ApplicationContext;
+import com.android.launcher3.dagger.PerDisplayComponent;
+import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.statehandlers.DesktopVisibilityController;
 import com.android.launcher3.statehandlers.DesktopVisibilityController.DesktopVisibilityListener;
 import com.android.launcher3.statemanager.StatefulActivity;
 import com.android.launcher3.taskbar.TaskbarNavButtonController.TaskbarNavButtonCallbacks;
+import com.android.launcher3.taskbar.customization.TaskbarFeatureEvaluator;
 import com.android.launcher3.taskbar.unfold.NonDestroyableScopedUnfoldTransitionProgressProvider;
 import com.android.launcher3.util.ListenableStream;
 import com.android.launcher3.util.LockedUserState;
@@ -93,15 +107,14 @@ import com.android.quickstep.AllAppsActionManager;
 import com.android.quickstep.BaseContainerInterface;
 import com.android.quickstep.DisplayModel;
 import com.android.quickstep.OverviewComponentObserver;
-import com.android.quickstep.RecentsActivity;
 import com.android.quickstep.SystemUiProxy;
-import com.android.quickstep.cuebar.data.repository.AmbientCueRepository;
+import com.android.quickstep.cuebar.data.repository.AmbientCueRepositoryImpl;
 import com.android.quickstep.dagger.SysUIConnectionSingleton;
+import com.android.quickstep.util.ActiveTrackpadList;
 import com.android.quickstep.util.ContextualSearchInvoker;
 import com.android.quickstep.util.SystemUiFlagUtils;
 import com.android.quickstep.views.RecentsViewContainer;
-import com.android.quickstep.views.RecentsViewContainerInteractor;
-import com.android.quickstep.window.RecentsWindowManager;
+import com.android.quickstep.window.RecentsSurfaceManager;
 import com.android.systemui.shared.statusbar.phone.BarTransitions;
 import com.android.systemui.shared.system.ActivityManagerWrapper;
 import com.android.systemui.shared.system.QuickStepContract;
@@ -138,12 +151,17 @@ public class TaskbarManagerImpl {
     private static final Uri NAV_BAR_KIDS_MODE = Settings.Secure.getUriFor(
             Settings.Secure.NAV_BAR_KIDS_MODE);
 
+    private static final Uri EXTERNAL_DISPLAY_NAVBAR_MODE = Settings.Secure.getUriFor(
+            Settings.Secure.EXTERNAL_DISPLAY_NAVBAR_MODE);
+
     private final Context mBaseContext;
     private final int mPrimaryDisplayId;
     private final TaskbarNavButtonCallbacks mNavCallbacks;
+    private final RecentsViewContainerInteractor.Factory mInteractorFactory;
     private final PostUnlockObject<InvariantDeviceProfile> mUnlockedIDP;
     private final ActivityManagerWrapper mActivityManagerWrapper;
     private final DesktopState mDesktopState;
+    private final TaskbarIconPositionLocator mTaskbarIconPositionLocator;
 
     // TODO: Remove this during the connected displays lifecycle refactor.
     private final PerDisplayTaskbarResource mPrimaryResource;
@@ -162,6 +180,8 @@ public class TaskbarManagerImpl {
             new NonDestroyableScopedUnfoldTransitionProgressProvider();
 
     private final DisplayModel<PerDisplayTaskbarResource> mResources;
+    private final PerDisplayRepository<PerDisplayComponent> mPerDisplayComponentRepo;
+    private final PerDisplayRepository<TaskbarFeatureEvaluator> mTaskbarFeatureEvaluatorRepo;
 
     private @Nullable ActivityInteractor mActivityInteractor;
     private @Nullable RecentsViewContainerInteractor mRecentsViewContainerInteractor;
@@ -190,6 +210,11 @@ public class TaskbarManagerImpl {
                             if (tac != null) {
                                 tac.getControllers().taskbarStashController
                                         .updateFlagForDesktopModeOnCD(/* fromInit= */ false);
+                                // Ensure UI controller reflects initial desk state
+                                if (resource.getDisplayId() == mPrimaryDisplayId
+                                        && tac.getControllers() != null) {
+                                    tac.getControllers().uiController.refreshResumedState();
+                                }
                             }
                         });
                     });
@@ -211,11 +236,39 @@ public class TaskbarManagerImpl {
 
                     if (newActiveDesk == INACTIVE_DESK_ID || oldActiveDesk == INACTIVE_DESK_ID) {
                         TaskbarControllers controllers = taskbarActivityContext.getControllers();
+
+                        // Secondary display launcher is not always resumed when desk is deactivated
+                        // so update the launcher flag here.
+                        boolean isOnHomeScreen = controllers.uiController.isOnHomeScreen();
+                        if (newActiveDesk == INACTIVE_DESK_ID && isOnHomeScreen) {
+                            resource.getTaskbar().updateStashControllerLauncherStateFlag(
+                                    /* enabled= */ true);
+                        }
+
                         controllers.taskbarStashController.updateFlagForDesktopModeOnCD(
                                 /* fromInit= */ false);
 
-                        // Only Handles Special Exit Cases for Desktop Mode Taskbar Recreation.
-                        if (!taskbarActivityContext.showDesktopTaskbarForFreeformDisplay()) {
+                        // Notify the UI controller that the desk state changed so it can
+                        // re-evaluate FLAG_VISIBLE_BEHIND_DESKTOP
+                        if (resource.getDisplayId() == mPrimaryDisplayId
+                                && taskbarActivityContext.shouldShowHomeBehindDesktop()) {
+                            controllers.uiController.refreshResumedState();
+                        }
+                        if (taskbarActivityContext.showDesktopTaskbarForFreeformDisplay()) {
+                            // When home is shown behind desktop, taskbar launcher state controller
+                            // uses home visibility state (e.g. whether home is shown behind desktop
+                            // windows, and whether state is considered to be in-app) to determine
+                            // whether to use "fullscreen" pinning pref. If home is not shown behind
+                            // desktop, home visibility state alone is insufficient which autostash
+                            // pref needs to be used - in this case desktop mode state change may
+                            // impact stashing.
+                            if (enableDesktopTaskbarInFullscreenMode()
+                                    && !taskbarActivityContext.shouldShowHomeBehindDesktop()) {
+                                controllers.taskbarStashController
+                                        .updateStashStateForDesktopTaskbar(/* applyState= */ true);
+                            }
+                        } else {
+                            // Only Handles Special Exit Cases for Desktop Mode Taskbar Recreation.
                             int recreateDuration = taskbarActivityContext.getResources().getInteger(
                                     R.integer.to_desktop_animation_duration_ms);
                             AnimatorSet animatorSet = taskbarActivityContext.onDestroyAnimation(
@@ -253,7 +306,9 @@ public class TaskbarManagerImpl {
                 }
                 debugTaskbarManager("onActivityDestroyed: unregistering callbacks", displayId);
                 removeActivityCallbacksAndListeners();
-                if (mActivityInteractor.isActivitySameObj(mRecentsViewContainerInteractor)) {
+                if (mRecentsViewContainerInteractor != null
+                        && mRecentsViewContainerInteractor.isSameContainer(mActivityInteractor)) {
+                    mRecentsViewContainerInteractor.onDestroy();
                     mRecentsViewContainerInteractor = null;
                 }
             }
@@ -261,13 +316,16 @@ public class TaskbarManagerImpl {
             TaskbarActivityContext taskbar = getTaskbarForDisplay(displayId);
             if (taskbar != null) {
                 debugTaskbarManager("onActivityDestroyed: setting taskbarUIController", displayId);
-                setUiController(taskbar, TaskbarUIController.DEFAULT);
+                setUiController(taskbar, new TaskbarUIController());
             } else {
                 debugTaskbarManager("onActivityDestroyed: taskbar is null!", displayId);
             }
             mUnfoldProgressProvider.setSourceProvider(null);
         }
     };
+
+    private final WeakTaskbarProvider mWeakTaskbarProvider =
+            new WeakTaskbarProvider(new WeakReference<>(this));
 
     /**
      * This constructor will be called on TaskbarUI thread via TaskbarManagerImplWrapper.
@@ -279,6 +337,7 @@ public class TaskbarManagerImpl {
             @ApplicationContext Context context,
             AllAppsActionManager allAppsActionManager,
             TaskbarNavButtonCallbacks navCallbacks,
+            RecentsViewContainerInteractor.Factory interactorFactory,
             DisplayModel.Factory<PerDisplayTaskbarResource> displayModelFactory,
             @TaskbarUi CoroutineDispatcher dispatcher,
             DesktopVisibilityController desktopVisibilityController,
@@ -289,17 +348,23 @@ public class TaskbarManagerImpl {
             PostUnlockObject<InvariantDeviceProfile> unlockedIdp,
             @Named(CONNECTION_CLEANER) ThreadSafeRunnableList cleanupTasks,
             ActivityManagerWrapper activityManagerWrapper,
-            DesktopState desktopState) {
+            DesktopState desktopState,
+            PerDisplayRepository<PerDisplayComponent> perDisplayComponentRepo,
+            ActiveTrackpadList activeTrackpadList,
+            PerDisplayRepository<TaskbarFeatureEvaluator> taskbarFeatureEvaluatorRepo) {
         Preconditions.assertTaskbarUiThread();
         mBaseContext = context;
         mPrimaryDisplayId = mBaseContext.getDisplayId();
         mAllAppsActionManager = allAppsActionManager;
         mNavCallbacks = navCallbacks;
+        mInteractorFactory = interactorFactory;
         mDisplayManager = mBaseContext.getSystemService(DisplayManager.class);
         mSystemUiProxy = systemUiProxy;
         mUnlockedIDP = unlockedIdp;
         mActivityManagerWrapper = activityManagerWrapper;
         mDesktopState = desktopState;
+        mPerDisplayComponentRepo = perDisplayComponentRepo;
+        mTaskbarFeatureEvaluatorRepo = taskbarFeatureEvaluatorRepo;
 
         // Only initialize this context when the user is truly locked. Thus, check unlock state
         // separately from mUserUnlocked, which starts at false until TIS calls onUserUnlocked().
@@ -318,18 +383,37 @@ public class TaskbarManagerImpl {
         cleanupTasks.addCloseable(getTaskbarUiThread(), mResources);
 
         LauncherPrefChangeListener prefChangeListener = key -> {
-            if (TASKBAR_PINNING_KEY.equals(key)) {
+            if (TASKBAR_PINNING_IN_TOUCH_FIRST_MODE_KEY.equals(key)) {
                 getTaskbarUiThread().execute(this::recreateTaskbars);
+            } else if (TASKBAR_PINNING_DESKTOP_MODE_KEY.equals(key)
+                    || TASKBAR_PINNING_IN_DESKTOP_FIRST_FULLSCREEN_MODE_KEY.equals(key)) {
+                getTaskbarUiThread().execute(this::onDesktopTaskbarPinningPrefChanged);
             }
         };
-        launcherPrefs.addListener(
-                prefChangeListener,
-                TASKBAR_PINNING,
-                TASKBAR_PINNING_IN_DESKTOP_MODE);
+        launcherPrefs.addListener(prefChangeListener, TASKBAR_PINNING_IN_TOUCH_FIRST_MODE,
+                TASKBAR_PINNING_IN_DESKTOP_MODE, TASKBAR_PINNING_IN_DESKTOP_FIRST_FULLSCREEN_MODE);
 
-        cleanupTasks.addCloseable(getTaskbarUiThread(), () -> launcherPrefs.removeListener(
-                prefChangeListener,
-                TASKBAR_PINNING, TASKBAR_PINNING_IN_DESKTOP_MODE));
+        cleanupTasks.addCloseable(getTaskbarUiThread(),
+                () -> launcherPrefs.removeListener(prefChangeListener,
+                        TASKBAR_PINNING_IN_TOUCH_FIRST_MODE, TASKBAR_PINNING_IN_DESKTOP_MODE,
+                        TASKBAR_PINNING_IN_DESKTOP_FIRST_FULLSCREEN_MODE));
+
+        if (hide3buttonNavOnExternalDisplay()) {
+            var externalDisplayNavbarModeSafeCloseable =
+                    settingsCache
+                            .getListenableRef(EXTERNAL_DISPLAY_NAVBAR_MODE)
+                            .forEach(
+                                    getTaskbarUiThread(),
+                                    this::onExternalDisplayNavbarModeChanged);
+            cleanupTasks.addCloseable(getTaskbarUiThread(), externalDisplayNavbarModeSafeCloseable);
+            cleanupTasks.addCloseable(
+                    getTaskbarUiThread(),
+                    activeTrackpadList
+                            .getConnected()
+                            .forEach(
+                                    getTaskbarUiThread(),
+                                    this::onExternalDisplayNavbarModeChanged));
+        }
 
         desktopVisibilityController.registerDesktopVisibilityListener(mDesktopVisibilityListener);
         cleanupTasks.addTask(getTaskbarUiThread(), () -> desktopVisibilityController
@@ -381,8 +465,10 @@ public class TaskbarManagerImpl {
                 // The change listener is called on main thread
                 getTaskbarUiThread().execute(() -> {
                     var activityContext = getTaskbarForDisplay(mPrimaryDisplayId);
+
                     if (activityContext != null && activityContext.getDeviceProfile()
                             != idp.getDeviceProfile(mPrimaryResource.getWindowContext())) {
+
                         recreateTaskbars();
                     }
                 });
@@ -393,10 +479,23 @@ public class TaskbarManagerImpl {
             return () -> idp.removeOnChangeListener(changeListener);
         });
         cleanupTasks.addCloseable(getTaskbarUiThread(), mUnlockedIDP);
+        if (newAppWindowAnimationsFullOpacity()) {
+            mTaskbarIconPositionLocator =
+                    new TaskbarIconPositionLocator(mSystemUiProxy, mWeakTaskbarProvider);
+            mTaskbarIconPositionLocator.registerForSysUi();
+        } else {
+            mTaskbarIconPositionLocator = null;
+        }
         mPrimaryResource.debugMsg("TaskbarManager created");
 
         cleanupTasks.addTask(getTaskbarUiThread(), () -> {
             mPrimaryResource.debugMsg("TaskbarManager#destroy()");
+            if (mTaskbarIconPositionLocator != null) {
+                mTaskbarIconPositionLocator.unregisterForSysUi();
+            }
+            if (mRecentsViewContainerInteractor != null) {
+                mRecentsViewContainerInteractor.onDestroy();
+            }
             mRecentsViewContainerInteractor = null;
             if (mBootAppContext != null) {
                 mBootAppContext.onDestroy();
@@ -429,8 +528,7 @@ public class TaskbarManagerImpl {
                 return null;
             }
 
-            if (!DesktopExperienceFlags.ENABLE_SYS_DECORS_CALLBACKS_VIA_WM.isTrue()
-                    && !wm.shouldShowSystemDecors(displayId)) {
+            if (!wm.shouldShowSystemDecors(displayId)) {
                 debugTaskbarManager(
                         "initPerDisplayResource: shouldShowSystemDecors="
                                 + wm.shouldShowSystemDecors(displayId), displayId);
@@ -456,6 +554,7 @@ public class TaskbarManagerImpl {
                 displayId,
                 navButtonController,
                 isExternalDisplay,
+                mSystemUiProxy,
                 this::onDisplayConfigurationChanged);
 
         debugTaskbarManager("initPerDisplayResource: addRecreationListener!", displayId);
@@ -480,6 +579,36 @@ public class TaskbarManagerImpl {
                 recreateTaskbarForDisplay(resource, 0, "onSettingChanged");
             }
         });
+        return Unit.INSTANCE;
+    }
+
+    private void onDesktopTaskbarPinningPrefChanged() {
+        mResources.forEach(resource -> {
+            TaskbarActivityContext taskbar = resource.getTaskbar();
+            if (taskbar != null) {
+                taskbar.getControllers().taskbarStashController
+                        .updateStashStateForDesktopTaskbar(/* applyState= */ true);
+            }
+        });
+    }
+
+    private Unit onExternalDisplayNavbarModeChanged(boolean newValue) {
+        mResources.forEach(
+                resource -> {
+                    if (resource.isExternalDisplay()) {
+                        resource.debugMsg("onExternalDisplayNavbarModeChanged");
+                        // Calling recreateTaskbarForDisplay directly would recreate
+                        // TaskbarActivityContext using DisplayController's stale cached
+                        // LauncherDisplayInfo. Instead, we notify DisplayController of the config
+                        // change and the PerDisplayTaskbarResource will invoke
+                        // recreateTaskbarForDisplay with the updated NavigationMode accordingly.
+                        DisplayController displayController =
+                                DisplayController.INSTANCE.get(mBaseContext);
+                        if (displayController != null) {
+                            displayController.notifyConfigChange(resource.getDisplayId());
+                        }
+                    }
+                });
         return Unit.INSTANCE;
     }
 
@@ -603,6 +732,11 @@ public class TaskbarManagerImpl {
             return;
         }
         removeActivityCallbacksAndListeners();
+        if (mRecentsViewContainerInteractor != null
+                && mRecentsViewContainerInteractor.isSameContainer(mActivityInteractor)) {
+            mRecentsViewContainerInteractor.onDestroy();
+            mRecentsViewContainerInteractor = null;
+        }
         mActivityInteractor = activityInteractor;
         updateTaskbarsVisibility();
         mPrimaryResource.debugMsg(
@@ -612,10 +746,10 @@ public class TaskbarManagerImpl {
         mUnfoldProgressProvider.setSourceProvider(
                 mActivityInteractor.getUnfoldTransitionProvider());
 
-        RecentsViewContainerInteractor recentsViewContainer =
+        RecentsViewContainerInteractor recentsViewContainerInteractor =
                 activityInteractor.getRecentsViewContainerInteractor();
-        if (recentsViewContainer != null) {
-            setRecentsViewContainerInteractor(recentsViewContainer);
+        if (recentsViewContainerInteractor != null) {
+            setRecentsViewContainerInteractor(recentsViewContainerInteractor);
         }
     }
 
@@ -624,21 +758,24 @@ public class TaskbarManagerImpl {
      */
     public void setRecentsViewContainerInteractor(
             @NonNull RecentsViewContainerInteractor recentsViewContainerInteractor) {
-        mPrimaryResource.debugMsg("setRecentsViewContainer");
+        mPrimaryResource.debugMsg("setRecentsViewContainerInteractor");
         if (mRecentsViewContainerInteractor == recentsViewContainerInteractor) {
             return;
         }
-        if (mActivityInteractor != null
-                && mActivityInteractor.isActivitySameObj(mRecentsViewContainerInteractor)) {
-            // When switching to RecentsWindowManager (not an Activity), the old mActivity is not
+        if (mActivityInteractor != null && mRecentsViewContainerInteractor != null
+                && mRecentsViewContainerInteractor.isSameContainer(mActivityInteractor)) {
+            // When switching to RecentsSurfaceManager (not an Activity), the old mActivity is not
             // destroyed, nor is there a new Activity to replace it. Thus if we don't clear it here,
             // it will not get re-set properly if we return to the Activity (e.g. NexusLauncher).
             mActivityOnDestroyCallback.run();
         }
+        if (mRecentsViewContainerInteractor != null) {
+            mRecentsViewContainerInteractor.onDestroy();
+        }
         mRecentsViewContainerInteractor = recentsViewContainerInteractor;
         TaskbarActivityContext taskbar = getCurrentActivityContext();
         if (taskbar != null) {
-            setUiController(taskbar, createTaskbarUIControllerForRecentsViewContainer(
+            setUiController(taskbar, createTaskbarUIControllerForRecentsViewContainerInteractor(
                     mRecentsViewContainerInteractor, mPrimaryDisplayId));
         }
     }
@@ -656,44 +793,54 @@ public class TaskbarManagerImpl {
         }
     }
 
-    /** Creates a {@link TaskbarUIController} to use with non default displays. */
+    /**
+     * Creates a {@link TaskbarUIController} to use with non default displays.
+     *
+     * <p>Note: We construct {@link FallbackTaskbarUIController} with only the display ID to defer
+     * querying the Recents container to the main thread. The Recents window context must be
+     * created on the main thread; performing the container lookup immediately on this background
+     * {@code TASKBAR_UI_THREAD} would trigger a CalledFromWrongThreadException.
+     */
     private TaskbarUIController createTaskbarUIControllerForNonDefaultDisplay(int displayId) {
         debugTaskbarManager("createTaskbarUIControllerForNonDefaultDisplay", displayId);
-        BaseContainerInterface<?, ?> containerInterface = OverviewComponentObserver.INSTANCE.get(
-                mBaseContext).getContainerInterface(displayId);
-        if (containerInterface != null) {
-            RecentsViewContainer container = containerInterface.getCreatedContainer();
-            if (container instanceof RecentsWindowManager) {
-                return createTaskbarUIControllerForRecentsViewContainer(container, displayId);
+        if (enableEnforceMainThreadRecents()) {
+            RecentsViewContainerInteractor interactor = mInteractorFactory.create(
+                    displayId, /* container= */ null);
+            return new FallbackTaskbarUIController(interactor);
+        } else {
+            BaseContainerInterface<?, ?> containerInterface =
+                    OverviewComponentObserver.INSTANCE.get(mBaseContext)
+                            .getContainerInterface(displayId);
+            if (containerInterface != null) {
+                RecentsViewContainer container = containerInterface.getCreatedContainer();
+                if (container instanceof RecentsSurfaceManager) {
+                    RecentsViewContainerInteractor interactor = mInteractorFactory.create(
+                            displayId, container);
+                    return new FallbackTaskbarUIController(interactor);
+                }
             }
+            return new TaskbarUIController();
         }
-        return new TaskbarUIController();
     }
 
     /**
-     * Creates a {@link TaskbarUIController} to use while the given StatefulActivity is active.
+     * Creates a {@link TaskbarUIController} to use while the given
+     * {@link RecentsViewContainerInteractor} is active.
      */
-    private TaskbarUIController createTaskbarUIControllerForRecentsViewContainer(
-            RecentsViewContainerInteractor interactor, int displayId) {
+    private TaskbarUIController createTaskbarUIControllerForRecentsViewContainerInteractor(
+            RecentsViewContainerInteractor interactor,
+            int displayId) {
         debugTaskbarManager("createTaskbarUIControllerForRecentsViewContainer", displayId);
         if (!isExternalDisplay(displayId)
                 && mActivityInteractor instanceof LauncherInteractor launcherInteractor) {
             // If 1P Launcher is default, always use LauncherTaskbarUIController, regardless of
-            // whether the recents container is NexusLauncherActivity or RecentsWindowManager. This
+            // whether the recents container is NexusLauncherActivity or RecentsSurfaceManager. This
             // is only applicable for primary displays. In case of foldables both displays have
             // primary display ID and only one of them is primary at a given time, the other one is
             // inactive or has limited functionality (has different display ID in that case).
             return new LauncherTaskbarUIController(launcherInteractor);
         }
-        // If a 3P Launcher is default, always use FallbackTaskbarUIController regardless of
-        // whether the recents container is RecentsActivity or RecentsWindowManager.
-        if (interactor instanceof RecentsActivity recentsActivity) {
-            return new FallbackTaskbarUIController<>(recentsActivity);
-        }
-        if (interactor instanceof RecentsWindowManager recentsWindowManager) {
-            return new FallbackTaskbarUIController<>(recentsWindowManager);
-        }
-        return new TaskbarUIController();
+        return new FallbackTaskbarUIController(interactor);
     }
 
     /**
@@ -702,6 +849,7 @@ public class TaskbarManagerImpl {
      * In other case (folding/unfolding) we don't need to remove and add window.
      */
     public synchronized void recreateTaskbars() {
+
         mResources.forEach(resource -> {
             resource.debugMsg("recreateTaskbars");
             recreateTaskbarForDisplay(resource, 0, "recreateTaskbars");
@@ -745,6 +893,7 @@ public class TaskbarManagerImpl {
             // All Apps action is unrelated to navbar unification, so we only need to check DP.
             final boolean isLargeScreenTaskbar = dp != null
                     && dp.getDeviceProperties().getTaskbarConfiguration().isTaskbarPresent();
+
             mAllAppsActionManager.setTaskbarPresent(isLargeScreenTaskbar);
             resource.debugMsg("recreateTaskbarForDisplay: destroying taskbar");
             resource.destroyTaskbarForDisplay();
@@ -796,9 +945,8 @@ public class TaskbarManagerImpl {
             if (resource.isExternalDisplay()) {
                 setUiController(taskbar, createTaskbarUIControllerForNonDefaultDisplay(displayId));
             } else if (mRecentsViewContainerInteractor != null) {
-                setUiController(taskbar, createTaskbarUIControllerForRecentsViewContainer(
-                        mRecentsViewContainerInteractor,
-                        mPrimaryDisplayId));
+                setUiController(taskbar, createTaskbarUIControllerForRecentsViewContainerInteractor(
+                        mRecentsViewContainerInteractor, mPrimaryDisplayId));
             }
 
             resource.debugMsg("recreateTaskbarForDisplay: adding rootView");
@@ -809,7 +957,7 @@ public class TaskbarManagerImpl {
             resource.setCurrentTaskbar(taskbar);
             taskbarRootLayout.addView(taskbar.getDragLayer());
             taskbarRootLayout.setVisibility(getTaskbarVisibility(taskbar.isUserSetupComplete()));
-            taskbar.notifyUpdateLayoutParams();
+            taskbar.notifyUpdateLayoutParams(false);
         } finally {
             Trace.endSection();
             if (taskbar != null) {
@@ -820,7 +968,9 @@ public class TaskbarManagerImpl {
 
     @VisibleForTesting
     protected void injectTestInsights() {
-        mAmbientCueRepository.injectTestInsightForCueBar();
+        if (mAmbientCueRepository instanceof AmbientCueRepositoryImpl) {
+            ((AmbientCueRepositoryImpl) mAmbientCueRepository).injectTestInsightForCueBar();
+        }
     }
 
     /** Called when the SysUI flags for a given display change. */
@@ -1067,9 +1217,28 @@ public class TaskbarManagerImpl {
         Trace.beginSection("createTaskbarActivityContext");
         try {
             int displayId = resource.getDisplayId();
+            // Abort taskbar creation if PerDisplayComponent was destroyed due to a rapid display
+            // removal. Returning null early prevents instantiating new TaskbarActivityContext(...),
+            // which avoids Dagger invoking PerDisplayScopedProviderModule providers (e.g.
+            // providePerDisplayComponent) where requireNotNull(repo[displayId]) throws
+            // IllegalArgumentException if the display component is null.
+            // Note: In test harness (e.g. TaskbarUnitTestRule / TaskbarWindowSandboxContext),
+            // PerDisplayComponentRepo runs asynchronously while tests use faked feature evaluators.
+            // We skip the null check in tests so faked taskbar contexts can initialize.
+            if (mPerDisplayComponentRepo.get(displayId) == null
+                    && !Utilities.isRunningInTestHarness()) {
+                resource.debugMsg("createTaskbarActivityContext: PerDisplayComponent null");
+                return null;
+            }
             Display display = getDisplay(displayId);
             if (display == null) {
                 resource.debugMsg("createTaskbarActivityContext: display null");
+                return null;
+            }
+            TaskbarFeatureEvaluator taskbarFeatureEvaluator =
+                    mTaskbarFeatureEvaluatorRepo.get(displayId);
+            if (taskbarFeatureEvaluator == null) {
+                resource.debugMsg("createTaskbarActivityContext: taskbarFeatureEvaluator null");
                 return null;
             }
 
@@ -1085,12 +1254,38 @@ public class TaskbarManagerImpl {
                     new TaskbarActivityContext(displayId, windowContext, navigationBarPanelContext,
                             dp, resource.getNavButtonController(), mUnfoldProgressProvider,
                             !resource.isExternalDisplay(), getPrimaryDisplayId(),
-                            mSystemUiProxy, mActivityManagerWrapper, mDesktopState);
+                            mSystemUiProxy, mActivityManagerWrapper, mDesktopState,
+                            mWeakTaskbarProvider, taskbarFeatureEvaluator);
             mAmbientCueRepository = taskbarActivityContext.getControllers().cueBarController
                     .getAmbientCueRepository();
             return taskbarActivityContext;
         } finally {
             Trace.endSection();
+        }
+    }
+
+    /**
+     * Returns a {TaskbarIconPositionLocator.TaskbarProvider} based on a weak-reference to this
+     * TaskbarManager, allowing usage from long-living operations such as remote transitions.
+     */
+    public TaskbarIconPositionLocator.TaskbarProvider getWeakTaskbarProvider() {
+        return mWeakTaskbarProvider;
+    }
+
+    /** Provides access to TaskbarActivityContexts through a weak-linked TaskbarManager. */
+    private static class WeakTaskbarProvider implements TaskbarIconPositionLocator.TaskbarProvider {
+        private final WeakReference<TaskbarManagerImpl> mTaskbarManager;
+
+        private WeakTaskbarProvider(WeakReference<TaskbarManagerImpl> taskbarManager) {
+            mTaskbarManager = taskbarManager;
+        }
+
+        @Nullable
+        @Override
+        public TaskbarActivityContext getTaskbarForDisplay(int displayId) {
+            TaskbarManagerImpl taskbarManager = mTaskbarManager.get();
+            if (taskbarManager == null) return null;
+            return taskbarManager.getTaskbarForDisplay(displayId);
         }
     }
 
@@ -1175,6 +1370,21 @@ public class TaskbarManagerImpl {
     public void debugTaskbarManager(String debugReason, int displayId) {
         Log.d(TAG, debugReason + " displayId=" + displayId
                 + " mPrimaryDisplayId=" + mPrimaryDisplayId);
+    }
+
+    /** Closes all open system dialogs and panels. */
+    public void closeSystemDialogs(int displayId) {
+        TaskbarActivityContext taskbarContext = getTaskbarForDisplay(displayId);
+        if (taskbarContext != null) {
+            AbstractFloatingView.closeAllOpenViews(taskbarContext);
+            var allAppsController = taskbarContext.getControllers().taskbarAllAppsController;
+            allAppsController.close(true);
+        }
+        if (displayId == mPrimaryDisplayId
+                && mActivityInteractor instanceof LauncherInteractor interactor) {
+            interactor.closeOpenViews();
+            interactor.closeAllApps();
+        }
     }
 
     private @Nullable SafeCloseable mDebugActivityDeviceProfileChangedSafeCloseable;

@@ -26,6 +26,7 @@ import static com.android.launcher3.util.OnboardingPrefs.ALL_APPS_VISITED_COUNT;
 import static com.android.launcher3.util.OnboardingPrefs.HOME_BOUNCE_COUNT;
 import static com.android.launcher3.util.OnboardingPrefs.HOME_BOUNCE_SEEN;
 
+import android.os.Build;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.LauncherState;
@@ -35,6 +36,8 @@ import com.android.launcher3.appprediction.AppsDividerView;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.statemanager.StateManager;
 import com.android.launcher3.statemanager.StateManager.StateListener;
+import com.android.launcher3.Flags;
+import com.android.launcher3.allapps.edu.ui.AllAppsEduSwipeOrchestrator;
 import com.android.launcher3.uioverrides.QuickstepLauncher;
 import com.android.quickstep.views.AllAppsEduView;
 
@@ -47,6 +50,13 @@ public class QuickstepOnboardingPrefs {
      * Sets up the initial onboarding behavior for the launcher
      */
     public static void setup(QuickstepLauncher launcher) {
+        var prefs = LauncherPrefs.get(launcher);
+        // Record the first time Launcher is launched as the activation timestamp.
+        if (prefs.get(LauncherPrefs.NON_RESTORED_INITIAL_TIMESTAMP) == 0) {
+            prefs.put(LauncherPrefs.NON_RESTORED_INITIAL_TIMESTAMP,
+                    System.currentTimeMillis());
+        }
+
         StateManager<LauncherState, Launcher> stateManager = launcher.getStateManager();
         if (!HOME_BOUNCE_SEEN.get(launcher)) {
             stateManager.addStateListener(new StateListener<LauncherState>() {
@@ -124,6 +134,18 @@ public class QuickstepOnboardingPrefs {
                             .setShowAllAppsLabel(!ALL_APPS_VISITED_COUNT.hasReachedMax(launcher));
                 }
             });
+        }
+
+        if (Flags.enableAllAppsEduForOverswipe()) {
+            boolean eduRequiredByLayout = prefs
+                    .get(LauncherPrefs.ALL_APPS_VERTICAL_GESTURE_EDU_REQUIRED);
+            if (eduRequiredByLayout) {
+                AllAppsEduSwipeOrchestrator orchestrator =
+                        new AllAppsEduSwipeOrchestrator(launcher);
+                if (orchestrator.isEligible()) {
+                    launcher.getWorkspace().setEndEdgeEffect(orchestrator);
+                }
+            }
         }
     }
 }

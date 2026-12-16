@@ -123,7 +123,7 @@ public interface InputConsumer {
 
     default void onHoverEvent(MotionEvent ev) { }
 
-    default void onKeyEvent(KeyEvent ev) { }
+    default boolean onKeyEvent(KeyEvent ev) { return false; }
 
     default void onInputEvent(InputEvent ev) {
         if (ev instanceof MotionEvent) {

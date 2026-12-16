@@ -70,7 +70,7 @@ import com.android.quickstep.views.GroupedTaskView;
 import com.android.quickstep.views.RecentsViewContainer;
 import com.android.quickstep.views.TaskContainer;
 import com.android.quickstep.views.TaskView;
-import com.android.quickstep.window.RecentsWindowManager;
+import com.android.quickstep.window.RecentsSurfaceManager;
 import com.android.systemui.shared.recents.model.Task;
 import com.android.systemui.shared.system.InteractionJankMonitorWrapper;
 import com.android.wm.shell.shared.desktopmode.DesktopModeStatus;
@@ -236,8 +236,8 @@ public class AppPairsController {
                                 mContext.asContext()).getContainerInterface(gtv.getDisplayId());
                 if (containerInterface != null) {
                     RecentsViewContainer container = containerInterface.getCreatedContainer();
-                    if (container instanceof RecentsWindowManager recentsWindowManager) {
-                        recentsWindowManager.getStateManager().moveToRestState();
+                    if (container instanceof RecentsSurfaceManager recentsSurfaceManager) {
+                        recentsSurfaceManager.getStateManager().moveToRestState();
                     }
                 }
                 delegate.addToWorkspace(newAppPair, true, (success) -> {
@@ -361,7 +361,7 @@ public class AppPairsController {
 
         // getRunningSplitTasksIds() will return a pair of ids if we are currently running a
         // split pair, or an empty array with zero length if we are running a single app.
-        int[] runningSplitTasks = topTaskTracker.getRunningSplitTaskIds();
+        int[] runningSplitTasks = topTaskTracker.getRunningSplitTaskIds(context.getDisplayId());
         if (runningSplitTasks != null && runningSplitTasks.length == 2) {
             // Tapped an app pair while in an app pair
             int runningTaskId1 = runningSplitTasks[0];

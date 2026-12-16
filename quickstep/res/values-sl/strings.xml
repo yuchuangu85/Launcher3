@@ -26,6 +26,7 @@
     <string name="recent_task_option_external_display" msgid="4533840664313389484">"Premik v zunanji zaslon"</string>
     <string name="recent_task_option_remove_task" msgid="803559928027541555">"Počisti"</string>
     <string name="recent_task_desktop" msgid="8081113562549637334">"Namizni način"</string>
+    <string name="desktop_move_task_failed" msgid="3604872113388427313">"Opravila ni bilo mogoče premakniti"</string>
     <string name="recents_empty_message" msgid="7040467240571714191">"Ni nedavnih elementov"</string>
     <string name="accessibility_app_usage_settings" msgid="6312864233673544149">"Nastavitve uporabe aplikacij"</string>
     <string name="recents_clear_all" msgid="5328176793634888831">"Počisti vse"</string>
@@ -98,6 +99,7 @@
     <string name="allset_hint_expressive" msgid="756856423510976261">"Povlecite navzgor"</string>
     <string name="allset_button_hint_expressive" msgid="667643693410494225">"Dotaknite se gumba za začetni zaslon"</string>
     <string name="allset_device_type_tablet" msgid="2173392009787325894">"tablični računalnik"</string>
+    <string name="allset_device_type_other" msgid="4056566500902646563">"naprava"</string>
     <string name="allset_device_type_phone" msgid="6842334562074507337">"telefon"</string>
     <string name="action_share" msgid="2648470652637092375">"Deli"</string>
     <string name="action_screenshot" msgid="8171125848358142917">"Posnetek zaslona"</string>
@@ -109,6 +111,8 @@
     <string name="toast_split_select_cont_desc" msgid="2119685056059607602">"Zapri izbiro razdeljenega zaslona"</string>
     <string name="toast_split_app_unsupported" msgid="2360229567007828914">"Izberite drugo aplikacijo za uporabo razdeljenega zaslona."</string>
     <string name="blocked_by_policy" msgid="2071401072261365546">"Aplikacija ali vaša organizacija ne dovoljuje tega dejanja"</string>
+    <string name="blocked_by_app_lock" msgid="8123990905378474461">"Onemogočeno z zaklepanjem aplikacij"</string>
+    <string name="app_screenshot_unavailable" msgid="8508161790303378800">"Posnetek zaslona aplikacije ni na voljo"</string>
     <string name="split_widgets_not_supported" msgid="1355743038053053866">"Pripomočki trenutno niso podprti, izberite drugo aplikacijo"</string>
     <string name="action_image_copy" msgid="6877540054727709339">"Kopiraj"</string>
     <string name="action_image_save" msgid="6205538612408306742">"Shrani"</string>
@@ -117,13 +121,13 @@
     <string name="taskbar_edu_pinning_animation_description" msgid="8148601093590683880">"Animacija, ki prikazuje, kako s preklopnikom pripnete opravilno vrstico, da bo vedno vidna na dnu zaslona"</string>
     <string name="taskbar_edu_bubbles_animation_description" msgid="421866726938396813">"Animacija, ki prikazuje, kako ustvarite oblaček iz opravilne vrstice s potezo vlečenja"</string>
     <string name="taskbar_edu_split_screen_animation_description" msgid="371796444988899166">"Animacija, ki prikazuje, kako ustvarite razdeljen zaslon tako, da aplikacijo iz opravilne vrstice povlečete in spustite na odprto aplikacijo"</string>
-    <string name="taskbar_edu_suggested_app_animation_description" msgid="3443453246478079085">"Animacija, ki prikazuje, kako dostopate do predlaganih aplikacij v napravi"</string>
+    <string name="taskbar_edu_recent_apps_animation_description" msgid="2013985270979564024">"Animacija, ki prikazuje, kako dostopate do nedavnih aplikacij v napravi"</string>
     <string name="taskbar_edu_suggested_search_animation_description" msgid="1874284242557104818">"Animacija, ki prikazuje, kako na zaslonu poiščete element tako, da se dotaknete in pridržite tipko za dejanja ter izberete območje, kjer je element"</string>
     <string name="taskbar_edu_a11y_title" msgid="5417986057866415355">"Poučni nasveti o opravilni vrstici"</string>
     <string name="taskbar_edu_splitscreen" msgid="5605512479258053350">"Povlecite aplikacijo na stran za uporabo 2 aplikacij hkrati."</string>
     <string name="taskbar_edu_bubbles" msgid="5179266214319135127">"Povlecite proti spodnjim kotom, da bo plavala"</string>
     <string name="taskbar_edu_stashing" msgid="911857479758694381">"Počasi povlecite navzgor za prikaz opravilne vrstice"</string>
-    <string name="taskbar_edu_suggestions" msgid="8215044496435527982">"Prejemajte predloge aplikacij na podlagi svojih navad."</string>
+    <string name="taskbar_edu_recents" msgid="273999183482480932">"Hitro odpiranje nedavno uporabljenih aplikacij"</string>
     <string name="taskbar_edu_pinning" msgid="6708550858580071558">"Pridržite razdelilno črto, da pripnete opravilno vrstico."</string>
     <string name="taskbar_edu_features" msgid="3320337287472848162">"Naredite več z opravilno vrstico"</string>
     <string name="taskbar_edu_pinning_title" msgid="210102174154211712">"Stalni prikaz opravilne vrstice"</string>
@@ -145,12 +149,12 @@
     <string name="taskbar_a11y_title" msgid="6432169809852243110">"Opravilna vrstica"</string>
     <string name="bubble_bar_a11y_title" msgid="7743340801055597168">"Vrstica z oblački"</string>
     <string name="taskbar_phone_a11y_title" msgid="4933360237131229395">"Vrstica za krmarjenje"</string>
-    <string name="always_show_taskbar" msgid="3608801276107751229">"Stalen prikaz oprav. vrstice"</string>
     <string name="change_navigation_mode" msgid="9088393078736808968">"Spreminjanje načina navigacije"</string>
     <string name="taskbar_divider_a11y_title" msgid="6608690309720242080">"Razdelilnik opravilne vrstice"</string>
     <string name="taskbar_recents_overflow_a11y_title" msgid="8005941062446304304">"Druge nedavne aplikacije"</string>
     <string name="taskbar_pinned_overflow_a11y_title" msgid="2314810718333302626">"Druge aplikacije"</string>
     <string name="taskbar_drag_to_unpin_title" msgid="7652941692376783721">"Odstrani"</string>
+    <string name="taskbar_app_pair_split_selection_error_toast" msgid="4798342802006531737">"Ni mogoče razdeliti s parom aplikacij. Izberite drugo aplikacijo."</string>
     <string name="move_drop_target_top_or_left" msgid="2988702185049595807">"Premakni na vrh/levo"</string>
     <string name="move_drop_target_bottom_or_right" msgid="5431393418797620162">"Premakni na dno/desno"</string>
     <string name="open_app_as_a_bubble" msgid="6642626287247807473">"Odpri aplikacijo kot oblaček"</string>
@@ -158,8 +162,6 @@
     <string name="action_move_item_right" msgid="682950193875586183">"Premik elementa na desno"</string>
     <string name="quick_switch_pane_title" msgid="4677158207760585812">"Nedavne aplikacije"</string>
     <string name="quick_switch_content_description" msgid="2851244536728720005">"Seznam nedavnih aplikacij"</string>
-    <string name="quick_switch_overflow" msgid="3679780650881041632">"{count,plural, =1{dodatna aplikacija}one{dodatna aplikacija}two{dodatni aplikaciji}few{dodatne aplikacije}other{dodatnih aplikacij}}"</string>
-    <string name="quick_switch_desktop" msgid="8393802056024499749">"Namizni računalnik"</string>
     <string name="quick_switch_split_task" msgid="5598194724255333896">"<xliff:g id="APP_NAME_1">%1$s</xliff:g> in <xliff:g id="APP_NAME_2">%2$s</xliff:g>"</string>
     <string name="quick_switch_task_with_position_in_parent" msgid="9082434281522648105">"<xliff:g id="TASK_DESCRIPTION">%1$s</xliff:g>, element <xliff:g id="INDEX_IN_PARENT">%2$d</xliff:g> od <xliff:g id="TOTAL_TASKS">%3$d</xliff:g>, spustite kombinacije tipk za izbiro"</string>
     <string name="quick_switch_scroll_arrow_left" msgid="6527033155534184309">"Pomik levo"</string>
@@ -171,7 +173,10 @@
     <string name="bubble_bar_action_move_left" msgid="3306922475737714758">"Premik v levo"</string>
     <string name="bubble_bar_action_move_right" msgid="3455099638571411251">"Premik v desno"</string>
     <string name="bubble_bar_action_dismiss_all" msgid="3290722022983403060">"Opusti vse"</string>
+    <string name="bubble_bar_action_move_to_fullscreen" msgid="8399608430372421663">"Premik na celozaslonski način"</string>
     <string name="search_gesture_feature_title" msgid="1294044108313175306">"Iskanje z obkroževanjem"</string>
+    <string name="ose_pkg_suspended_toast_hint" msgid="4025972702179287797">"Aplikacija <xliff:g id="APP_NAME">%1$s</xliff:g> je začasno zaustavljena"</string>
+    <string name="scroll_to_minus_one_action" msgid="5747889343646649247">"Pomaknite se za prikaz aplikacije <xliff:g id="APP_NAME">%1$s</xliff:g>"</string>
     <string name="header_app_icon_description" msgid="2184625881433608027">"Ikona aplikacije"</string>
     <string name="header_default_app_title" msgid="8308052350689531566">"Ime aplikacije"</string>
     <string name="header_close_icon_description" msgid="9216416109255777643">"Zapri"</string>
@@ -179,12 +184,4 @@
     <string name="nudge_a11y_close" msgid="4513937143817625570">"Zapri"</string>
     <string name="nudge_a11y_image" msgid="117910310515857252">"Dregni sliko"</string>
     <string name="running_app_description" msgid="1309281047289078871">"<xliff:g id="APP_TITLE">%1$s</xliff:g> <xliff:g id="RUNNING_STATE">%2$s</xliff:g>⁠"</string>
-    <string name="ambientcue_first_time_edu_icon_description" msgid="899917821554299010">"Ikona"</string>
-    <string name="ambientcue_first_time_edu_title" msgid="2018548669156363447">"Prejemanje koristnih predlogov"</string>
-    <string name="ambientcue_first_time_edu_text" msgid="4645551981871066999">"Uporabljamo umetno inteligenco, da proaktivno predlagamo ustrezne informacije in dejanja na podlagi tega, kar počnete na zaslonu"</string>
-    <string name="underlay_close_button_content_description" msgid="5386282762373529057">"Zapri"</string>
-    <string name="ambient_cue_expand_action" msgid="3718141784327417087">"razširitev"</string>
-    <string name="ambient_cue_icon_content_description" msgid="6470228671884918485">"Ikona ambientalnih predlogov"</string>
-    <string name="ambientcue_long_press_edu_text" msgid="2399090372677751105">"Dotaknite se in pridržite, če si želite ogledati, kako se generirajo predlogi"</string>
-    <string name="ambient_cue_autofill_action" msgid="5880997492149716614">"samodejno izpolnjevanje"</string>
 </resources>

@@ -37,6 +37,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.os.Parcelable;
+import android.os.Trace;
 import android.util.ArrayMap;
 import android.util.AttributeSet;
 import android.util.FloatProperty;
@@ -65,8 +66,8 @@ import com.android.launcher3.celllayout.ItemConfiguration;
 import com.android.launcher3.celllayout.ReorderAlgorithm;
 import com.android.launcher3.celllayout.ReorderParameters;
 import com.android.launcher3.celllayout.ReorderPreviewAnimation;
-import com.android.launcher3.config.FeatureFlags;
 import com.android.launcher3.dragndrop.DraggableView;
+import com.android.launcher3.dragndrop.ResizeParams;
 import com.android.launcher3.folder.PreviewBackground;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.LauncherAppWidgetInfo;
@@ -172,7 +173,6 @@ public class CellLayout extends ViewGroup {
 
     private boolean mDragging = false;
     public boolean mHasOnLayoutBeenCalled = false;
-    private boolean mPlayDragHaptics = false;
 
     private final TimeInterpolator mEaseOutInterpolator;
     protected final ShortcutAndWidgetContainer mShortcutsAndWidgets;
@@ -205,6 +205,7 @@ public class CellLayout extends ViewGroup {
     public final int[] mDirectionVector = new int[2];
 
     ItemConfiguration mPreviousSolution = null;
+    private boolean mDeferResetSolution = false;
 
     private final Rect mTempRect = new Rect();
 
@@ -373,7 +374,19 @@ public class CellLayout extends ViewGroup {
     }
 
     public void enableHardwareLayer(boolean hasLayer) {
-        mShortcutsAndWidgets.setLayerType(hasLayer ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE, sPaint);
+        Trace.beginSection(hasLayer
+                ? "CellLayout#enableHardwareLayer:true"
+                : "CellLayout#enableHardwareLayer:false");
+        try {
+            if (Flags.enableIndividualHwLayersOnSwipe()) {
+                mShortcutsAndWidgets.setWidgetLayersEnabled(hasLayer);
+            } else {
+                mShortcutsAndWidgets.setLayerType(
+                        hasLayer ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE, sPaint);
+            }
+        } finally {
+            Trace.endSection();
+        }
     }
 
     public boolean isHardwareLayerEnabled() {
@@ -720,7 +733,7 @@ public class CellLayout extends ViewGroup {
         try {
             dispatchRestoreInstanceState(states);
         } catch (IllegalArgumentException ex) {
-            if (FeatureFlags.IS_STUDIO_BUILD) {
+            if (BuildConfig.IS_STUDIO_BUILD) {
                 throw ex;
             }
             // Mismatched viewId / viewType preventing restore. Skip restore on production builds.
@@ -1178,8 +1191,7 @@ public class CellLayout extends ViewGroup {
             DropTarget.DragObject dragObject) {
         if (mDragCell[0] != cellX || mDragCell[1] != cellY || mDragCellSpan[0] != spanX
                 || mDragCellSpan[1] != spanY) {
-            determineIfDragHapticsPlay();
-            if (mPlayDragHaptics && Flags.msdlFeedback()) {
+            if (shouldPlayDragHaptics(cellX, cellY)) {
                 mMSDLPlayerWrapper.playToken(MSDLToken.DRAG_INDICATOR_DISCRETE);
             }
             mDragCell[0] = cellX;
@@ -1207,12 +1219,8 @@ public class CellLayout extends ViewGroup {
         }
     }
 
-    private void determineIfDragHapticsPlay() {
-        if (mDragCell[0] != -1 || mDragCell[1] != -1
-                || mDragCellSpan[0] != -1 || mDragCellSpan[1] != -1) {
-            // The nearest cell is known and we can play haptics
-            mPlayDragHaptics = true;
-        }
+    private boolean shouldPlayDragHaptics(int cellX, int cellY) {
+        return cellX >= 0 && cellY >= 0;
     }
 
     @SuppressLint("StringFormatMatches")
@@ -1777,10 +1785,6 @@ public class CellLayout extends ViewGroup {
         return findNearestArea(pixelX, pixelY, spanX, spanY, spanX, spanY, true, result, null);
     }
 
-    boolean existsEmptyCell() {
-        return findCellForSpan(null, 1, 1);
-    }
-
     /**
      * Finds the upper-left coordinate of the first rectangle in the grid that can
      * hold a cell of the specified dimensions. If intersectX and intersectY are not -1,
@@ -1809,6 +1813,7 @@ public class CellLayout extends ViewGroup {
     void onDragEnter() {
         mDragging = true;
         mPreviousSolution = null;
+        mDeferResetSolution = false;
     }
 
     /**
@@ -1823,13 +1828,38 @@ public class CellLayout extends ViewGroup {
         }
 
         // Invalidate the drag data
-        mPreviousSolution = null;
+        if (!mDeferResetSolution) {
+            mPreviousSolution = null;
+        }
         mDragCell[0] = mDragCell[1] = -1;
         mDragCellSpan[0] = mDragCellSpan[1] = -1;
         mDragOutlineAnims[mDragOutlineCurrent].animateOut();
         mDragOutlineCurrent = (mDragOutlineCurrent + 1) % mDragOutlineAnims.length;
         revertTempState();
         setIsDragOverlapping(false);
+    }
+
+    /**
+     * Sets whether to defer clearing the drag solution in onDragExit.
+     * When deferred, the layout solution is preserved so it can be used during a drop.
+     */
+    public void setDeferResetSolution(boolean defer) {
+        mDeferResetSolution = defer;
+    }
+
+    /**
+     * Returns whether clearing the drag solution is currently deferred.
+     */
+    public boolean getDeferResetSolution() {
+        return mDeferResetSolution;
+    }
+
+    /**
+     * Clears the cached drag solution and resets the defer flag to prevent memory leaks.
+     */
+    public void clearPreviousDragSolution() {
+        mPreviousSolution = null;
+        mDeferResetSolution = false;
     }
 
     /**
@@ -1840,7 +1870,6 @@ public class CellLayout extends ViewGroup {
      * @param child The child that is being dropped
      */
     void onDropChild(View child) {
-        mPlayDragHaptics = false;
         if (child != null) {
             CellLayoutLayoutParams
                     lp = (CellLayoutLayoutParams) child.getLayoutParams();
@@ -1884,21 +1913,23 @@ public class CellLayout extends ViewGroup {
     }
 
     public void markCellsAsOccupiedForView(View view) {
-        if (view instanceof LauncherAppWidgetHostView
+        if (view == null) return;
+        if (view.getParent() == mShortcutsAndWidgets) {
+            CellLayoutLayoutParams
+                    lp = (CellLayoutLayoutParams) view.getLayoutParams();
+            mOccupied.markCells(lp.getCellX(), lp.getCellY(), lp.cellHSpan, lp.cellVSpan, true);
+        } else if (view instanceof LauncherAppWidgetHostView
                 && view.getTag() instanceof LauncherAppWidgetInfo info) {
+            // TODO (b/550482822): try not to use view tag to update the occupancy.
             CellPos pos = mActivity.getCellPosMapper().mapModelToPresenter(info);
             mOccupied.markCells(pos.cellX, pos.cellY, info.spanX, info.spanY, true);
-            return;
         }
-        if (view == null || view.getParent() != mShortcutsAndWidgets) return;
-        CellLayoutLayoutParams
-                lp = (CellLayoutLayoutParams) view.getLayoutParams();
-        mOccupied.markCells(lp.getCellX(), lp.getCellY(), lp.cellHSpan, lp.cellVSpan, true);
     }
 
     public void markCellsAsUnoccupiedForView(View view) {
         if (view instanceof LauncherAppWidgetHostView
                 && view.getTag() instanceof LauncherAppWidgetInfo info) {
+            // TODO (b/550482822): try not to use view tag to update the occupancy.
             CellPos pos = mActivity.getCellPosMapper().mapModelToPresenter(info);
             mOccupied.markCells(pos.cellX, pos.cellY, info.spanX, info.spanY, false);
             return;
@@ -1948,15 +1979,16 @@ public class CellLayout extends ViewGroup {
      * Returns whether an item can be placed in this CellLayout (after rearranging and/or resizing
      * if necessary).
      */
-    public boolean hasReorderSolution(ItemInfo itemInfo) {
+    public boolean hasReorderSolution(ItemInfo itemInfo, ResizeParams resizeParams) {
         int[] cellPoint = new int[2];
         // Check for a solution starting at every cell.
         for (int cellX = 0; cellX < getCountX(); cellX++) {
             for (int cellY = 0; cellY < getCountY(); cellY++) {
                 cellToPoint(cellX, cellY, cellPoint);
-                if (findReorderSolution(cellPoint[0], cellPoint[1], itemInfo.minSpanX,
-                        itemInfo.minSpanY, itemInfo.spanX, itemInfo.spanY, mDirectionVector, null,
-                        true).isSolution) {
+                if (findReorderSolution(cellPoint[0], cellPoint[1],
+                        resizeParams.minSpanX, resizeParams.minSpanY,
+                        itemInfo.spanX, itemInfo.spanY, mDirectionVector,
+                        null, true).isSolution) {
                     return true;
                 }
             }

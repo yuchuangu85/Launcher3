@@ -19,6 +19,10 @@ package com.android.launcher3;
 import static android.view.View.MeasureSpec.makeMeasureSpec;
 
 import static com.android.launcher3.LauncherAnimUtils.VIEW_TRANSLATE_X;
+import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION;
+import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APP_GROUP;
+import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT;
+import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FOLDER;
 import static com.android.launcher3.util.MultiTranslateDelegate.INDEX_BUBBLE_ADJUSTMENT_ANIM;
 
 import android.animation.AnimatorSet;
@@ -56,6 +60,7 @@ import com.android.launcher3.widget.PendingAddWidgetInfo;
 import java.io.PrintWriter;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.util.Objects;
 
 /**
  * View class that represents the bottom row of the home screen.
@@ -66,11 +71,13 @@ public class Hotseat extends CellLayout implements Insettable {
     public static final int ALPHA_CHANNEL_PREVIEW_RENDERER = 1;
     public static final int ALPHA_CHANNEL_TASKBAR_STASH = 2;
     public static final int ALPHA_CHANNEL_ASSISTANT_VISIBILITY = 3;
-    public static final int ALPHA_CHANNEL_CHANNELS_COUNT = 4;
+    public static final int ALPHA_CHANNEL_DESKTOP_FIRST_MODE = 4;
+    public static final int ALPHA_CHANNEL_CHANNELS_COUNT = 5;
 
     @Retention(RetentionPolicy.RUNTIME)
     @IntDef({ALPHA_CHANNEL_TASKBAR_ALIGNMENT, ALPHA_CHANNEL_PREVIEW_RENDERER,
-            ALPHA_CHANNEL_TASKBAR_STASH, ALPHA_CHANNEL_ASSISTANT_VISIBILITY})
+            ALPHA_CHANNEL_TASKBAR_STASH, ALPHA_CHANNEL_ASSISTANT_VISIBILITY,
+            ALPHA_CHANNEL_DESKTOP_FIRST_MODE})
     public @interface HotseatQsbAlphaId {
     }
 
@@ -271,7 +278,7 @@ public class Hotseat extends CellLayout implements Insettable {
 
         int topOverlap = 0;
         if (grid.isVerticalBarLayout()) {
-            mQsb.setVisibility(View.GONE);
+            mQsb.setVisibility(GONE);
             lp.height = ViewGroup.LayoutParams.MATCH_PARENT;
             if (grid.isSeascape()) {
                 lp.gravity = Gravity.LEFT;
@@ -281,7 +288,7 @@ public class Hotseat extends CellLayout implements Insettable {
                 lp.width = grid.getHotseatProfile().getBarSizePx() + insets.right;
             }
         } else {
-            mQsb.setVisibility(View.VISIBLE);
+            mQsb.setVisibility(grid.getHotseatProfile().getQsbHeight() > 0 ? VISIBLE : GONE);
             lp.gravity = Gravity.BOTTOM;
             lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
 
@@ -399,10 +406,7 @@ public class Hotseat extends CellLayout implements Insettable {
     @Nullable
     @Override
     public View mapOverItems(ItemOperator op) {
-        if (Flags.enableQsbOnHotseat()
-                && mQsb != null
-                && mQsb.getTag() instanceof ItemInfo info
-                && op.evaluate(info, mQsb)) {
+        if (mQsb != null && mQsb.getTag() instanceof ItemInfo info && op.evaluate(info, mQsb)) {
             return mQsb;
         }
         return super.mapOverItems(op);
@@ -417,15 +421,32 @@ public class Hotseat extends CellLayout implements Insettable {
                 "mIconsAlphaChannels",
                 "ALPHA_CHANNEL_TASKBAR_ALIGNMENT",
                 "ALPHA_CHANNEL_PREVIEW_RENDERER",
-                "ALPHA_CHANNEL_TASKBAR_STASH");
+                "ALPHA_CHANNEL_TASKBAR_STASH",
+                "ALPHA_CHANNEL_ASSISTANT_VISIBILITY",
+                "ALPHA_CHANNEL_DESKTOP_FIRST_MODE");
         mQsbAlphaChannels.dump(
                 prefix + "\t",
                 writer,
                 "mQsbAlphaChannels",
                 "ALPHA_CHANNEL_TASKBAR_ALIGNMENT",
                 "ALPHA_CHANNEL_PREVIEW_RENDERER",
-                "ALPHA_CHANNEL_TASKBAR_STASH"
+                "ALPHA_CHANNEL_TASKBAR_STASH",
+                "ALPHA_CHANNEL_ASSISTANT_VISIBILITY",
+                "ALPHA_CHANNEL_DESKTOP_FIRST_MODE"
         );
+    }
+
+    /**
+     * Determines whether hotseat can be a drop target for the provided system drag info based on
+     * the item type hint infered from the system drag events.
+     */
+    private static boolean willAcceptSystemDrag(SystemDragItemInfo systemDragInfo) {
+        int itemType = Objects.requireNonNullElse(
+                systemDragInfo.getItemTypeHint(), systemDragInfo.itemType);
+        return itemType == ITEM_TYPE_APPLICATION
+                || itemType == ITEM_TYPE_DEEP_SHORTCUT
+                || itemType == ITEM_TYPE_APP_GROUP
+                || itemType == ITEM_TYPE_FOLDER;
     }
 
     // TODO(b/479881252): Determine whether it still makes sense to disallow all instances of
@@ -435,7 +456,8 @@ public class Hotseat extends CellLayout implements Insettable {
         return !(HomeScreenFilesUtilsKt.isFileSystemItem(d.dragInfo)
                 || d.dragInfo instanceof LauncherAppWidgetInfo
                 || d.dragInfo instanceof PendingAddWidgetInfo
-                || d.dragInfo instanceof SystemDragItemInfo);
+                || (d.dragInfo instanceof SystemDragItemInfo systemDragInfo
+                        && !willAcceptSystemDrag(systemDragInfo)));
     }
 
 }

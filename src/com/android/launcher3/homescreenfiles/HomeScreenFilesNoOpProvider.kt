@@ -16,7 +16,9 @@
 
 package com.android.launcher3.homescreenfiles
 
+import android.content.ClipDescription
 import android.net.Uri
+import com.android.launcher3.homescreenfiles.HomeScreenFilesProvider.CanCopyOrMoveToHomeScreen
 import com.android.launcher3.util.MutableListenableStream
 import java.util.concurrent.CompletableFuture
 
@@ -33,11 +35,24 @@ class HomeScreenFilesNoOpProvider : HomeScreenFilesProvider {
     override fun createNewFolder(extras: HomeScreenFilesUpdate.Extras): CompletableFuture<Boolean> =
         CompletableFuture.completedFuture(false)
 
-    override fun canMoveToHomeScreen(uriList: List<Uri>?) = false
+    override fun canCopyOrMoveToHomeScreen(clipDescription: ClipDescription?, uriList: List<Uri>?) =
+        CanCopyOrMoveToHomeScreen.FALSE_STUB
 
-    override fun moveToHomeScreen(
-        uriList: List<Uri>,
-        extras: HomeScreenFilesUpdate.Extras,
+    override fun copyOrMoveToHomeScreen(
+        clipDescription: ClipDescription?,
+        uriList: List<Pair<Uri, HomeScreenFilesUpdate.Extras>>,
+        relativeFolderPath: String?,
+        metaState: Int?,
+    ): List<CompletableFuture<Boolean>> = uriList.map { CompletableFuture.completedFuture(false) }
+
+    override fun canCopyToHomeScreen(): Boolean = false
+
+    override fun canCopyToHomeScreen(clipDescription: ClipDescription?, uriList: List<Uri>?) =
+        CanCopyOrMoveToHomeScreen.FALSE_STUB
+
+    override fun copyToHomeScreen(
+        clipDescription: ClipDescription?,
+        uriList: List<Pair<Uri, HomeScreenFilesUpdate.Extras>>,
         relativeFolderPath: String?,
     ): List<CompletableFuture<Boolean>> = uriList.map { CompletableFuture.completedFuture(false) }
 
@@ -46,8 +61,10 @@ class HomeScreenFilesNoOpProvider : HomeScreenFilesProvider {
     override fun moveToTrash(name: String): CompletableFuture<String?> =
         CompletableFuture.completedFuture(null)
 
-    override fun restoreFromTrash(trashPath: String): CompletableFuture<Boolean> =
-        CompletableFuture.completedFuture(false)
+    override fun restoreFromTrash(
+        trashPath: String,
+        extras: HomeScreenFilesUpdate.Extras,
+    ): CompletableFuture<Boolean> = CompletableFuture.completedFuture(false)
 
     override fun query(): CompletableFuture<Map<Uri, HomeScreenFile>> =
         CompletableFuture.completedFuture(emptyMap())

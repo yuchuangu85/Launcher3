@@ -307,9 +307,10 @@ public class PreviewSurfaceRenderer {
         if (mDestroyed) return;
         ContextThemeWrapper context = new ContextThemeWrapper(
                 mPreviewContext, Themes.getActivityThemeRes(mPreviewContext));
+
+        Configuration configuration = new Configuration(
+                mPreviewContext.getResources().getConfiguration());
         if (mDarkMode != null) {
-            Configuration configuration = new Configuration(
-                    mPreviewContext.getResources().getConfiguration());
             if (mDarkMode) {
                 configuration.uiMode &= ~UI_MODE_NIGHT_NO;
                 configuration.uiMode |= UI_MODE_NIGHT_YES;
@@ -317,8 +318,9 @@ public class PreviewSurfaceRenderer {
                 configuration.uiMode &= ~UI_MODE_NIGHT_YES;
                 configuration.uiMode |= UI_MODE_NIGHT_NO;
             }
-            context.applyOverrideConfiguration(configuration);
         }
+        // Always apply configuration override, so that any previous color override gets reset
+        context.applyOverrideConfiguration(configuration);
 
         final int themeRes = mWallpaperColors == null
                 ? Themes.getActivityThemeRes(context)

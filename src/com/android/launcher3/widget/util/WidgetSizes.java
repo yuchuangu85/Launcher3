@@ -29,17 +29,25 @@ public final class WidgetSizes {
 
     /** Returns the size, in pixels, a widget of given spans & {@code profile}. */
     public static Size getWidgetSizePx(DeviceProfile profile, int spanX, int spanY) {
-        final int hBorderSpacing = (spanX - 1)
-                * profile.getWorkspaceProfile().getCellLayoutBorderSpacePx().x;
-        final int vBorderSpacing = (spanY - 1)
-                * profile.getWorkspaceProfile().getCellLayoutBorderSpacePx().y;
+        return getWidgetSizePx(
+                profile.getWorkspaceProfile().getCellLayoutBorderSpacePx().x,
+                profile.getWorkspaceProfile().getCellLayoutBorderSpacePx().y,
+                profile.getWorkspaceProfile().getCellSize(),
+                profile.getWorkspaceProfile().getWidgetPadding(),
+                spanX,
+                spanY
+        );
+    }
 
-        Point cellSize = profile.getWorkspaceProfile().getCellSize();
-        Rect padding = profile.getWorkspaceProfile().getWidgetPadding();
+    /** Returns the size, in pixels, a widget of given spans & primitive layout values. */
+    public static Size getWidgetSizePx(int cellLayoutBorderSpacePxX, int cellLayoutBorderSpacePxY,
+            Point cellSize, Rect widgetPadding, int spanX, int spanY) {
+        final int hBorderSpacing = (spanX - 1) * cellLayoutBorderSpacePxX;
+        final int vBorderSpacing = (spanY - 1) * cellLayoutBorderSpacePxY;
 
         return new Size(
-                (spanX * cellSize.x) + hBorderSpacing - padding.left - padding.right,
-                (spanY * cellSize.y) + vBorderSpacing - padding.top - padding.bottom);
+                (spanX * cellSize.x) + hBorderSpacing - widgetPadding.left - widgetPadding.right,
+                (spanY * cellSize.y) + vBorderSpacing - widgetPadding.top - widgetPadding.bottom);
     }
 
     /**

@@ -21,11 +21,9 @@ import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherActivityInfo
 import android.os.Process.myUserHandle
-import android.platform.test.annotations.EnableFlags
 import android.platform.test.flag.junit.SetFlagsRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.launcher3.AppFilter
-import com.android.launcher3.Flags
 import com.android.launcher3.LauncherModel.ModelUpdateTask
 import com.android.launcher3.LauncherSettings
 import com.android.launcher3.dagger.LauncherAppComponent
@@ -125,7 +123,6 @@ class PackageTaskFactoryTest {
         }
 
     @Test
-    @EnableFlags(Flags.FLAG_MODEL_REPOSITORY)
     fun remove_triggers_icon_and_package_removal() {
         modelState.appsList.add(
             AppInfo(context, expectedActivityInfo, myUser),
@@ -150,7 +147,6 @@ class PackageTaskFactoryTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MODEL_REPOSITORY)
     fun unavailability_triggers_package_removal_from_all_apps_list() {
         modelState.dataModel.addItems(context, listOf(expectedWorkspaceItem), ModelTask)
         val workspaceUpdates = modelState.homeRepo.workspaceState.trackUpdateAndChanges()
@@ -166,7 +162,6 @@ class PackageTaskFactoryTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MODEL_REPOSITORY)
     fun suspend_triggers_flag_update_in_apps_list() {
         modelState.dataModel.addItems(context, listOf(expectedWorkspaceItem), ModelTask)
         modelState.appsList.add(
@@ -188,7 +183,6 @@ class PackageTaskFactoryTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MODEL_REPOSITORY)
     fun unsuspend_triggers_no_update_when_app_not_suspended() {
         modelState.dataModel.addItems(context, listOf(expectedWorkspaceItem), ModelTask)
         modelState.appsList.getAndResetChangeFlag()

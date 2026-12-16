@@ -84,7 +84,8 @@
     <dimen name="taskbar_suw_insets">48dp</dimen>
 
     <!-- Keyboard Quick Switch -->
-    <dimen name="keyboard_quick_switch_taskview_width">217.6dp</dimen>
+    <dimen name="keyboard_quick_switch_taskview_width">276dp</dimen>
+    <dimen name="keyboard_quick_switch_taskview_height">168dp</dimen>
 
     <!-- Overview desktop exploded layout -->
     <integer name="desktop_layout_max_rows">4</integer>

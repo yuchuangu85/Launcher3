@@ -29,9 +29,9 @@ import android.os.UserHandle
 import android.platform.test.annotations.EnableFlags
 import android.platform.test.flag.junit.SetFlagsRule
 import android.util.LongSparseArray
+import androidx.core.net.toUri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.launcher3.Flags
-import com.android.launcher3.Flags.FLAG_ENABLE_SUPPORT_FOR_ARCHIVING
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.LauncherSettings.Favorites.APPWIDGET_ID
 import com.android.launcher3.LauncherSettings.Favorites.APPWIDGET_PROVIDER
@@ -59,6 +59,9 @@ import com.android.launcher3.automation.AutomationRepository
 import com.android.launcher3.backuprestore.LauncherRestoreEventLogger.RestoreError
 import com.android.launcher3.homescreenfiles.HomeScreenFile
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils
+import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils.Companion.buildLaunchIntent
+import com.android.launcher3.homescreenfiles.isFileSystemItemReady
+import com.android.launcher3.homescreenfiles.setFileSystemItemPlaceholder
 import com.android.launcher3.icons.CacheableShortcutInfo
 import com.android.launcher3.icons.IconCache
 import com.android.launcher3.model.data.FolderInfo
@@ -67,7 +70,6 @@ import com.android.launcher3.model.data.ItemInfoWithIcon
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo.FLAG_UI_NOT_READY
 import com.android.launcher3.model.data.WorkspaceItemInfo
-import com.android.launcher3.model.data.WorkspaceItemInfo.FLAG_DISABLED_FILE_SYSTEM_NOT_READY
 import com.android.launcher3.model.data.WorkspaceItemInfo.FLAG_RESTORED_ICON
 import com.android.launcher3.model.data.WorkspaceItemInfo.FLAG_RESTORE_STARTED
 import com.android.launcher3.shortcuts.ShortcutKey
@@ -881,10 +883,7 @@ class WorkspaceItemProcessorTest {
             .add(ITEM_TYPE, itemType)
             .add(RESTORED, if (isRestoreFromBackup) FLAG_RESTORED_ICON else 0)
             .add(TITLE, homeScreenFile.displayName)
-            .add(
-                INTENT,
-                HomeScreenFilesUtils.buildLaunchIntent(homeScreenFile.uri, homeScreenFile).toUri(0),
-            )
+            .add(INTENT, buildLaunchIntent(homeScreenFile.uri, homeScreenFile).toUri(0))
 
         // When
         itemProcessorUnderTest =
@@ -904,17 +903,53 @@ class WorkspaceItemProcessorTest {
             verify(mockCursor).markRestored()
             verify(mockCursor).checkAndAddItem(itemCaptor.capture(), any(), anyOrNull())
             with(itemCaptor.firstValue) {
+                assertThat(isFileSystemItemReady()).isEqualTo(isFileSystemReady)
                 assertThat(itemType).isEqualTo(itemType)
                 assertThat(title).isEqualTo(homeScreenFile.displayName)
                 with(intent!!) {
                     assertThat(data).isEqualTo(homeScreenFile.uri)
                     assertThat(flags).isEqualTo(HomeScreenFilesUtils.LAUNCH_INTENT_DEFAULT_FLAGS)
                 }
-                val disabled = (runtimeStatusFlags and FLAG_DISABLED_FILE_SYSTEM_NOT_READY) != 0
-                val expectedDisabled = !isFileSystemReady
-                assertThat(disabled).isEqualTo(expectedDisabled)
             }
         }
+    }
+
+    @Test
+    fun deletesFileSystemItemFilePlaceholders() {
+        deletesFileSystemItemPlaceholders(ITEM_TYPE_FILE_SYSTEM_FILE)
+    }
+
+    @Test
+    fun deletesFileSystemItemFolderPlaceholders() {
+        deletesFileSystemItemPlaceholders(ITEM_TYPE_FILE_SYSTEM_FOLDER)
+    }
+
+    private fun deletesFileSystemItemPlaceholders(itemType: Int) {
+        // Given
+        val item =
+            WorkspaceItemInfo().apply {
+                this.intent = buildLaunchIntent("content://media/external_primary/file/1".toUri())
+                this.itemType = itemType
+                this.title = "Title"
+                this.setFileSystemItemPlaceholder(true)
+            }
+        realCursorRow
+            .add(INTENT, item.intent.toUri(0))
+            .add(ITEM_TYPE, item.itemType)
+            .add(RESTORED, 0)
+            .add(TITLE, item.title)
+
+        // When
+        itemProcessorUnderTest = createWorkspaceItemProcessorUnderTest()
+        itemProcessorUnderTest.processItem()
+
+        // Then
+        verify(mockCursor)
+            .markDeleted(
+                "File system items are not restored from placeholders",
+                RestoreError.FILE_SYSTEM_ITEM_FROM_PLACEHOLDER,
+            )
+        verify(mockCursor, times(0)).checkAndAddItem(any(), any(), anyOrNull())
     }
 
     @Test
@@ -923,13 +958,10 @@ class WorkspaceItemProcessorTest {
         realCursorRow
             .add(ITEM_TYPE, ITEM_TYPE_FILE_SYSTEM_FILE)
             .add(RESTORED, 0)
-            .add(TITLE, "name.ext")
+            .add(TITLE, "Title")
             .add(
                 INTENT,
-                HomeScreenFilesUtils.buildLaunchIntent(
-                        Uri.parse("content://media/external_primary/file/1")
-                    )
-                    .toUri(0),
+                buildLaunchIntent("content://media/external_primary/file/1".toUri()).toUri(0),
             )
 
         // When
@@ -939,7 +971,7 @@ class WorkspaceItemProcessorTest {
         // Then
         verify(mockCursor)
             .markDeleted(
-                "File system item name.ext no longer exists",
+                "File system item no longer exists",
                 RestoreError.FILE_SYSTEM_ITEM_NO_LONGER_EXISTS,
             )
         verify(mockCursor, times(0)).checkAndAddItem(any(), any(), anyOrNull())
@@ -1041,7 +1073,6 @@ class WorkspaceItemProcessorTest {
     }
 
     @Test
-    @EnableFlags(FLAG_ENABLE_SUPPORT_FOR_ARCHIVING)
     fun `When Archived Pending App Widget then checkAndAddItem`() {
         // Given
         val expectedProvider = "com.google.android.testApp/com.android.testApp.testAppProvider"

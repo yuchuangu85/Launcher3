@@ -159,8 +159,6 @@ constructor(
                 if (info.provider != item.intent.component || info.profile != item.user) return null
 
                 val widgetInfo = LauncherAppWidgetInfo(widgetId, info)
-                widgetInfo.minSpanX = info.minSpanX
-                widgetInfo.minSpanY = info.minSpanY
                 widgetInfo.spanX = min(info.spanX, idp.numColumns)
                 widgetInfo.spanY = min(info.spanY, idp.numRows)
                 widgetInfo.user = item.user

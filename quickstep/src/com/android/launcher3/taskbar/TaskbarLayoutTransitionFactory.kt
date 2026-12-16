@@ -37,7 +37,7 @@ import com.android.internal.jank.Cuj
 import com.android.launcher3.LauncherAnimUtils.getScaleProperty
 import com.android.launcher3.Reorderable
 import com.android.launcher3.Utilities
-import com.android.launcher3.taskbar.customization.containers.TaskbarPinnedAppIconContainer
+import com.android.launcher3.taskbar.customization.TaskbarContainer
 import com.android.launcher3.util.MultiPropertyFactory
 import com.android.launcher3.util.MultiTranslateDelegate.INDEX_TASKBAR_PINNING_ANIM
 import com.android.systemui.shared.system.InteractionJankMonitorWrapper
@@ -84,18 +84,7 @@ class TaskbarLayoutTransitionFactory(private vararg val transitionListeners: Tra
         )
 
     private val translateXPinningAnimator =
-        ObjectAnimator.ofFloat(
-            null,
-            object : FloatProperty<View>("translateXPinning") {
-                override fun setValue(view: View, value: Float) {
-                    view.pinningTranslationX.value = value
-                }
-
-                override fun get(view: View): Float = view.pinningTranslationX.value
-            },
-            0f,
-            1f,
-        )
+        ObjectAnimator.ofFloat(null, TRANSLATE_X_PINNING_PROPERTY, 0f, 1f)
 
     /**
      * Propagates [INDEX_TASKBAR_PINNING_ANIM] `translateX` to icons in [TaskbarView] containers.
@@ -115,17 +104,22 @@ class TaskbarLayoutTransitionFactory(private vararg val transitionListeners: Tra
                     "containerIconsTranslateXPinning",
                 ) {
                 override fun get(view: View): FloatArray {
-                    return if (view is TaskbarPinnedAppIconContainer) {
-                        view.children.map { it.pinningTranslationX.value }.toList().toFloatArray()
+                    return if (view is TaskbarContainer && view.isGroupIconContainer) {
+                        (view as ViewGroup)
+                            .children
+                            .map { it.pinningTranslationX.value }
+                            .toList()
+                            .toFloatArray()
                     } else {
                         FloatArray(0)
                     }
                 }
 
                 override fun set(view: View, values: FloatArray) {
-                    if (view is TaskbarPinnedAppIconContainer) {
+                    if (view is TaskbarContainer && view.isGroupIconContainer) {
                         for (i in values.indices) {
-                            view.getChildAt(i)?.pinningTranslationX?.value = values[i]
+                            (view as ViewGroup).getChildAt(i)?.pinningTranslationX?.value =
+                                values[i]
                         }
                     }
                 }
@@ -227,18 +221,18 @@ class TaskbarLayoutTransitionFactory(private vararg val transitionListeners: Tra
     }
 
     companion object {
-        private const val TRANSITION_DELAY = 50L
+        const val TRANSITION_DELAY = 50L
         const val TRANSITION_DEFAULT_DURATION = 500L
         private const val TRANSITION_FADE_IN_DURATION = 167L
         private const val TRANSITION_FADE_OUT_DURATION = 83L
 
-        private val APPEARING_ALPHA_INTERPOLATOR =
+        val APPEARING_ALPHA_INTERPOLATOR =
             Interpolators.clampToProgress(
                 LINEAR,
                 0f,
                 TRANSITION_FADE_IN_DURATION.toFloat() / TRANSITION_DEFAULT_DURATION,
             )
-        private val DISAPPEARING_ALPHA_INTERPOLATOR =
+        val DISAPPEARING_ALPHA_INTERPOLATOR =
             Interpolators.clampToProgress(
                 LINEAR,
                 TRANSITION_DELAY.toFloat() / TRANSITION_DEFAULT_DURATION,
@@ -246,11 +240,19 @@ class TaskbarLayoutTransitionFactory(private vararg val transitionListeners: Tra
                     TRANSITION_DEFAULT_DURATION,
             )
 
-        private val View.pinningTranslationX: MultiPropertyFactory<*>.MultiProperty
-            get() {
-                return (this as Reorderable)
-                    .translateDelegate
-                    .getTranslationX(INDEX_TASKBAR_PINNING_ANIM)
+        val TRANSLATE_X_PINNING_PROPERTY =
+            object : FloatProperty<View>("translateXPinning") {
+                override fun setValue(view: View, value: Float) {
+                    if (view is Reorderable) view.pinningTranslationX.value = value
+                }
+
+                override fun get(view: View): Float {
+                    return if (view is Reorderable) view.pinningTranslationX.value else 0f
+                }
             }
+
+        val View.pinningTranslationX: MultiPropertyFactory<*>.MultiProperty
+            get() =
+                (this as Reorderable).translateDelegate.getTranslationX(INDEX_TASKBAR_PINNING_ANIM)
     }
 }

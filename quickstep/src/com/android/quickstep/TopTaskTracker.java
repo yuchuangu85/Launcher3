@@ -20,15 +20,15 @@ import static android.app.WindowConfiguration.ACTIVITY_TYPE_HOME;
 import static android.app.WindowConfiguration.ACTIVITY_TYPE_RECENTS;
 import static android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM;
 import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
+import static android.app.WindowConfiguration.windowingModeToString;
 import static android.content.Intent.ACTION_CHOOSER;
 import static android.content.Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS;
-import static android.view.Display.DEFAULT_DISPLAY;
 import static android.view.Display.INVALID_DISPLAY;
 
+import static com.android.launcher3.OverviewFlags.enableHomeAsDefaultDeskForRecents;
 import static com.android.launcher3.statehandlers.DesktopVisibilityController.INACTIVE_DESK_ID;
 import static com.android.launcher3.util.SplitConfigurationOptions.STAGE_POSITION_TOP_OR_LEFT;
-import static com.android.launcher3.util.SplitConfigurationOptions.STAGE_TYPE_A;
-import static com.android.wm.shell.Flags.enableFlexibleSplit;
+import static com.android.window.flags.Flags.notifyRecentsMinimize;
 import static com.android.wm.shell.Flags.enableShellTopTaskTracking;
 import static com.android.wm.shell.shared.GroupedTaskInfo.TYPE_DESK;
 import static com.android.wm.shell.shared.GroupedTaskInfo.TYPE_SPLIT;
@@ -46,6 +46,7 @@ import androidx.annotation.VisibleForTesting;
 
 import com.android.launcher3.dagger.ApplicationContext;
 import com.android.launcher3.dagger.LauncherAppSingleton;
+import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.statehandlers.DesktopVisibilityController;
 import com.android.launcher3.taskbar.bubbles.BubbleHelper;
 import com.android.launcher3.util.DaggerSingletonObject;
@@ -62,6 +63,7 @@ import com.android.systemui.shared.system.ActivityManagerWrapper;
 import com.android.systemui.shared.system.TaskStackChangeListener;
 import com.android.systemui.shared.system.TaskStackChangeListeners;
 import com.android.wm.shell.shared.GroupedTaskInfo;
+import com.android.wm.shell.shared.desktopmode.DesktopState;
 import com.android.wm.shell.splitscreen.ISplitScreenListener;
 
 import kotlin.collections.CollectionsKt;
@@ -92,6 +94,8 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
     // Only used when Flags.enableShellTopTaskTracking() is disabled
     // Ordered list with first item being the most recent task.
     private final LinkedList<TaskInfo> mOrderedTaskList = new LinkedList<>();
+    // TODO(b/532299977): Add displayId to SplitStageInfo and pass displayId through
+    // split screen listener callbacks.
     private final SplitStageInfo mMainStagePosition = new SplitStageInfo();
     private final SplitStageInfo mSideStagePosition = new SplitStageInfo();
     private int mPinnedTaskId = INVALID_TASK_ID;
@@ -103,10 +107,19 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
 
     private final Context mContext;
     private final DesktopVisibilityController mDesktopVisibilityController;
+    private final DesktopState mDesktopState;
+    private final DisplayController mDisplayController;
+    private final ActivityManagerWrapper mActivityManagerWrapper;
 
     @Inject
-    public TopTaskTracker(@ApplicationContext Context context, DaggerSingletonTracker tracker,
-            SystemUiProxy systemUiProxy, DesktopVisibilityController desktopVisibilityController) {
+    public TopTaskTracker(
+            @ApplicationContext Context context,
+            DaggerSingletonTracker tracker,
+            SystemUiProxy systemUiProxy,
+            DesktopVisibilityController desktopVisibilityController,
+            DesktopState desktopState,
+            DisplayController displayController,
+            ActivityManagerWrapper activityManagerWrapper) {
         if (!enableShellTopTaskTracking()) {
             mMainStagePosition.stageType = SplitConfigurationOptions.STAGE_TYPE_MAIN;
             mSideStagePosition.stageType = SplitConfigurationOptions.STAGE_TYPE_SIDE;
@@ -120,6 +133,9 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
 
         mContext = context;
         mDesktopVisibilityController = desktopVisibilityController;
+        mDesktopState = desktopState;
+        mDisplayController = displayController;
+        mActivityManagerWrapper = activityManagerWrapper;
     }
 
     @Override
@@ -128,7 +144,9 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
             return;
         }
 
-        mOrderedTaskList.removeIf(rto -> rto.taskId == taskId);
+        if (mOrderedTaskList.removeIf(rto -> rto.taskId == taskId)) {
+            Log.d(TAG, "onTaskRemoved: " + taskId);
+        }
     }
 
     @Override
@@ -141,6 +159,7 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
             return;
         }
 
+        Log.d(TAG, "handleTaskMovedToFront: " + taskInfo);
         mOrderedTaskList.removeIf(rto -> rto.taskId == taskInfo.taskId);
         mOrderedTaskList.addFirst(taskInfo);
 
@@ -177,6 +196,18 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
                     return;
                 }
             }
+        }
+    }
+
+    void handleTaskMinimized(TaskInfo taskInfo) {
+        if (enableShellTopTaskTracking() || !notifyRecentsMinimize()) {
+            return;
+        }
+
+        Log.d(TAG, "handleTaskMinimized: " + taskInfo);
+        final boolean removed = mOrderedTaskList.removeIf(rto -> rto.taskId == taskInfo.taskId);
+        if (removed) {
+            mOrderedTaskList.addLast(taskInfo);
         }
     }
 
@@ -248,8 +279,7 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
             return;
         }
 
-        if (stage == SplitConfigurationOptions.STAGE_TYPE_MAIN
-                || (enableFlexibleSplit() && stage == STAGE_TYPE_A)) {
+        if (stage == SplitConfigurationOptions.STAGE_TYPE_MAIN) {
             mMainStagePosition.taskId = taskId;
         } else {
             mSideStagePosition.taskId = taskId;
@@ -275,13 +305,13 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
     }
 
     /**
-     * Return the running split task ids.  Index 0 will be task in left/top position, index 1 in
-     * right/bottom position, or and empty array if device is not in splitscreen.
+     * Return the running split task ids on the specified display. Index 0 will be task in left/top
+     * position, index 1 in right/bottom position, or an empty array if display is not in
+     * splitscreen.
      */
-    public int[] getRunningSplitTaskIds() {
+    public int[] getRunningSplitTaskIds(int displayId) {
         if (enableShellTopTaskTracking()) {
-            // TODO(346588978): This assumes default display as splitscreen is only currently there
-            final GroupedTaskInfo visibleTasks = mVisibleTasks.get(DEFAULT_DISPLAY);
+            final GroupedTaskInfo visibleTasks = mVisibleTasks.get(displayId);
             final GroupedTaskInfo splitTaskInfo =
                     visibleTasks != null && visibleTasks.isBaseType(TYPE_SPLIT)
                             ? visibleTasks.getBaseGroupedTask()
@@ -296,6 +326,15 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
         } else {
             if (mMainStagePosition.taskId == INVALID_TASK_ID
                     || mSideStagePosition.taskId == INVALID_TASK_ID) {
+                return new int[]{};
+            }
+            TaskInfo mainStageTask = CollectionsKt.firstOrNull(mOrderedTaskList,
+                    it -> it.taskId == mMainStagePosition.taskId);
+            TaskInfo sideStageTask = CollectionsKt.firstOrNull(mOrderedTaskList,
+                    it -> it.taskId == mSideStagePosition.taskId);
+            if (mainStageTask == null || sideStageTask == null
+                    || mainStageTask.displayId != displayId
+                    || sideStageTask.displayId != displayId) {
                 return new int[]{};
             }
             int[] out = new int[2];
@@ -314,13 +353,35 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
      * Dumps the list of tasks in top task tracker.
      */
     public void dump(PrintWriter pw) {
-        if (!enableShellTopTaskTracking()) {
-            return;
-        }
-
         pw.println("TopTaskTracker:");
-        mVisibleTasks.forEach((displayId, tasks) ->
-                pw.println("  visibleTasks(" + displayId + "): " + tasks));
+        if (enableShellTopTaskTracking()) {
+            mVisibleTasks.forEach((displayId, tasks) ->
+                    pw.println("  visibleTasks(" + displayId + "): " + tasks));
+        } else {
+            pw.println("  orderedTaskList:");
+            mOrderedTaskList.forEach(task -> pw.println("    " + getTaskInfoDumpString(task)));
+            pw.println("  mPinnedTaskId: " + mPinnedTaskId);
+        }
+    }
+
+    private String getTaskInfoDumpString(TaskInfo taskInfo) {
+        if (taskInfo == null) {
+            return null;
+        }
+        final boolean isExcluded = taskInfo.baseIntent != null
+                && (taskInfo.baseIntent.getFlags() & FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS) != 0;
+        return "id=" + taskInfo.taskId
+                + " displayId=" + taskInfo.displayId
+                + " winMode=" + windowingModeToString(taskInfo.getWindowingMode())
+                + " visReq=" + taskInfo.isVisibleRequested
+                + " vis=" + taskInfo.isVisible
+                + " excluded=" + isExcluded
+                + " pinned=" + (taskInfo.taskId == mPinnedTaskId)
+                + " bubble=" + BubbleHelper.isBubbleTask(taskInfo)
+                + " baseIntent="
+                + (taskInfo.baseIntent != null && taskInfo.baseIntent.getComponent() != null
+                ? taskInfo.baseIntent.getComponent().flattenToShortString()
+                : "null");
     }
 
     /**
@@ -330,52 +391,74 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
     @UiThread
     public CachedTaskInfo getCachedTopTask(boolean filterOnlyVisibleRecents, int displayId) {
         if (enableShellTopTaskTracking()) {
-            // TODO(346588978): Currently ignore filterOnlyVisibleRecents, but perhaps make this an
-            //  explicit filter For things to ignore (ie. PIP/Bubbles/Assistant/etc/so that this is
-            //  explicit)
+            // TODO(b/346588978): Currently ignore filterOnlyVisibleRecents, but perhaps make this
+            //  an explicit filter For things to ignore (ie. PIP/Bubbles/Assistant/etc/so that this
+            //  is explicit)
+            // TODO(b/530898022): Handle non-desk home as default desk when flag is enabled.
             return new CachedTaskInfo(mVisibleTasks.get(displayId));
         } else {
-            int activeDeskId = mDesktopVisibilityController.getActiveDeskId(displayId);
+            final List<TaskInfo> tasks;
             if (filterOnlyVisibleRecents) {
                 // Since we only know about the top most task, any filtering may not be applied on
                 // the cache. The second to top task may change while the top task is still the
                 // same.
-                TaskInfo[] tasks = TraceHelper.allowIpcs("getCachedTopTask.true", () ->
-                        ActivityManagerWrapper.getInstance().getRunningTasks(true));
+                TaskInfo[] runningTasks = TraceHelper.allowIpcs("getCachedTopTask.true", () ->
+                        mActivityManagerWrapper.getRunningTasks(true));
 
                 // `tasks` ends up as null in launcher robo tests, so fixing the symptom here for
                 //  now instead of introducing a mock / stub.
                 // TODO: b/441128304 - Fix this through changes in non-prod code.
-                if (tasks == null) {
-                    tasks = new TaskInfo[0];
+                if (runningTasks == null) {
+                    runningTasks = new TaskInfo[0];
                 }
 
-                return new CachedTaskInfo(Arrays.stream(tasks).filter(
+                tasks = Arrays.stream(runningTasks).filter(
                         info -> ExternalDisplaysKt.getSafeDisplayId(info)
-                                == displayId).toList(), mContext, displayId, activeDeskId);
+                                == displayId).toList();
+            } else {
+                if (CollectionsKt.none(mOrderedTaskList, it -> it.displayId == displayId)) {
+                    RunningTaskInfo[] runningTasks = TraceHelper.allowIpcs(
+                            /* rpcName = */ "getCachedTopTask.false",
+                            () -> mActivityManagerWrapper.getRunningTasks(
+                                    false /* filterOnlyVisibleRecents */));
+                    mOrderedTaskList.clear();
+                    Collections.addAll(mOrderedTaskList, runningTasks);
+                    Log.d(TAG, "reinitialize mOrderedTaskList: " + mOrderedTaskList);
+                }
+
+                Stream<TaskInfo> taskStream = mOrderedTaskList.stream()
+                        // Strip the pinned task and recents task.
+                        .filter(t -> t.taskId != mPinnedTaskId && !isRecentsTask(t));
+                taskStream = taskStream.filter(
+                        info -> ExternalDisplaysKt.getSafeDisplayId(info) == displayId);
+                taskStream = taskStream.takeWhile(
+                        taskInfo -> !DesksUtils.isDesktopWallpaperTask(taskInfo));
+                taskStream = taskStream.filter(taskInfo -> !BubbleHelper.isBubbleTask(taskInfo));
+                tasks = taskStream.toList();
             }
 
-            if (mOrderedTaskList.isEmpty()) {
-                RunningTaskInfo[] tasks = TraceHelper.allowIpcs("getCachedTopTask.false", () ->
-                        ActivityManagerWrapper.getInstance().getRunningTasks(
-                                false /* filterOnlyVisibleRecents */));
-                Collections.addAll(mOrderedTaskList, tasks);
-            }
+            TaskInfo topTask = tasks.isEmpty() ? null : tasks.getFirst();
 
-            Stream<TaskInfo> taskStream = mOrderedTaskList.stream()
-                    // Strip the pinned task and recents task.
-                    .filter(t -> t.taskId != mPinnedTaskId && !isRecentsTask(t));
-            taskStream = taskStream.filter(
-                    info -> ExternalDisplaysKt.getSafeDisplayId(info) == displayId);
-            taskStream = taskStream.takeWhile(
-                    taskInfo -> !DesksUtils.isDesktopWallpaperTask(taskInfo));
-            taskStream = taskStream.filter(taskInfo -> !BubbleHelper.isBubbleTask(taskInfo));
+            int activeDeskId = isOnHomeAsDefaultDesk(topTask, displayId)
+                    ? mDesktopVisibilityController.getDefaultDeskId(displayId)
+                    : mDesktopVisibilityController.getActiveDeskId(displayId);
 
-            return new CachedTaskInfo(taskStream.toList(), mContext, displayId, activeDeskId);
+            return new CachedTaskInfo(tasks, mContext, displayId, activeDeskId);
         }
     }
 
-    private static boolean isHomeTask(TaskInfo task) {
+    private boolean isOnHomeAsDefaultDesk(TaskInfo topTask, int displayId) {
+        return isHomeTask(topTask)
+                && mDesktopState.shouldShowHomeBehindDesktop(displayId)
+                && mDisplayController.getInfoForDisplay(displayId).isInDesktopFirstMode()
+                && enableHomeAsDefaultDeskForRecents();
+    }
+
+    /**
+     * Returns true if the evaluated task is home task.
+     * @param task task to be evaluated
+     */
+    public static boolean isHomeTask(TaskInfo task) {
         return task != null && task.configuration.windowConfiguration
                 .getActivityType() == ACTIVITY_TYPE_HOME;
     }
@@ -499,7 +582,7 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
          */
         public boolean isHomeTask() {
             final TaskInfo baseTask = getLegacyBaseTask();
-            return baseTask != null && TopTaskTracker.isHomeTask(baseTask);
+            return TopTaskTracker.isHomeTask(baseTask);
         }
 
         /**
@@ -507,7 +590,16 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
          */
         public boolean isRecentsTask() {
             final TaskInfo baseTask = getLegacyBaseTask();
-            return baseTask != null && TopTaskTracker.isRecentsTask(baseTask);
+            return TopTaskTracker.isRecentsTask(baseTask);
+        }
+
+        /**
+         *
+         * @return True if this represents a desktop task.
+         */
+        public boolean isDesktopTask() {
+            GroupedTaskInfo placeholder = getPlaceholderGroupedTaskInfo(/* splitTaskIds= */ null);
+            return placeholder != null && placeholder.isBaseType(TYPE_DESK);
         }
 
         /**
@@ -564,6 +656,7 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
 
         // TODO(346588978): Update this to return more than a single task once the callers
         //  are refactored.
+        // TODO(b/530918940): Update getPlaceHolderGroupedTaskInfo to not ask for splitTaskIds
         /**
          * Returns a {@link GroupedTaskInfo} which can be used as a placeholder until the true
          * object is loaded by the model.
@@ -585,15 +678,18 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
                         return null;
                     }
                     return GroupedTaskInfo.forSplitTasks(splitTasksInfo[0],
-                            splitTasksInfo[1], /* splitBounds = */ null);
+                            splitTasksInfo[1], /* splitBounds = */ null,
+                            /* taskExtras = */ null);
                 } else {
                     final TaskInfo baseTaskInfo = getLegacyBaseTask();
                     if (mActiveDeskId != INACTIVE_DESK_ID) {
-                        return GroupedTaskInfo.forDeskTasks(
-                                mActiveDeskId, mDisplayId, mAllCachedTasks,
-                                /* minimizedFreeformTaskIds = */ Collections.emptySet());
+                        return GroupedTaskInfo.forDeskTasks(mActiveDeskId, mDisplayId,
+                                mAllCachedTasks,
+                                /* minimizedFreeformTaskIds = */ Collections.emptySet(),
+                                /* taskExtras = */ null);
                     } else if (baseTaskInfo != null) {
-                        return GroupedTaskInfo.forFullscreenTasks(baseTaskInfo);
+                        return GroupedTaskInfo.forFullscreenTasks(baseTaskInfo,
+                                /* taskExtras = */ null);
                     } else {
                         return null;
                     }

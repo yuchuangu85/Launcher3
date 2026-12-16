@@ -23,7 +23,9 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.app.ActivityManager;
 import android.app.PendingIntent;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -83,6 +85,9 @@ public class SplitToWorkspaceController {
         if (shouldIgnoreSecondSplitLaunch()) {
             return false;
         }
+        if (mController.isStagingAnimationRunning()) {
+            return true;
+        }
 
         int width = view.getWidth();
         int height = view.getHeight();
@@ -113,6 +118,7 @@ public class SplitToWorkspaceController {
         if (shouldIgnoreSecondSplitLaunch()) {
             return false;
         }
+
         Object tag = view.getTag();
         Intent intent;
         UserHandle user;
@@ -142,6 +148,10 @@ public class SplitToWorkspaceController {
             // Use Launcher's default click handler
             return false;
         }
+
+        if (shouldBlockSecondApp(intent)) {
+            return true;
+        }
         // Check for background task matching this tag; if we find one, set second task
         // via task instead of intent so the bounds and windowing mode will be corrected.
         mController.findLastActiveTasksAndRunCallback(
@@ -156,6 +166,45 @@ public class SplitToWorkspaceController {
                     startWorkspaceAnimation(view, null /*bitmap*/, bitmapInfo.newIcon(mLauncher));
                 });
         return true;
+    }
+
+    /**
+     * Checks if selecting the second app should be blocked while the initial task staging
+     * animation is still running.
+     */
+    private boolean shouldBlockSecondApp(@Nullable Intent intent) {
+        if (!mController.isStagingAnimationRunning()) {
+            return false;
+        }
+
+        final ActivityManager.RunningTaskInfo initialTaskInfo = mController.getTaskInfo();
+        if (initialTaskInfo == null) {
+            return false;
+        }
+        final ComponentName initialComponentName = getComponentName(initialTaskInfo);
+        if (initialComponentName == null) {
+            return false;
+        }
+
+        final ComponentName secondComponentName = getComponentName(intent);
+        return initialComponentName.equals(secondComponentName);
+    }
+
+    @Nullable
+    private ComponentName getComponentName(@Nullable ActivityManager.RunningTaskInfo taskInfo) {
+        if (taskInfo == null) {
+            return null;
+        }
+
+        return getComponentName(taskInfo.baseIntent);
+    }
+
+    @Nullable
+    private ComponentName getComponentName(@Nullable Intent intent) {
+        if (intent == null) {
+            return null;
+        }
+        return intent.getComponent();
     }
 
     private void startWorkspaceAnimation(@NonNull View view, @Nullable Bitmap bitmap,

@@ -49,6 +49,14 @@ ext {
 
     addSystemUIJar = { p ->
         def sysui = new File(FRAMEWORK_PREBUILTS_DIR, 'SystemUI.jar')
+        def platformApi = p.tasks.register('packageSystemUiCompileApi', Jar) {
+            archiveFileName = 'SystemUI-QPR2-standalone-api.jar'
+            destinationDirectory = p.layout.buildDirectory.dir('standalone-compile-libs')
+            zip64 = true
+            from(p.zipTree(sysui)) {
+                exclude 'com/android/app/displaylib/**'
+            }
+        }
         // Ensure sysui_anim_stub classes come FIRST so the newer animation API wins over the
         // stale prebuilt jar. Each compile task must reference the stub output dir of ITS OWN
         // build type (debug/release) — the AGP project dependency on :sysui_anim_stub already
@@ -59,22 +67,41 @@ ext {
             def variantOf = { t -> t.name.contains('Release') ? 'release' : 'debug' }
             p.tasks.withType(JavaCompile).configureEach { t ->
                 def stubDir = bd.dir("intermediates/javac/${variantOf(t)}/classes").get().asFile
-                if (stubDir.exists()) classpath = files(stubDir, sysui, classpath)
+                if (stubDir.exists()) classpath = files(stubDir, classpath)
             }
             p.tasks.withType(KotlinCompile).configureEach { t ->
                 def stubDir = bd.dir("tmp/kotlin-classes/${variantOf(t)}").get().asFile
-                if (stubDir.exists()) libraries.setFrom files(stubDir, sysui, libraries)
+                if (stubDir.exists()) libraries.setFrom files(stubDir, libraries)
             }
         }
-        p.dependencies.add('compileOnly', p.files(sysui))
+        p.dependencies.add('compileOnly', p.files(platformApi))
     }
 
 }
 
+def plainQuickstepResources = tasks.register('preparePlainLauncherResources', Sync) {
+    from('quickstep/res') {
+        exclude 'layout/overview_panel.xml', 'layout/floating_header_content.xml'
+    }
+    into(layout.buildDirectory.dir('generated/plain-quickstep-res'))
+}
+
 android {
     namespace "com.android.launcher3"
-    compileSdk 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
     buildToolsVersion "37.0.0"
+    androidResources {
+        additionalParameters += ['--feature-flags', [
+            'android.security.app_lock_apis=false',
+            'com.android.server.ui_latency_stats.ui_latency_stats_service=false',
+            'com.android.window.flags.grant_manage_key_gestures_to_recents=false',
+            'com.android.launcher3.show_files_on_home_screen=false',
+            'com.android.launcher3.redirect_appwidget_pick_intent_to_quickstep_launcher=false'].join(',')]
+    }
 
     defaultConfig {
         applicationId "com.android.launcher3"
@@ -88,7 +115,7 @@ android {
 
     // AOSP ships several launcher app targets (Android.bp: Launcher3 / Launcher3QuickStep /
     // Launcher3Go / Launcher3QuickStepGo). Keep the plain Launcher3 source graph separate so
-    // a user-installable APK can be built without Quickstep's SystemUI/WMShell integration.
+    // a user-installable APK can be built without Quickstep launcher components.
     flavorDimensions "launcher"
     productFlavors {
         withquickstep {
@@ -97,7 +124,7 @@ android {
         }
         withoutquickstep {
             dimension "launcher"
-            // Plain Launcher3 equivalent: no quickstep source, manifest, or quickstep resources.
+            // Plain Launcher3 equivalent: no Quickstep runtime source or manifest.
         }
         go {
             dimension "launcher"
@@ -177,26 +204,33 @@ android {
     }
 
     sourceSets {
+        def widgetPickerLayers = ['annotations', 'component', 'cui_reporter', 'data', 'domain',
+            'event_listeners', 'shared', 'ui', 'ui_components', 'ui_data_types', 'ui_theme']
         main {
             proto.srcDirs = ['protos']
             java.srcDirs = [
                 'src',
                 'dagger',
+                'dagger_overridable/generator/src',
                 'src_plugins',
                 'shared/src',
-                'modules/widgetpicker/src',
+                'modules/concurrent/src_executor',
+                'modules/composelib/src',
                 'modules/appfunctions/src',
                 'modules/concurrent/src'
             ]
+            java.srcDirs += widgetPickerLayers.collect { "modules/widgetpicker/$it/src" }
             // Keep common library resources here; each launcher flavor supplies its own base
             // resource graph below. This mirrors Lawnchair/AOSP's separate Launcher3 and
             // Launcher3QuickStep resource inputs instead of merging plain and Quickstep overlays.
             res.srcDirs = [
-                'modules/widgetpicker/res',
+                'res',
+                'modules/composelib/res',
+                'modules/widgetpicker/ui_components/res',
                 'platform_frameworks_libs/frameworks_libs_systemui/dynamiccolors/res',
                 'platform_frameworks_libs/settingslib_theme_res/res'
             ]
-            manifest.srcFile 'AndroidManifest.xml'
+            manifest.srcFile 'AndroidManifest-common.xml'
         }
         // protobuf-gradle-plugin registers its per-variant output
         // (build/generated/source/proto/<variant>/java) on each variant's source set itself.
@@ -204,9 +238,9 @@ android {
         // quickstep defaults (widgets/dots enabled); generated-src-go the Android Go overrides.
         withquickstep {
             proto.srcDirs += ['quickstep/protos_overrides']
-            java.srcDirs += ['quickstep/src', 'quickstep/dagger', 'quickstep/src_protolog', 'generated-src']
-            res.srcDirs += ['res_merged', 'quickstep/res']
-            manifest.srcFile 'quickstep/AndroidManifest.xml'
+            java.srcDirs += ['quickstep/src', 'quickstep/src_dagger', 'protolog/src', 'generated-src']
+            res.srcDirs += ['quickstep/res']
+            manifest.srcFile 'AndroidManifest.xml'
         }
         withoutquickstep {
             // launcher_atom.proto imports this shared statistics extension. It is generated code
@@ -215,35 +249,49 @@ android {
             // Shared AOSP launcher-build-config; this is generated constants only, not
             // Quickstep code. The plain Launcher3 target consumes the same source.
             java.srcDirs += ['src_no_quickstep', 'generated-src']
-            res.srcDirs += ['res']
+            // QPR2's shared device profiles and widget picker reference these resources.
+            res.srcDirs += [plainQuickstepResources.map { it.destinationDir }, 'src/withoutquickstep/res']
             manifest.srcFile 'src/withoutquickstep/AndroidManifest.xml'
         }
         go {
             proto.srcDirs += ['quickstep/protos_overrides']
             java.srcDirs += [
                 'quickstep/src',
-                'quickstep/dagger',
-                'quickstep/src_protolog',
+                'quickstep/src_dagger',
+                'protolog/src',
                 'go/quickstep/src',
                 'generated-src-go'
             ]
-            res.srcDirs += ['res_merged', 'quickstep/res', 'go/quickstep/res']
+            res.srcDirs += ['quickstep/res']
+            manifest.srcFile 'go/AndroidManifest.xml'
+        }
+        withquickstepDebug { manifest.srcFile 'quickstep/AndroidManifest.xml' }
+        withquickstepRelease { manifest.srcFile 'quickstep/AndroidManifest.xml' }
+        // Go overrides need higher priority than the shared flavor resources.
+        goDebug {
             manifest.srcFile 'quickstep/AndroidManifest.xml'
+            res.srcDirs += ['go/quickstep/res']
+        }
+        goRelease {
+            manifest.srcFile 'quickstep/AndroidManifest.xml'
+            res.srcDirs += ['go/quickstep/res']
         }
     }
 }
+
+tasks.named('preBuild').configure { dependsOn(plainQuickstepResources) }
 
 kapt {
     correctErrorTypes true
 }
 
 // Generated proto java must be ready before kapt stubs / kotlin compilation for EVERY variant
-// (task names follow <Action><Flavor><BuildType><Kotlin>, e.g. kaptGenerateStubsQuickstepDebugKotlin,
-// generateQuickstepDebugProto). The protobuf plugin already wires its own tasks into the build,
+// (task names follow <Action><Flavor><BuildType><Kotlin>, e.g. kaptGenerateStubsWithoutquickstepDebugKotlin,
+// generateWithoutquickstepDebugProto). The protobuf plugin already wires its own tasks into the build,
 // so only the kapt/compile ordering vs proto generation is asserted here.
 gradle.projectsEvaluated {
     tasks.configureEach { t ->
-        def m = (t.name =~ /^(?:kaptGenerateStubs|compile)(Quickstep|Go)(Debug|Release)Kotlin$/)
+        def m = (t.name =~ /^(?:kaptGenerateStubs|compile)(Withquickstep|Withoutquickstep|Go)(Debug|Release)Kotlin$/)
         if (m.matches()) {
             def protoTask = "generate${m.group(1)}${m.group(2)}Proto"
             t.dependsOn(protoTask)
@@ -265,14 +313,14 @@ protobuf {
 dependencies {
     addFrameworkJar("framework-android17.jar")
     addPlatformJarsFor(project, ['SystemUI.jar'])
-    addSystemUIJar(project)
 
     implementation project(':iconloaderlib')
     implementation project(':animationlib')
     implementation project(':contextualeducationlib')
     implementation project(':usertypelib')
     implementation project(':dynamiccolors')
-    implementation project(':cuebarlib')
+    withquickstepImplementation project(':cuebarlib')
+    goImplementation project(':cuebarlib')
     implementation project(':displaylib')
     implementation project(':msdllib')
     implementation project(':aceclient')
@@ -308,6 +356,7 @@ dependencies {
     implementation libs.javax.annotation.api
     compileOnly libs.jsr305
     implementation libs.kotlinx.coroutines.android
+    implementation libs.kotlinx.atomicfu
     // Match the exact hidden-API compatibility runtime used by LawnchairMx.
     implementation 'com.github.ChickenHook:RestrictionBypass:c59bd6a680'
 
@@ -327,6 +376,10 @@ dependencies {
     // Dagger 2 (kapt)
     implementation libs.dagger
     kapt libs.dagger.compiler
+
+    // The fat platform JAR also contains transitive modules and generated Dagger factories.
+    // Prefer the Gradle-built implementations that are actually packaged in the standalone APK.
+    addSystemUIJar(project)
 }
 
 // Downstream standalone compatibility; apply after ext helpers and Android source sets.

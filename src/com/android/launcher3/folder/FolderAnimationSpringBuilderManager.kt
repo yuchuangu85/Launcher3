@@ -28,6 +28,7 @@ import com.android.launcher3.folder.FolderAnimationData.Factory.getAnimationData
 import com.android.launcher3.folder.FolderGridOrganizer.createFolderGridOrganizer
 import com.android.launcher3.folder.IconAnimationData.Factory.getIconAnimationDataList
 import com.android.launcher3.graphics.ShapeDelegate
+import com.android.launcher3.util.DefaultsValueProvider
 
 /**
  * Manages the opening and closing animations for a [Folder].
@@ -65,6 +66,9 @@ class FolderAnimationSpringBuilderManager(
         @JvmStatic
         fun resetLauncherScale(launcherDelegate: LauncherDelegate) {
             val launcher = launcherDelegate.launcher ?: return
+            if (DefaultsValueProvider.get(launcher).isOnDesktop) {
+                return
+            }
             val workspace = launcher.workspace
             val hotseat = launcher.hotseat
             // Used to match the translation of the scaling between hotseat and workspace.

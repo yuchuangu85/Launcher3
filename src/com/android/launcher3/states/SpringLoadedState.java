@@ -127,6 +127,6 @@ public class SpringLoadedState extends LauncherState {
 
     @Override
     public float getWorkspaceBackgroundAlpha(Launcher launcher) {
-        return 0.2f;
+        return 0.4f;
     }
 }

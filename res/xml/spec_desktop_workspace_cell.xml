@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<cellSpecs xmlns:launcher="http://schemas.android.com/apk/res-auto">
+    <specs launcher:maxAspectRatio="@dimen/aspect_ratio_landscape">
+        <cellSpec launcher:dimensionType="height" launcher:maxAvailableSize="9999dp"
+            launcher:maxLineCount="2">
+            <iconSize launcher:fixedSize="48dp" />
+            <iconTextSize launcher:fixedSize="12sp" />
+            <iconDrawablePadding launcher:fixedSize="4dp" />
+        </cellSpec>
+    </specs>
+</cellSpecs>

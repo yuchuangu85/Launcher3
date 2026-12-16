@@ -95,7 +95,8 @@ constructor(
         val topTask =
             topTaskTracker.getCachedTopTask(/* filterOnlyVisibleRecents= */ false, displayId)
         val groupTask =
-            topTask.getPlaceholderGroupedTaskInfo(topTaskTracker.runningSplitTaskIds) ?: return
+            topTask.getPlaceholderGroupedTaskInfo(topTaskTracker.getRunningSplitTaskIds(displayId))
+                ?: return
         if (!groupTask.isBaseType(GroupedTaskInfo.TYPE_DESK)) {
             if (
                 topTask.isHomeTask &&

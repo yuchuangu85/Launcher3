@@ -9,9 +9,7 @@
 
 ## 清单合并点
 
-保留 `quickstep/AndroidManifest.xml` 中的薄声明补丁：`PACKAGE_USAGE_STATS`、`SettingsActivity`、`OrganizerActivity`、`FolderCreatorActivity`，随 `withquickstep` / `go` 合并；plain flavor 继续使用 `src/withoutquickstep/AndroidManifest.xml`，不扩大权限或组件覆盖范围。
-
-Lawnchair 的 `lawnchair/AndroidManifest.xml` 通过独立 `lawn` flavor source set 与 main、Quickstep 清单合并，不是任意目录自动 overlay。本项目只有一个 launcher flavor 维度，其 source set 已绑定清单。增加 `mx/AndroidManifest.xml` 不能仅用 `main.manifest.srcFile` 替换上游输入；为几条声明引入新模块、flavor 维度或生成合并任务不值得，因此不创建未接线的 MX 清单。
+QPR2 的公共声明来自 `AndroidManifest-common.xml`，Quickstep 与 Go 分别使用 `AndroidManifest.xml` 和 `go/AndroidManifest.xml` 注册 HOME。Gradle 额外合并 `quickstep/AndroidManifest.xml` 中的使用情况访问和小组件选择器主题声明。Plain 使用 `src/withoutquickstep/AndroidManifest.xml` 去除 Quickstep 服务与组件，并使用独立的空概览、空推荐行布局。
 
 ## 默认桌面布局
 
@@ -30,6 +28,13 @@ Lawnchair 的 `lawnchair/AndroidManifest.xml` 通过独立 `lawn` flavor source 
 
 显式运行 `bash /path/to/Launcher3/mx/check.sh --build` 才会调用现有 Gradle wrapper，为三个 flavor 的 debug/release 构建 APK；需要本地 JDK、SDK 和依赖。脚本不安装 APK、不运行 adb、不更改默认桌面、应用数据或权限。
 
-当前构建范围：`withquickstepDebug`、`withoutquickstepDebug` 已通过；Go Debug 在 `packageGoDebugResources` 被基础资源与 `go/quickstep/res` 的重复定义阻塞，该资源源集不属于本轮重构。`--build` 不跳过 Go，因此在此问题解决前仍会报告失败；Release 尚未验证。
+构建需要 JDK 21、Android SDK 37、Build Tools 37.0.0 和 Git LFS 实际文件。单独构建三个 Debug APK：
+
+```sh
+java -classpath gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain \
+  :assembleWithquickstepDebug :assembleWithoutquickstepDebug :assembleGoDebug
+```
+
+输出在 `build/outputs/apk/`。三个 Debug 变体均在 API 37.2 模拟器上通过 HOME 冷启动、打开应用抽屉、点击时钟和返回桌面。它们共享 `com.android.launcher3` 包名，不能并排安装。普通 APK 验证不覆盖需要平台授权的 Recents 和 Taskbar。
 
 可选人工真机回归：在已经安装并由用户自行选为桌面的环境中，检查启动、工作区加载、长按和桌面设置入口；权限不足时相关可选功能应降级。本脚本不驱动或改变设备状态。

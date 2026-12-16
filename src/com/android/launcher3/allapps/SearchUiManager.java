@@ -87,4 +87,9 @@ public interface SearchUiManager {
     default boolean inZeroState() {
         return false;
     }
+
+    /**
+     * Displays zero-state search suggestions if supported.
+     */
+    default void showSuggestions() {}
 }

@@ -115,9 +115,11 @@ class SplitRecentsAnimUtils(nonApps: Array<RemoteAnimationTarget>) {
             override fun onAnimationStart(animation: Animator) {
                 if (startAlpha == 0f) {
                     for (leash in surfaces) {
-                        t.setLayer(leash, Integer.MAX_VALUE)
-                        t.setAlpha(leash, 0f)
-                        t.show(leash)
+                        if (leash.isValid) {
+                            t.setLayer(leash, Integer.MAX_VALUE)
+                            t.setAlpha(leash, 0f)
+                            t.show(leash)
+                        }
                     }
                     t.apply()
                 }

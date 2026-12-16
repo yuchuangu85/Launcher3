@@ -17,19 +17,24 @@ package com.android.quickstep.fallback;
 
 import static android.app.ActivityTaskManager.INVALID_TASK_ID;
 
+import static com.android.launcher3.Flags.enableRecentsViewResetStateHandling;
+import static com.android.launcher3.Flags.enableRecentsWindowLivetileFix;
+import static com.android.launcher3.OverviewFlags.finishSyntheticTransitionInOverview;
 import static com.android.quickstep.GestureState.GestureEndTarget.RECENTS;
 import static com.android.quickstep.fallback.RecentsState.DEFAULT;
 import static com.android.quickstep.fallback.RecentsState.MODAL_TASK;
 import static com.android.quickstep.fallback.RecentsState.OVERVIEW_SPLIT_SELECT;
+import static com.android.quickstep.fallback.RecentsState.RECENTS_SURFACE_VISIBLE;
 
 import android.animation.AnimatorSet;
 import android.content.Context;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
-import android.view.ViewGroup;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.android.launcher3.anim.AnimatorListeners;
 import com.android.launcher3.desktop.DesktopRecentsTransitionController;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.statehandlers.DesktopVisibilityController;
@@ -39,18 +44,21 @@ import com.android.launcher3.statemanager.StatefulContainer;
 import com.android.launcher3.util.SplitConfigurationOptions;
 import com.android.launcher3.util.SplitConfigurationOptions.SplitSelectSource;
 import com.android.quickstep.GestureState;
+import com.android.quickstep.RecentsAnimationController;
+import com.android.quickstep.RecentsAnimationTargets;
 import com.android.quickstep.RemoteTargetGluer.RemoteTargetHandle;
 import com.android.quickstep.split.SplitSelectStateController;
 import com.android.quickstep.util.GroupTask;
 import com.android.quickstep.util.SingleTask;
 import com.android.quickstep.util.SurfaceTransactionApplier;
+import com.android.quickstep.views.EmptyRecentsMessageView;
 import com.android.quickstep.views.OverviewActionsView;
 import com.android.quickstep.views.RecentsDismissUtils;
 import com.android.quickstep.views.RecentsView;
 import com.android.quickstep.views.RecentsViewContainer;
 import com.android.quickstep.views.TaskContainer;
 import com.android.quickstep.views.TaskView;
-import com.android.quickstep.window.RecentsWindowManager;
+import com.android.quickstep.window.RecentsSurfaceManager;
 import com.android.systemui.shared.recents.model.Task;
 import com.android.wm.shell.shared.GroupedTaskInfo;
 
@@ -73,13 +81,17 @@ public abstract class FallbackRecentsView<CONTAINER_TYPE extends Context & Recen
     }
 
     @Override
-    public void init(OverviewActionsView actionsView, SplitSelectStateController splitController,
+    public void init(OverviewActionsView actionsView,
+            SplitSelectStateController splitController,
             @Nullable DesktopRecentsTransitionController desktopRecentsTransitionController,
             SurfaceTransactionApplier surfaceTransactionApplier,
-            @Nullable ViewGroup emptyRecentsMessageView) {
-        super.init(actionsView, splitController, desktopRecentsTransitionController,
-                surfaceTransactionApplier, emptyRecentsMessageView);
-        if (mContainer instanceof RecentsWindowManager) {
+            @NonNull EmptyRecentsMessageView emptyRecentsMessageView) {
+        super.init(actionsView,
+                splitController,
+                desktopRecentsTransitionController,
+                surfaceTransactionApplier,
+                emptyRecentsMessageView);
+        if (mContainer instanceof RecentsSurfaceManager) {
             // These will be set during the state transition to DEFAULT
             return;
         }
@@ -134,18 +146,25 @@ public abstract class FallbackRecentsView<CONTAINER_TYPE extends Context & Recen
                         return Unit.INSTANCE;
                     });
                     mDismissUtils.play(animatorSet, dismissSpringSet);
+                    if (enableRecentsWindowLivetileFix()
+                            && !finishSyntheticTransitionInOverview()) {
+                        animatorSet.addListener(AnimatorListeners.forEndCallback(
+                                () -> finishRecentsAnimation(/* toHome= */ false, () -> {})));
+                    }
                 }
             }
         }
     }
 
     @Override
-    public void onGestureAnimationEnd() {
+    public void onGestureAnimationEnd(RecentsAnimationController recentsAnimationController,
+            RecentsAnimationTargets recentsAnimationTargets, boolean isSyntheticTransition) {
         if (mCurrentGestureEndTarget == GestureState.GestureEndTarget.HOME) {
             // Clean-up logic that occurs when recents is no longer in use/visible.
             reset();
         }
-        super.onGestureAnimationEnd();
+        super.onGestureAnimationEnd(recentsAnimationController, recentsAnimationTargets,
+                isSyntheticTransition);
     }
 
     @Override
@@ -241,6 +260,7 @@ public abstract class FallbackRecentsView<CONTAINER_TYPE extends Context & Recen
 
     @Override
     public void onStateTransitionStart(RecentsState toState) {
+        mUtils.onStateTransitionStart(toState);
         setOverviewStateEnabled(toState.isRecentsViewVisible());
         if (toState.displayOverviewTasksAsGrid(mContainer.getDeviceProfile())) {
             setOverviewGridEnabled(true);
@@ -266,12 +286,12 @@ public abstract class FallbackRecentsView<CONTAINER_TYPE extends Context & Recen
     @Override
     public void onStateTransitionComplete(RecentsState finalState) {
         mUtils.onStateTransitionComplete(finalState);
-        DesktopVisibilityController.INSTANCE.get(mContainer).onLauncherStateChanged(
+        DesktopVisibilityController.INSTANCE.get(mContainer).onRecentsStateChanged(
                 mContainer.getDisplayId(), finalState);
         if (!finalState.displayOverviewTasksAsGrid(mContainer.getDeviceProfile())) {
             setOverviewGridEnabled(false);
         }
-        if (!finalState.isRecentsViewVisible()) {
+        if (!enableRecentsViewResetStateHandling() && !finalState.isRecentsViewVisible()) {
             // Clean-up logic that occurs when recents is no longer in use/visible.
             reset();
         }
@@ -282,12 +302,16 @@ public abstract class FallbackRecentsView<CONTAINER_TYPE extends Context & Recen
             setOverviewSelectEnabled(false);
         }
 
-        if (finalState.isRecentsViewVisible() && finalState != MODAL_TASK) {
+        if (finalState.isTaskBorderEnabled()) {
             setTaskBorderEnabled(true);
         }
 
-        if (finalState != OVERVIEW_SPLIT_SELECT) {
-            mSplitSelectStateController.resetState();
+        SplitSelectStateController splitSelectStateController = getSplitSelectStateController();
+        if (splitSelectStateController != null
+                && splitSelectStateController.isSplitSelectActive()
+                && finalState != OVERVIEW_SPLIT_SELECT
+                && finalState != RECENTS_SURFACE_VISIBLE) {
+            splitSelectStateController.resetState();
         }
     }
 
@@ -315,9 +339,9 @@ public abstract class FallbackRecentsView<CONTAINER_TYPE extends Context & Recen
 
     @Override
     public boolean canLaunchFullscreenTask() {
-        // On external displays, the container is RecentsWindowManager and its state can be stale.
+        // On external displays, the container is RecentsSurfaceManager and its state can be stale.
         // Query `isSplitSelectionActive` directly for the current split selection status.
-        if (mContainer instanceof RecentsWindowManager) {
+        if (mContainer instanceof RecentsSurfaceManager) {
             return !isSplitSelectionActive();
         }
         return !mContainer.isInState(OVERVIEW_SPLIT_SELECT);

@@ -28,7 +28,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
 
-import com.android.launcher3.Flags;
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.SessionCommitReceiver;
 import com.android.launcher3.dagger.ApplicationContext;
@@ -224,7 +223,7 @@ public class InstallSessionHelper {
                 && !promiseIconAddedForId(sessionInfo.getSessionId())) {
             // In case of unarchival, we do not want to add a workspace promise icon if one is
             // not already present. For general app installations however, we do support it.
-            if (!Flags.enableSupportForArchiving() || !sessionInfo.isUnarchival()) {
+            if (!sessionInfo.isUnarchival()) {
                 FileLog.d(LOG, "Adding package name to install queue: "
                         + sessionInfo.getAppPackageName()
                         + "Package installer: "
@@ -242,8 +241,7 @@ public class InstallSessionHelper {
 
     public boolean verifySessionInfo(@Nullable final PackageInstaller.SessionInfo sessionInfo) {
         // For archived apps we always want to show promise icons and the checks below don't apply.
-        if (Flags.enableSupportForArchiving() && sessionInfo != null
-                && sessionInfo.isUnarchival()) {
+        if (sessionInfo != null && sessionInfo.isUnarchival()) {
             return true;
         }
 

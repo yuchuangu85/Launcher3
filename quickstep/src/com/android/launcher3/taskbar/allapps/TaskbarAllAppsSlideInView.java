@@ -31,6 +31,7 @@ import android.os.Trace;
 import android.util.AttributeSet;
 import android.util.Log;
 import android.view.CrossWindowBlurListeners;
+import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewRootImpl;
@@ -39,7 +40,9 @@ import android.window.OnBackInvokedDispatcher;
 
 import androidx.annotation.Nullable;
 
+import com.android.internal.jank.Cuj;
 import com.android.launcher3.DeviceProfile;
+import com.android.launcher3.Flags;
 import com.android.launcher3.Insettable;
 import com.android.launcher3.R;
 import com.android.launcher3.anim.AnimatorListeners;
@@ -49,6 +52,8 @@ import com.android.launcher3.taskbar.allapps.TaskbarAllAppsViewController.Taskba
 import com.android.launcher3.taskbar.overlay.TaskbarOverlayContext;
 import com.android.launcher3.util.Themes;
 import com.android.launcher3.views.AbstractSlideInView;
+import com.android.launcher3.views.BaseDragLayer;
+import com.android.systemui.shared.system.InteractionJankMonitorWrapper;
 
 import java.util.function.Consumer;
 
@@ -64,6 +69,7 @@ public class TaskbarAllAppsSlideInView extends AbstractSlideInView<TaskbarOverla
     private TaskbarAllAppsContainerView mAppsView;
     private float mShiftRange;
     private int mBlurRadius;
+    private float mTargetWallpaperZoom;
     private @Nullable Runnable mShowOnFullyAttachedToWindowRunnable;
 
     // Initialized in init.
@@ -76,7 +82,7 @@ public class TaskbarAllAppsSlideInView extends AbstractSlideInView<TaskbarOverla
 
     public TaskbarAllAppsSlideInView(Context context, AttributeSet attrs,
             int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
+        super(context, attrs, defStyleAttr, /* ignoreMouseDrag= */ true);
         mHandler = new Handler(Looper.myLooper());
         mMaxBlurRadius = shouldReduceWorkspaceBlurUsage(context)
                 ? 0
@@ -95,13 +101,21 @@ public class TaskbarAllAppsSlideInView extends AbstractSlideInView<TaskbarOverla
         }
         mIsOpen = true;
         mTaskbarUiState.setTaskbarAllAppsOpen(true);
+        final boolean isStateTransition = mAllAppsCallbacks.isStateTransitionToAllAppsInProgress();
+
+        if (animate || isStateTransition) {
+            setUpOpenAnimation(mAllAppsCallbacks.getOpenDuration());
+        } else {
+            setTranslationShift(TRANSLATION_SHIFT_OPENED);
+        }
 
         addOnAttachStateChangeListener(new OnAttachStateChangeListener() {
             @Override
             public void onViewAttachedToWindow(View v) {
                 removeOnAttachStateChangeListener(this);
                 // Wait for view and its descendants to be fully attached before starting open.
-                mShowOnFullyAttachedToWindowRunnable = () -> showOnFullyAttachedToWindow(animate);
+                mShowOnFullyAttachedToWindowRunnable =
+                        () -> showOnFullyAttachedToWindow(animate, isStateTransition);
                 mHandler.post(mShowOnFullyAttachedToWindowRunnable);
             }
 
@@ -113,7 +127,7 @@ public class TaskbarAllAppsSlideInView extends AbstractSlideInView<TaskbarOverla
         attachToContainer();
     }
 
-    private void showOnFullyAttachedToWindow(boolean animate) {
+    private void showOnFullyAttachedToWindow(boolean animate, boolean isStateTransition) {
         if (mActivityContext.isAllAppsBackgroundBlurEnabled()) {
             ViewRootImpl overlayVri = mActivityContext.getRootView().getViewRootImpl();
             if (overlayVri == null) {
@@ -124,17 +138,12 @@ public class TaskbarAllAppsSlideInView extends AbstractSlideInView<TaskbarOverla
                 overlayVri.notifyRendererOfExpensiveFrame();
             }
         }
+        InteractionJankMonitorWrapper.begin(
+                mActivityContext.getRootView(), Cuj.CUJ_LAUNCHER_OPEN_ALL_APPS);
         mAllAppsCallbacks.onAllAppsTransitionStart(true);
 
-        boolean isAnimatingToAllApps = mAllAppsCallbacks.isStateTransitionToAllAppsInProgress();
-        if (animate || isAnimatingToAllApps) {
-            // For any animation (potentially user-controlled), ensure the listeners are registered.
-            setUpOpenAnimation(mAllAppsCallbacks.getOpenDuration());
-        } else {
-            // If we are not animating, we can jump to the end state.
+        if (!animate && !isStateTransition) {
             mAllAppsCallbacks.onAllAppsTransitionEnd(true);
-            setTranslationShift(TRANSLATION_SHIFT_OPENED);
-            mBlurRadius = mMaxBlurRadius;
             return;
         }
 
@@ -202,6 +211,7 @@ public class TaskbarAllAppsSlideInView extends AbstractSlideInView<TaskbarOverla
 
         DeviceProfile dp = mActivityContext.getDeviceProfile();
         setShiftRange(dp.getAllAppsProfile().getShiftRange());
+        mTargetWallpaperZoom = dp.getBottomSheetProfile().getBottomSheetDepth();
     }
 
     @Override
@@ -240,7 +250,8 @@ public class TaskbarAllAppsSlideInView extends AbstractSlideInView<TaskbarOverla
         // done the job - there is no need to re-apply scale effect here. But it also means we need
         // to pass extra bottom offset to background scrim to fill the bottom gap during predictive
         // back swipe.
-        mAppsView.drawOnScrimWithBottomOffset(canvas, getBottomOffsetPx());
+        mAppsView.drawOnScrimWithBottomOffset(
+                        canvas, mIsDismissInProgress ? getBottomOffsetPx() : 0);
         mActivityContext.getOverlayController().setBackgroundBlurRadius(mBlurRadius);
         super.dispatchDraw(canvas);
     }
@@ -249,6 +260,10 @@ public class TaskbarAllAppsSlideInView extends AbstractSlideInView<TaskbarOverla
     protected void setTranslationShift(float shift) {
         super.setTranslationShift(shift);
         mBlurRadius = (int) (mMaxBlurRadius * (1 - shift));
+        if (Flags.allAppsSurface()) {
+            float zoom = mTargetWallpaperZoom * (1 - shift);
+            mActivityContext.getOverlayController().setWallpaperZoom(zoom);
+        }
         setScrimAlpha(1 - shift);
     }
 
@@ -260,6 +275,11 @@ public class TaskbarAllAppsSlideInView extends AbstractSlideInView<TaskbarOverla
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b);
         setTranslationShift(mTranslationShift);
+        if (mActivityContext.shouldAllAppsUseFloatingSheet()) {
+            setClipBounds(new Rect(0, 0, getWidth(), getHeight()));
+        } else {
+            setClipBounds(null);
+        }
     }
 
     @Override
@@ -280,13 +300,25 @@ public class TaskbarAllAppsSlideInView extends AbstractSlideInView<TaskbarOverla
     @Override
     public void setInsets(Rect insets) {
         mAppsView.setInsets(insets);
+        BaseDragLayer.LayoutParams lp = (BaseDragLayer.LayoutParams) getLayoutParams();
+        // For desktop devices and connected displays, set a bottom margin to position the
+        // All Apps sheet slightly above the stashed/unstashed taskbar.
+        if (lp != null && lp.gravity == Gravity.BOTTOM) {
+            int bottomInset = Math.max(insets.bottom,
+                    mActivityContext.getDeviceProfile().getTaskbarProfile().getHeight());
+            lp.bottomMargin = mActivityContext.shouldAllAppsUseFloatingSheet()
+                    ? bottomInset + getResources().getDimensionPixelSize(
+                            R.dimen.taskbar_all_apps_sheet_bottom_margin)
+                    : 0;
+            setLayoutParams(lp);
+        }
     }
 
     @Override
     public void onDeviceProfileChanged(DeviceProfile dp) {
         setShiftRange(dp.getAllAppsProfile().getShiftRange());
+        mTargetWallpaperZoom = dp.getBottomSheetProfile().getBottomSheetDepth();
         setTranslationShift(TRANSLATION_SHIFT_OPENED);
-        mBlurRadius = mMaxBlurRadius;
     }
 
     private void setShiftRange(float shiftRange) {
@@ -334,5 +366,10 @@ public class TaskbarAllAppsSlideInView extends AbstractSlideInView<TaskbarOverla
         } else {
             super.onBackInvoked();
         }
+    }
+
+    @Override
+    public boolean isAnimating() {
+        return super.isAnimating() || mAllAppsCallbacks.isStateTransitionToAllAppsInProgress();
     }
 }

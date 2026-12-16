@@ -33,11 +33,13 @@ import android.view.accessibility.AccessibilityManager;
 import androidx.annotation.ColorInt;
 import androidx.annotation.VisibleForTesting;
 
+import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.allapps.FloatingHeaderRow;
 import com.android.launcher3.allapps.FloatingHeaderView;
 import com.android.launcher3.util.Themes;
+import com.android.launcher3.views.ActivityContext;
 
 /**
  * A view which shows a horizontal divider
@@ -60,6 +62,7 @@ public class AppsDividerView extends View implements FloatingHeaderRow {
 
     private Layout mAllAppsLabelLayout;
     private boolean mShowAllAppsLabel;
+    private boolean mAllAppsLabelEnabled;
 
     private FloatingHeaderView mParent;
     private boolean mTabsHidden;
@@ -89,6 +92,8 @@ public class AppsDividerView extends View implements FloatingHeaderRow {
         mAllAppsLabelTextColor = context.getColor(R.color.materialColorOnSurface);
 
         mAccessibilityManager = AccessibilityManager.getInstance(context);
+        mAllAppsLabelEnabled = ActivityContext.lookupContext(context)
+                .getDeviceProfile().inv.deviceType != InvariantDeviceProfile.TYPE_DESKTOP;
         setShowAllAppsLabel(!ALL_APPS_VISITED_COUNT.hasReachedMax(context));
     }
 
@@ -140,7 +145,7 @@ public class AppsDividerView extends View implements FloatingHeaderRow {
                 }
             }
 
-            if (mShowAllAppsLabel && sectionCount > 0) {
+            if (mAllAppsLabelEnabled && mShowAllAppsLabel && sectionCount > 0) {
                 dividerType = DividerType.ALL_APPS_LABEL;
             } else if (sectionCount == 1) {
                 dividerType = DividerType.LINE;

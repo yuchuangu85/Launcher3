@@ -88,8 +88,7 @@ public class InputConsumerProxy {
             }
         } else if (ev instanceof KeyEvent) {
             initInputConsumerIfNeeded(/* isFromTouchDown= */ false);
-            mInputConsumer.onKeyEvent((KeyEvent) ev);
-            return true;
+            return mInputConsumer.onKeyEvent((KeyEvent) ev);
         }
         return false;
     }

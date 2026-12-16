@@ -31,10 +31,9 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -50,7 +49,6 @@ public class Executors {
 
     private static final int POOL_SIZE =
             Math.max(Runtime.getRuntime().availableProcessors(), 2);
-    private static final int KEEP_ALIVE = 1;
 
     /** Dedicated executor instances for work depending on other packages. */
     private static final Map<String, LooperExecutor> PACKAGE_EXECUTORS = new ConcurrentHashMap<>();
@@ -62,8 +60,8 @@ public class Executors {
      * executor annotated with
      * {@link com.android.launcher3.concurrent.annotations.ThreadPool} instead.
      */
-    public static final ThreadPoolExecutor THREAD_POOL_EXECUTOR = new ThreadPoolExecutor(
-            POOL_SIZE, POOL_SIZE, KEEP_ALIVE, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+    public static final ScheduledThreadPoolExecutor THREAD_POOL_EXECUTOR =
+            new ScheduledThreadPoolExecutor(POOL_SIZE);
 
     /**
      * An {@link LooperExecutor} to be used with async task where order is important.

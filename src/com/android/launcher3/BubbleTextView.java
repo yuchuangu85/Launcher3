@@ -21,6 +21,7 @@ import static android.graphics.fonts.FontStyle.FONT_WEIGHT_NORMAL;
 import static android.text.Layout.Alignment.ALIGN_NORMAL;
 
 import static com.android.launcher3.BubbleTextView.RunningAppState.MINIMIZED;
+import static com.android.launcher3.BubbleTextView.RunningAppState.NOT_RUNNING;
 import static com.android.launcher3.BubbleTextView.RunningAppState.RUNNING;
 import static com.android.launcher3.Flags.enableContrastTiles;
 import static com.android.launcher3.Flags.enableScalabilityForDesktopExperience;
@@ -84,12 +85,12 @@ import com.android.launcher3.accessibility.BaseAccessibilityDelegate;
 import com.android.launcher3.anim.AnimatedFloat;
 import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.dot.DotInfo;
-import com.android.launcher3.dragndrop.DragOptions.PreDragCondition;
 import com.android.launcher3.dragndrop.DraggableView;
 import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.graphics.AutomatedIconDelegate;
 import com.android.launcher3.graphics.PreloadIconDelegate;
 import com.android.launcher3.graphics.ThemeManager;
+import com.android.launcher3.homescreenfiles.HomeScreenFilesUtilsKt;
 import com.android.launcher3.icons.BitmapInfo.DrawableCreationFlags;
 import com.android.launcher3.icons.DotRenderer;
 import com.android.launcher3.icons.DotRenderer.IconShapeInfo;
@@ -104,10 +105,7 @@ import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.popup.IconViewController;
 import com.android.launcher3.popup.Poppable;
 import com.android.launcher3.popup.PoppableType;
-import com.android.launcher3.popup.Popup;
-import com.android.launcher3.popup.PopupController;
 import com.android.launcher3.search.StringMatcherUtility;
-import com.android.launcher3.touch.CustomActionsListener;
 import com.android.launcher3.touch.CustomEventsTouchHandler;
 import com.android.launcher3.touch.CustomTouchDelegate;
 import com.android.launcher3.util.CancellableTask;
@@ -119,7 +117,6 @@ import com.android.launcher3.util.ShortcutUtil;
 import com.android.launcher3.util.Themes;
 import com.android.launcher3.views.ActivityContext;
 import com.android.launcher3.views.FloatingIconViewCompanion;
-import com.android.launcher3.views.OptionsPopupView;
 
 import java.text.NumberFormat;
 import java.util.HashMap;
@@ -144,6 +141,7 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
     public static final int DISPLAY_SEARCH_RESULT_SMALL = 7;
     public static final int DISPLAY_PREDICTION_ROW = 8;
     public static final int DISPLAY_SEARCH_RESULT_APP_ROW = 9;
+    public static final int DISPLAY_SEARCH_RESULT_INLINE = 10;
 
     private static final float MIN_LETTER_SPACING = -0.05f;
     private static final int MAX_SEARCH_LOOP_COUNT = 20;
@@ -192,8 +190,9 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
     private final boolean mIsRtl;
     private final int mIconSize;
 
+    // TODO(b/497923081): Restore back to private
     @ViewDebug.ExportedProperty(category = "launcher")
-    private boolean mHideBadge = false;
+    protected boolean mHideBadge = false;
     @ViewDebug.ExportedProperty(category = "launcher")
     private boolean mSkipUserBadge = false;
     @ViewDebug.ExportedProperty(category = "launcher")
@@ -216,7 +215,7 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
     private final int mRunningAppIndicatorTopMargin;
     private final Paint mRunningAppIndicatorPaint;
     private final Rect mRunningAppIconBounds = new Rect();
-    private RunningAppState mRunningAppState;
+    private RunningAppState mRunningAppState = NOT_RUNNING;
 
     @ViewDebug.ExportedProperty(category = "launcher")
     private int mLineIndicatorColor;
@@ -272,19 +271,8 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
     }
 
     @Override
-    public boolean onDelegateTouchEvent(@NonNull MotionEvent event) {
-        return mCustomEventsTouchHandler.onDelegateTouchEvent(event);
-    }
-
-    @Nullable
-    @Override
-    public CustomActionsListener getCustomActionsListener() {
-        return mCustomEventsTouchHandler.getCustomActionsListener();
-    }
-
-    @Override
-    public void setCustomActionsListener(@Nullable CustomActionsListener listener) {
-        mCustomEventsTouchHandler.setCustomActionsListener(listener);
+    public CustomEventsTouchHandler getCustomTouchHandler() {
+        return mCustomEventsTouchHandler;
     }
 
     /**
@@ -359,6 +347,9 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         } else if (mDisplay == DISPLAY_SEARCH_RESULT_SMALL) {
             defaultIconSize = getResources().getDimensionPixelSize(
                     R.dimen.search_row_small_icon_size);
+        } else if (mDisplay == DISPLAY_SEARCH_RESULT_INLINE) {
+            defaultIconSize = getResources().getDimensionPixelSize(
+                    R.dimen.search_row_inline_icon_size);
         } else if (mDisplay == DISPLAY_TASKBAR) {
             float iconSize;
             if (mDeviceProfile.getTaskbarProfile().isTransientTaskbar()) {
@@ -401,8 +392,15 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
             }
         }, this::shouldIgnoreTouchDown);
 
+        // Icon theme is only applied to workspace icons and not for all apps menu icons,
+        // so we only apply the outline color to themed workspace icons.
+        int outlineColor = ThemeManager.INSTANCE.get(context).isIconThemeEnabled()
+                && shouldUseTheme()
+                ? context.getColor(R.color.notification_dot_outline_themed) : Color.WHITE;
+
         mDotParams = new DotRenderer.DrawParams();
         mDotParams.setDotColor(Themes.getAttrColor(context, R.attr.notificationDotColor));
+        mDotParams.setOutlineColor(outlineColor);
 
         if (mDisplay == DISPLAY_ALL_APPS) {
             mDotRenderer = new DotRenderer(
@@ -419,16 +417,14 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
                     .getIconState().getIconShapeInfo();
         }
 
-        setEllipsize(TruncateAt.END);
         setAccessibilityDelegate(mActivity.getAccessibilityDelegate());
-
         setContainerTextVisibility(mDisplay != DISPLAY_TASKBAR);
+        updateEllipsizeBehavior();
     }
 
     @Override
     protected void onFocusChanged(boolean focused, int direction, Rect previouslyFocusedRect) {
-        // Disable marques when not focused to that, so that updating text does not cause relayout.
-        setEllipsize(focused ? TruncateAt.MARQUEE : TruncateAt.END);
+        updateEllipsizeBehavior();
         super.onFocusChanged(focused, direction, previouslyFocusedRect);
     }
 
@@ -455,6 +451,7 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         mLineIndicatorWidth = 0;
 
         setTag(null);
+        setIcon(null);
         if (mIconLoadRequest != null) {
             mIconLoadRequest.cancel();
             mIconLoadRequest = null;
@@ -586,6 +583,7 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
 
     protected void setItemInfo(ItemInfoWithIcon itemInfo) {
         setTag(itemInfo);
+        updateEllipsizeBehavior();
     }
 
     @VisibleForTesting
@@ -596,14 +594,14 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
                 && oldIcon.getDelegate() instanceof AutomatedIconDelegate;
         boolean isItemAutomated = Flags.enableAppAutomationIndicator()
                 && (info.runtimeStatusFlags & FLAG_AUTOMATED) != 0;
+        boolean isIconDifferent = oldIcon == null || !oldIcon.isSameInfo(info.bitmap);
 
         if (isItemAutomated)  {
             // If icon is not already animated or underlying bitmap changed then replace it.
-            if (!isOldIconAutomated || !mIcon.isSameInfo(info.bitmap)) {
+            if (!isOldIconAutomated || isIconDifferent) {
                 setIcon(newAutomatedIcon(getContext(), info, getIconCreationFlagsForInfo(info)));
             }
-        } else if (hasPendingAnimationCompleted(mIcon) || !mIcon.isSameInfo(info.bitmap)
-                || isOldIconAutomated) {
+        } else if (hasPendingAnimationCompleted(oldIcon) || isIconDifferent || isOldIconAutomated) {
             // Set new, regular icon if loading completed, no longer automating, or bitmap changed
             setStandardIcon(info);
         }
@@ -674,15 +672,18 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
     public int getIconCreationFlagsForInfo(ItemInfoWithIcon info) {
         // Set nonPendingIcon acts as a restart which should refresh the flag state when applicable.
         int flags = shouldUseTheme() ? FLAG_THEMED : 0;
-        // Remove badge on icons smaller than 48dp. Except for in 2026 refresh which uses 40dp
-        // for small icon.
-        if (mHideBadge || mDisplay == DISPLAY_SEARCH_RESULT_SMALL) {
+        // Remove badge on icons smaller than 48dp.
+        if (mHideBadge) {
             flags |= FLAG_NO_BADGE;
         }
         if (mSkipUserBadge) {
             flags |= FLAG_SKIP_USER_BADGE;
         }
         return flags;
+    }
+
+    private boolean shouldUseMiddleTruncation() {
+        return getTag() instanceof ItemInfo item && HomeScreenFilesUtilsKt.isFileSystemItem(item);
     }
 
     protected boolean shouldUseTheme() {
@@ -694,6 +695,11 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
      * Only if actual text can be displayed in two line, the {@code true} value will be effective.
      */
     protected boolean shouldUseTwoLine() {
+        // NOTE: Middle truncation is incompatible with multi-line.
+        if (shouldUseMiddleTruncation()) {
+            return false;
+        }
+
         // For all apps and search UI, respect user selection in home settings. Note that all apps
         // cell spec can declare support for two line labels, but it's used primarily to decide
         // whether the BubbleTextView height needs to be increased to accommodate an extra line of
@@ -1570,11 +1576,22 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         }
     }
 
-    private void updateIcon(Drawable newIcon) {
+    protected void updateIcon(Drawable newIcon) {
         if (mLayoutHorizontal) {
             setCompoundDrawablesRelative(newIcon, null, null, null);
         } else {
             setCompoundDrawables(null, newIcon, null, null);
+        }
+    }
+
+    private void updateEllipsizeBehavior() {
+        // NOTE: Disable marquees when not focused so that updating text does not cause relayout.
+        if (isFocused()) {
+            setEllipsize(TruncateAt.MARQUEE);
+        } else if (shouldUseMiddleTruncation()) {
+            setEllipsize(TruncateAt.MIDDLE);
+        } else {
+            setEllipsize(TruncateAt.END);
         }
     }
 
@@ -1586,24 +1603,6 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         args.put("app_name", appName);
         args.put("count", notificationCount);
         return icuCountFormat.format(args);
-    }
-
-    /**
-     * Starts a long press action and returns the corresponding pre-drag condition
-     */
-    public PreDragCondition startLongPressAction(PopupController<?> popupController) {
-        Popup popup = popupController.show(this);
-        return popup != null ? popup.createPreDragCondition() : null;
-    }
-
-    /**
-     * Triggers showing the options popup menu for this icon.
-     * Subclasses can override this to provide custom popup menu behavior.
-     * @return the {@link OptionsPopupView} that was shown, or null if no popup was shown.
-     */
-    @Nullable
-    public OptionsPopupView<?> showPopup() {
-        return null;
     }
 
     /**

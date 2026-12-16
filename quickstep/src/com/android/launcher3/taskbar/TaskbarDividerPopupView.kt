@@ -24,7 +24,6 @@ import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.util.Property
-import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout
@@ -32,11 +31,8 @@ import android.widget.Switch
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.postDelayed
 import com.android.app.animation.Interpolators.EMPHASIZED_ACCELERATE
-import com.android.launcher3.Flags
-import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.R
 import com.android.launcher3.popup.ArrowPopup
-import com.android.launcher3.popup.RoundedArrowDrawable
 import com.android.launcher3.util.Themes
 import com.android.launcher3.views.ActivityContext
 import com.android.wm.shell.Flags.enableGsf
@@ -83,8 +79,8 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         resources.getDimension(R.dimen.taskbar_pinning_popup_menu_min_padding_from_screen_edge)
 
     private var alwaysShowTaskbarOn =
-        if (taskbarActivityContext.isTaskbarShowingDesktopTasks) {
-            LauncherPrefs.TASKBAR_PINNING_IN_DESKTOP_MODE.get(context)
+        if (taskbarActivityContext.isTaskbarShowingDesktopTasks()) {
+            taskbarActivityContext.pinningPrefsForDesktopTaskbar.get(context)
         } else {
             !taskbarActivityContext.isTransientTaskbar
         }
@@ -166,11 +162,13 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                 // enough space to center it.
                 xForCenterAlignment > maxX ->
                     min(
-                        horizontalPosition - measuredWidth + mArrowOffsetHorizontal + mArrowWidth / 2,
+                        horizontalPosition - measuredWidth +
+                            mArrowOffsetHorizontal +
+                            mArrowWidth / 2,
                         popupContainer.width - measuredWidth - minPaddingFromScreenEdge,
                     )
-                // Default alignment where the popup and its arrow are centered relative to the event
-                // position.
+                // Default alignment where the popup and its arrow are centered relative to the
+                // event position.
                 else -> xForCenterAlignment
             }
     }
@@ -221,7 +219,9 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                     horizontalPosition - mArrowWidth / 2,
                 ),
                 popupContainer.width -
-                    minPaddingFromScreenEdge - mArrowOffsetHorizontal - mArrowWidth,
+                    minPaddingFromScreenEdge -
+                    mArrowOffsetHorizontal -
+                    mArrowWidth,
             )
     }
 

@@ -16,7 +16,6 @@
 
 package com.android.launcher3.widgetpicker.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import com.android.launcher3.widgetpicker.ui.theme.WidgetPickerTheme
@@ -29,17 +28,7 @@ fun LauncherWidgetPickerTheme(
     content: @Composable () -> Unit,
 ) {
     val widgetPickerColors =
-        if (isSystemInDarkTheme()) {
-            darkWidgetPickerColors(
-                supportsBlurTokens = supportsBlurTokens,
-                isBlurEnabled = isBlurEnabled,
-            )
-        } else {
-            lightWidgetPickerColors(
-                supportsBlurTokens = supportsBlurTokens,
-                isBlurEnabled = isBlurEnabled,
-            )
-        }
+        widgetPickerColors(supportsBlurTokens = supportsBlurTokens, isBlurEnabled = isBlurEnabled)
 
     MaterialTheme {
         WidgetPickerTheme(

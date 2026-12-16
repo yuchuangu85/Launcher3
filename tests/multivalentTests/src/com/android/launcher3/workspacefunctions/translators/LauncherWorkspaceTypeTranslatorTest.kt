@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.launcher3.workspacefunctions
+package com.android.launcher3.workspacefunctions.translators
 
 import android.content.ComponentName
 import android.content.Intent
@@ -24,6 +24,7 @@ import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT
+import com.android.launcher3.appfunctions.workspace.HotseatItemSpec
 import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
@@ -33,6 +34,7 @@ import com.android.launcher3.workspacefunctions.translators.AppInFolderTranslato
 import com.android.launcher3.workspacefunctions.translators.FolderInfoHotseatTranslator
 import com.android.launcher3.workspacefunctions.translators.FolderInfoWorkspaceTranslator
 import com.android.launcher3.workspacefunctions.translators.HotseatItemTranslator
+import com.android.launcher3.workspacefunctions.translators.ItemContext
 import com.android.launcher3.workspacefunctions.translators.LauncherAppWidgetInfoWorkspaceTranslator
 import com.android.launcher3.workspacefunctions.translators.LauncherWorkspaceTypeTranslator
 import com.android.launcher3.workspacefunctions.translators.TranslatorRegistry
@@ -91,6 +93,7 @@ class LauncherWorkspaceTypeTranslatorTest {
         mock<InvariantDeviceProfile>().apply {
             numRows = 5
             numColumns = 4
+            numDatabaseHotseatIcons = 4
         }
 
     private val translator = LauncherWorkspaceTypeTranslator(translatorRegistry, idp)
@@ -117,7 +120,32 @@ class LauncherWorkspaceTypeTranslatorTest {
         assertThat(spec.screens).hasSize(2)
         assertThat(spec.screens[0].items).hasSize(2)
         assertThat(spec.screens[1].items).hasSize(1)
-        assertThat(spec.hotseat.items).hasSize(1)
+        assertThat(spec.hotseat.items).hasSize(4)
+        assertThat(spec.hotseat.items[0].packageName).isNotNull()
+        assertThat(spec.hotseat.items[1].packageName).isNull()
+    }
+
+    @Test
+    fun toSpec_desktop_padsEmptyScreens() {
+        val workspace = MutableWorkspaceData()
+        val item = createAppInfo(id = 1, container = CONTAINER_DESKTOP, screenId = 1, x = 0, y = 0)
+        workspace.replaceDataMap(SparseArray<ItemInfo>().apply { put(1, item) })
+
+        val spec = translator.toSpec(workspace)
+
+        assertThat(spec.screens).hasSize(2)
+        assertThat(spec.screens[0].items).isEmpty()
+        assertThat(spec.screens[1].items).hasSize(1)
+    }
+
+    @Test
+    fun toSpec_withNullIntent_returnsNullPackageName() {
+        val item = WorkspaceItemInfo().apply { itemType = ITEM_TYPE_APPLICATION }
+        val spec =
+            translatorRegistry.translate<HotseatItemSpec>(
+                ItemContext(item, emptyMap<Int, List<ItemInfo>>())
+            )
+        assertThat(spec.packageName).isNull()
     }
 
     @Test
@@ -255,6 +283,7 @@ class LauncherWorkspaceTypeTranslatorTest {
             this.cellX = x
             this.cellY = y
             this.itemType = ITEM_TYPE_APPLICATION
+            this.intent = Intent().setComponent(ComponentName("com.test", "TestActivity"))
         }
 
     private fun createShortcutInfo(id: Int, container: Int, screenId: Int, x: Int, y: Int) =
@@ -275,5 +304,23 @@ class LauncherWorkspaceTypeTranslatorTest {
 
         assertThat(spec.rows).isEqualTo(5)
         assertThat(spec.columns).isEqualTo(4)
+    }
+
+    @Test
+    fun toSpec_hotseat_padsEmptySlots() {
+        val workspace = MutableWorkspaceData()
+        val item =
+            createAppInfo(id = 1, container = CONTAINER_HOTSEAT, screenId = 2, x = 0, y = 0).apply {
+                intent = Intent().setComponent(ComponentName("pkg", "cls"))
+            }
+        workspace.replaceDataMap(SparseArray<ItemInfo>().apply { put(1, item) })
+
+        val spec = translator.toSpec(workspace)
+
+        assertThat(spec.hotseat.items).hasSize(4)
+        assertThat(spec.hotseat.items[0].packageName).isNull()
+        assertThat(spec.hotseat.items[1].packageName).isNull()
+        assertThat(spec.hotseat.items[2].packageName).isEqualTo("pkg")
+        assertThat(spec.hotseat.items[3].packageName).isNull()
     }
 }

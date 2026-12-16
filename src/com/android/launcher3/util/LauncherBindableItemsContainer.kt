@@ -120,6 +120,12 @@ fun interface LauncherBindableItemsContainer {
      */
     fun mapOverVisibleItems(op: ItemOperator): View? = mapOverItems(op)
 
+    /** Removes the provided [item] from UI */
+    fun bindItemRemoved(item: ItemInfo) {}
+
+    /** Clears any empty stops left behind by previous remove operations */
+    fun stripEmptyScreens() {}
+
     fun interface ItemOperator {
 
         /**

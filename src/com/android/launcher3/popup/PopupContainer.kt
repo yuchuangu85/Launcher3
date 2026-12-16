@@ -18,24 +18,22 @@ package com.android.launcher3.popup
 
 import android.animation.AnimatorSet
 import android.content.Context
-import android.graphics.PointF
 import android.graphics.Rect
 import android.os.Trace
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.CallSuper
-import androidx.annotation.Px
+import androidx.annotation.VisibleForTesting
 import androidx.compose.ui.platform.ComposeView
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.DragSource
 import com.android.launcher3.DropTarget.DragObject
 import com.android.launcher3.Flags
-import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_CUSTOM_VIEW
 import com.android.launcher3.R
-import com.android.launcher3.accessibility.LauncherAccessibilityDelegate
+import com.android.launcher3.Utilities
 import com.android.launcher3.dragndrop.DragController
 import com.android.launcher3.dragndrop.DragOptions
 import com.android.launcher3.folder.Folder
@@ -51,6 +49,7 @@ import com.android.launcher3.popup.ui.PopupViewModel
 import com.android.launcher3.popup.ui.SystemShortcutClickEvent
 import com.android.launcher3.shortcuts.DeepShortcutView
 import com.android.launcher3.util.ShortcutUtil
+import com.android.launcher3.util.TouchUtil.isMouseRightClickDownOrMove
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.views.BaseDragLayer
 
@@ -65,9 +64,14 @@ open class PopupContainer<T : ActivityContext>(
     context: Context?,
     val originalView: View,
     val itemInfo: ItemInfo,
-    val updateIconUi: Boolean,
-) : ArrowPopup<T>(context), DragSource, DragController.DragListener, Popup {
+    var updateIconUi: Boolean,
+) : ArrowPopup<T>(context), DragSource, DragController.DragSessionListener, Popup {
     var deepShortcutDragHandler: DeepShortcutDragHandler? = null
+
+    @VisibleForTesting
+    var systemShortcutsCount = 0
+        private set
+
     /** Here we hold the system shortcuts that we show for the Popup. */
     // TODO b/441320297
     var systemShortcutContainer: ViewGroup? = null
@@ -114,7 +118,7 @@ open class PopupContainer<T : ActivityContext>(
             (originalView.tag as? ItemInfoWithIcon)?.let {
                 (it.runtimeStatusFlags and ItemInfoWithIcon.FLAG_NOT_PINNABLE) == 0
             } == true
-        return mActivityContext is Launcher && isPinnable
+        return mActivityContext.canAddWorkspaceShortcut() && isPinnable
     }
 
     fun showForSystemShortcuts(
@@ -123,27 +127,16 @@ open class PopupContainer<T : ActivityContext>(
         itemView: View,
     ) {
         if (Flags.expandableLongPressMenu()) {
-            showComposePopup(
-                systemShortcuts =
-                    systemShortcuts.map { popupData ->
-                        PopupItem(
-                            iconResId = popupData.iconResId,
-                            labelResId = popupData.labelResId,
-                            popupAction = {
-                                popupData.popupAction.invoke(activityContext, itemInfo, itemView)
-                            },
-                            category = popupData.category,
-                        )
-                    }
-            )
+            showPopupData(systemShortcuts)
         } else {
+            systemShortcutsCount = systemShortcuts.size
             systemShortcutContainer = inflateAndAdd(R.layout.system_shortcut_rows_container, this)
             systemShortcuts.forEach { systemShortcut ->
                 val view: DeepShortcutView =
                     inflateAndAdd(R.layout.system_shortcut, systemShortcutContainer)
 
                 view.iconView.setBackgroundResource(systemShortcut.iconResId)
-                view.bubbleText.setText(systemShortcut.labelResId)
+                view.bubbleText.text = systemShortcut.label.getText(context)
 
                 view.tag = systemShortcut
                 view.setOnClickListener {
@@ -160,8 +153,14 @@ open class PopupContainer<T : ActivityContext>(
         }
     }
 
+    fun showPopupData(systemShortcuts: List<PopupData>, deepShortcutCount: Int = 0) {
+        showComposePopup(systemShortcuts.map { it.toPopupItem() }, deepShortcutCount)
+    }
+
     open fun showComposePopup(systemShortcuts: List<PopupItem>, deepShortcutCount: Int = 0) {
-        mElevation = 0f
+        systemShortcutsCount = systemShortcuts.size
+        mElevation = context.resources.getDimension(R.dimen.deep_shortcuts_elevation)
+        elevation = mElevation
         mIsOpen = true
         popupContainer.addView(this)
         visibility = GONE
@@ -170,9 +169,11 @@ open class PopupContainer<T : ActivityContext>(
         lp.height = LayoutParams.WRAP_CONTENT
         layoutParams = lp
 
-        val deviceProfile = mActivityContext.deviceProfile
         val availableHeightDp =
-            deviceProfile.pxToDp(deviceProfile.deviceProperties.availableHeightPx.toFloat())
+            Utilities.dpiFromPx(
+                mActivityContext.deviceProfile.deviceProperties.availableHeightPx.toFloat(),
+                context.resources.displayMetrics.densityDpi,
+            )
         viewModel.init(
             systemShortcuts,
             deepShortcutCount,
@@ -180,8 +181,16 @@ open class PopupContainer<T : ActivityContext>(
             LauncherPrefs.get(context),
         )
 
+        val blurBackgroundHelper = mActivityContext.activityComponent.getBlurBackgroundHelper()
+        blurBackgroundHelper.prepareToOpenContextualMenu()
+
         val composePopup =
             ComposeView(context).apply {
+                // Ignore the ComposeView wrapper container itself so that TalkBack focus
+                // bypasses the container and lands directly on the first actionable item
+                // inside the Compose layout semantics tree.
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+
                 setContent {
                     ComposePopup(
                         viewModel = viewModel,
@@ -201,52 +210,33 @@ open class PopupContainer<T : ActivityContext>(
                         onAddIconClick =
                             if (canAddShortcut())
                                 { clickedItem ->
-                                    val accessibilityDelegate =
-                                        mActivityContext?.accessibilityDelegate
-                                    if (accessibilityDelegate is LauncherAccessibilityDelegate) {
-                                        accessibilityDelegate.addToWorkspace(
-                                            /* itemInfo */ clickedItem,
-                                            /* accessibility= */ false,
-                                        )
-                                        /*finishCallback=*/ {
-                                            mActivityContext.statsLogManager
-                                                .logger()
-                                                .withItemInfo(clickedItem)
-                                                .log(
-                                                    LauncherEvent.LAUNCHER_TAP_TO_ADD_DEEP_SHORTCUT
-                                                )
-                                        }
-                                        Unit
+                                    mActivityContext.addToWorkspace(clickedItem) {
+                                        mActivityContext.statsLogManager
+                                            .logger()
+                                            .withItemInfo(clickedItem)
+                                            .log(LauncherEvent.LAUNCHER_TAP_TO_ADD_DEEP_SHORTCUT)
                                     }
-
                                     // If we have an open folder, don't animate the popup closing.
                                     val folder = getOpenView<Folder>(mActivityContext, TYPE_FOLDER)
                                     close(folder == null)
                                     folder?.close(true)
                                 }
                             else null,
-                        onDeepShortcutLongPress = { itemInfoWithIcon, offset ->
-                            val touchPoint = PointF(offset.x, offset.y)
+                        onDeepShortcutLongPress = { itemInfoWithIcon, event ->
                             deepShortcutDragHandler?.onDeepShortcutLongPress(
                                 itemInfoWithIcon,
-                                touchPoint,
+                                event,
                             )
                         },
                         onMaxHeightMeasured = { maxHeightPx -> positionAndShow(maxHeightPx) },
+                        // TODO(b/501271377): explore using CompositionLocal instead of passing
+                        //  blurBackgroundHelper along.
+                        blurBackgroundHelper = blurBackgroundHelper,
                     )
                 }
             }
 
         addView(composePopup)
-    }
-
-    private fun positionAndShow(@Px maxHeightPx: Int) {
-        orientAboutObject(maxHeightPx)
-        assignMarginsAndBackgrounds(this)
-        if (shouldAddArrow()) {
-            addArrow()
-        }
-        animateOpen()
     }
 
     @CallSuper
@@ -259,7 +249,7 @@ open class PopupContainer<T : ActivityContext>(
     override fun closeComplete() {
         super.closeComplete()
         popupContainer.removeView(animationProxyView)
-        mActivityContext?.dragController?.removeDragListener(this)
+        mActivityContext?.dragController?.removeDragSessionListener(this)
         val openPopup = getOpen(mActivityContext)
         if (openPopup == null || openPopup.originalView !== iconViewController) {
             iconViewController?.getFloatingViewTextAlpha()?.value = 1f
@@ -291,6 +281,9 @@ open class PopupContainer<T : ActivityContext>(
                 // We let touches on the original view go through so that users can launch
                 // the item with one tap.
                 return !dl.isEventOverView(originalView, ev)
+            } else if (isMouseRightClickDownOrMove(ev)) {
+                close(true)
+                return true
             }
         }
         return false
@@ -317,17 +310,17 @@ open class PopupContainer<T : ActivityContext>(
     }
 
     @CallSuper
-    override fun onDragStart(dragObject: DragObject, options: DragOptions) {
+    override fun onDragSessionStart(dragObject: DragObject, options: DragOptions) {
         // Either the original item or one of the shortcuts was dragged.
         // Hide the container, but don't remove it yet because that interferes with touch events.
         mDeferContainerRemoval = true
         handleClose(/* animate */ true)
     }
 
-    override fun onDropCompleted(target: View, d: DragObject, success: Boolean) {}
+    override fun onDropCompleted(target: View?, d: DragObject, success: Boolean) {}
 
     @CallSuper
-    override fun onDragEnd() {
+    override fun onDragSessionEnd() {
         if (!isOpen) {
             if (mOpenCloseAnimator != null) {
                 // Close animation is running.
@@ -353,8 +346,9 @@ open class PopupContainer<T : ActivityContext>(
                 return distanceDragged > startDragThreshold
             }
 
-            override fun onPreDragStart(dragObject: DragObject) {
-                if (iconViewController == null || !updateIconUi) return
+            override fun onPreDragStart(dragObject: DragObject, options: DragOptions) {
+                if (iconViewController == null || !updateIconUi || options.hasStartDragOffset())
+                    return
                 iconViewController.setForceHideDot(true)
                 if (mIsAboveIcon) {
                     // Hide only the icon, keep the text visible.
@@ -382,6 +376,19 @@ open class PopupContainer<T : ActivityContext>(
             }
         }
     }
+
+    private fun PopupData.toPopupItem() =
+        PopupItem(
+            iconResId = iconResId,
+            label = label,
+            category = category,
+            popupAction = {
+                popupAction.invoke(mActivityContext, itemInfo, originalView)
+                if (eventId != IGNORE) {
+                    mActivityContext.statsLogManager.logger().withItemInfo(itemInfo).log(eventId)
+                }
+            },
+        )
 
     companion object {
         /** Returns a PopupContainer which is already open or null */

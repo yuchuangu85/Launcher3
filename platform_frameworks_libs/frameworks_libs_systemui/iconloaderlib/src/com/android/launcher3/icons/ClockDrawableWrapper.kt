@@ -263,9 +263,7 @@ private constructor(base: AdaptiveIconDrawable, private val animationInfo: Clock
             iconDpi: Int,
         ): ClockDrawableWrapper? {
             val pm = context.packageManager
-            val appInfo =
-                pm.getApplicationInfo(pkg, MATCH_UNINSTALLED_PACKAGES or GET_META_DATA)
-                    ?: return null
+            val appInfo = pm.getApplicationInfo(pkg, MATCH_UNINSTALLED_PACKAGES or GET_META_DATA)
             val res = pm.getResourcesForApplication(appInfo)
             val metadata = appInfo.metaData ?: return null
             val drawableId = metadata.getInt(ROUND_ICON_METADATA_KEY, 0)

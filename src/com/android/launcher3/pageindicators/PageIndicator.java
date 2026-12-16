@@ -15,6 +15,8 @@
  */
 package com.android.launcher3.pageindicators;
 
+import com.android.launcher3.composelib.components.PageIndicatorArrowClickListener;
+
 /**
  * Base class for a page indicator.
  */
@@ -37,7 +39,7 @@ public interface PageIndicator {
     }
 
     /**
-     * Sets the flag if the Page Indicator should autohide.
+     * Sets the flag if the Page Indicator should auto hide.
      */
     default void setShouldAutoHide(boolean shouldAutoHide) {
         // No-op by default
@@ -63,4 +65,44 @@ public interface PageIndicator {
     default void setPaintColor(int color) {
         // No-op by default
     }
+
+    /**
+     * Sets up the page indicator to play the entry animation.
+     */
+    default void prepareEntryAnimation() {
+        // No-op by default
+    }
+
+    /**
+     * Plays the entry animation.
+     */
+    default void playEntryAnimation() {
+        // No-op by default
+    }
+
+    /**
+     * Stops all currently running animations.
+     */
+    default void stopAllAnimations() {
+        // No-op by default
+    }
+
+    /**
+     * Sets a listener to be notified when a pagination arrow is clicked.
+     */
+    default void setArrowClickListener(PageIndicatorArrowClickListener listener) {
+        // No-op by default
+    }
+
+    /**
+     * Sets the visibility state of this page indicator.
+     * @see android.view.View#setVisibility(int)
+     */
+    void setVisibility(int visibility);
+
+    /**
+     * Returns the visibility state of this page indicator.
+     * @see android.view.View#getVisibility()
+     */
+    int getVisibility();
 }

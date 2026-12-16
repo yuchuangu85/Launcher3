@@ -58,6 +58,7 @@ import com.android.launcher3.R;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.pm.UserCache;
+import com.android.launcher3.util.AppInfoTestUtils;
 import com.android.launcher3.util.TestActivityContext;
 import com.android.launcher3.util.UserIconInfo;
 import com.android.users.UserType;
@@ -450,14 +451,18 @@ public class PrivateSpaceHeaderViewTest {
         List<AppInfo> appInfos = new ArrayList<>();
         ComponentName gmailComponentName = new ComponentName(mContext,
                 "com.android.launcher3.tests.Activity" + "Gmail");
-        AppInfo gmailAppInfo = new
-                AppInfo(gmailComponentName, "Gmail", MAIN_HANDLE, new Intent());
+        AppInfo gmailAppInfo = AppInfoTestUtils.createAppInfo(
+                gmailComponentName,
+                "Gmail",
+                MAIN_HANDLE);
         appInfos.add(gmailAppInfo);
         ComponentName privateCameraComponentName = new ComponentName(
                 CAMERA_PACKAGE_NAME, "CameraActivity");
         for (int i = 0; i < NUM_PRIVATE_SPACE_APPS; i++) {
-            AppInfo privateCameraAppInfo = new AppInfo(privateCameraComponentName,
-                    "Private Camera " + i, PRIVATE_HANDLE, new Intent());
+            AppInfo privateCameraAppInfo = AppInfoTestUtils.createAppInfo(
+                    privateCameraComponentName,
+                    "Private Camera " + i,
+                    PRIVATE_HANDLE);
             appInfos.add(privateCameraAppInfo);
         }
         return appInfos.toArray(AppInfo[]::new);

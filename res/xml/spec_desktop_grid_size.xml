@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<GridSizeSpecs xmlns:launcher="http://schemas.android.com/apk/res-auto">
+    <GridSize
+        launcher:numGridColumns="10"
+        launcher:numGridRows="5"
+        launcher:dbFile="launcher_10_by_5.db"
+        launcher:defaultLayoutId="@xml/default_workspace_6x5"
+        launcher:minDeviceWidthPx="0"
+        launcher:minDeviceHeightPx="0" />
+    <GridSize
+        launcher:numGridColumns="11"
+        launcher:numGridRows="5"
+        launcher:dbFile="launcher_11_by_5.db"
+        launcher:defaultLayoutId="@xml/default_workspace_6x5"
+        launcher:minDeviceWidthPx="1366"
+        launcher:minDeviceHeightPx="768" />
+    <GridSize
+        launcher:numGridColumns="13"
+        launcher:numGridRows="6"
+        launcher:dbFile="launcher_13_by_6.db"
+        launcher:defaultLayoutId="@xml/default_workspace_6x5"
+        launcher:minDeviceWidthPx="1600"
+        launcher:minDeviceHeightPx="900" />
+    <GridSize
+        launcher:numGridColumns="16"
+        launcher:numGridRows="8"
+        launcher:dbFile="launcher_16_by_8.db"
+        launcher:defaultLayoutId="@xml/default_workspace_6x5"
+        launcher:minDeviceWidthPx="1920"
+        launcher:minDeviceHeightPx="1080" />
+</GridSizeSpecs>

@@ -17,16 +17,14 @@
 package com.android.quickstep.task.thumbnail
 
 import android.graphics.drawable.Drawable
-import android.view.View
 
 sealed class TaskHeaderUiState {
-    data class ShowHeader(val header: ThumbnailHeader) : TaskHeaderUiState()
-
     data object HideHeader : TaskHeaderUiState()
 
     data class ThumbnailHeader(
         val icon: Drawable?,
         val title: String?,
-        val clickCloseListener: View.OnClickListener,
-    )
+        val contentDescription: String?,
+        val onClickClose: () -> Unit,
+    ) : TaskHeaderUiState()
 }

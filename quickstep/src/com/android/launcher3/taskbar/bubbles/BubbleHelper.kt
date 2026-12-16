@@ -54,7 +54,6 @@ object BubbleHelper {
     fun isAppBubbleTask(task: TaskInfo?): Boolean =
         when {
             task == null -> false
-            task.isAppBubble -> true
             task.hasParentTask() && task.parentTaskId == bubbleRootTaskId -> true
             else -> false
         }

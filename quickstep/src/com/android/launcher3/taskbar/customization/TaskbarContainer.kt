@@ -15,6 +15,8 @@
  */
 package com.android.launcher3.taskbar.customization
 
+import android.graphics.Insets
+import android.util.Size
 import androidx.annotation.Dimension
 
 /**
@@ -22,6 +24,21 @@ import androidx.annotation.Dimension
  */
 interface TaskbarContainer {
     @get:Dimension(unit = Dimension.DP) val spaceNeeded: Int
-    val taskbarIconViewSize: Int
-    val taskbarIconViewPadding: Int
+    val taskbarIconViewSize: Size
+    val taskbarIconViewPadding: Insets
+    /** Minimum number of icons to show in container with overflow present. */
+    val minimumIconsToShowWithOverflow: Int
+    val isGroupIconContainer: Boolean
+    var itemCount: Int
+    var shownItemCount: Int
+
+    val supportsOverflow: Boolean
+        get() = false
+
+    val isOverflowEnabled: Boolean
+        get() = false
+
+    var assignedOverflowingItems: Int
+        get() = 0
+        set(value) {}
 }

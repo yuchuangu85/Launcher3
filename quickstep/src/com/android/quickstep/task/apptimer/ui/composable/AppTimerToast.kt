@@ -17,6 +17,9 @@
 package com.android.quickstep.task.apptimer.ui.composable
 
 import android.app.ActivityOptions
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -27,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
@@ -66,6 +70,9 @@ private fun ActiveTimerToast(
 ) {
 
     val view = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+
     Surface(
         modifier =
             modifier
@@ -81,6 +88,14 @@ private fun ActiveTimerToast(
             )
         },
         color = MaterialTheme.colorScheme.secondaryFixed,
+        interactionSource = interactionSource,
+        border =
+            if (isFocused)
+                BorderStroke(
+                    dimensionResource(R.dimen.app_chip_keyboard_border_width),
+                    MaterialTheme.colorScheme.secondary,
+                )
+            else null,
     ) {
         CustomTimerToastLayout(viewModel, appTimerUiState, iconTextSpacing, modifier)
     }

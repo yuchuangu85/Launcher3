@@ -19,6 +19,7 @@ package com.android.quickstep.task.thumbnail
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.view.Surface
+import android.view.WindowInsetsController.Appearance
 import androidx.annotation.ColorInt
 
 sealed class TaskThumbnailUiState {
@@ -26,7 +27,10 @@ sealed class TaskThumbnailUiState {
 
     data class BackgroundOnly(@ColorInt val backgroundColor: Int) : TaskThumbnailUiState()
 
-    data class AppLocked(@ColorInt val backgroundColor: Int) : TaskThumbnailUiState()
+    data class AppLocked(
+        @ColorInt val backgroundColor: Int,
+        @Appearance val systemBarsAppearance: Int? = null,
+    ) : TaskThumbnailUiState()
 
     data object LiveTile : TaskThumbnailUiState()
 

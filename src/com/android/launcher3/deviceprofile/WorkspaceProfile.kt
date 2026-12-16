@@ -16,18 +16,15 @@
 
 package com.android.launcher3.deviceprofile
 
-import android.content.Context
 import android.content.res.Resources
 import android.graphics.Point
 import android.graphics.Rect
 import android.util.DisplayMetrics
-import com.android.launcher3.DevicePaddings
 import com.android.launcher3.DeviceProfile
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.R
 import com.android.launcher3.Utilities.getIconSizeWithOverlap
 import com.android.launcher3.Utilities.getNormalizedIconDrawablePadding
-import com.android.launcher3.deviceprofile.WorkspaceProfileNonResponsiveFactory.createWorkspaceProfileNonResponsive
 import com.android.launcher3.responsive.CalculatedCellSpec
 import com.android.launcher3.responsive.CalculatedResponsiveSpec
 import com.android.launcher3.testing.shared.ResourceUtils
@@ -106,106 +103,6 @@ data class WorkspaceProfile(
             workspacePadding.left + workspacePadding.right,
             workspacePadding.top + workspacePadding.bottom,
         )
-
-    // TODO(b/432070502)
-    @Deprecated(
-        "This is only used for scalable which is deprecated. This should also go away once " +
-            "we add extraSpace into the WorkspaceProfile"
-    )
-    fun calculateAndSetWorkspaceVerticalPadding(
-        context: Context,
-        inv: InvariantDeviceProfile,
-    ): WorkspaceProfile {
-        if (inv.devicePaddingId != ResourceUtils.INVALID_RESOURCE_HANDLE) {
-            // Paddings were created assuming no scaling, so we first unscale the extra space.
-            val unscaledExtraSpace: Int = (extraSpace / cellScaleToFit).toInt()
-            val devicePaddings = DevicePaddings(context, inv.devicePaddingId)
-            val padding = devicePaddings.getDevicePadding(unscaledExtraSpace)
-            return copy(
-                maxEmptySpace = padding.maxEmptySpacePx,
-                workspaceTopPadding =
-                    Math.round(padding.getWorkspaceTopPadding(unscaledExtraSpace) * cellScaleToFit),
-                workspaceBottomPadding =
-                    Math.round(
-                        padding.getWorkspaceBottomPadding(unscaledExtraSpace) * cellScaleToFit
-                    ),
-            )
-        }
-        return this
-    }
-
-    // TODO(b/430382569)
-    @Deprecated(
-        "This classes should be treated as immutable, in order to change it we" +
-            "should use a factory and create a new one."
-    )
-    fun recalculateWorkspacePadding(
-        isVerticalLayout: Boolean,
-        isSeascape: Boolean,
-        isFixedLandscape: Boolean,
-        isScalableGrid: Boolean,
-        hotseatProfile: HotseatProfileInitialValues,
-        deviceProperties: DeviceProperties,
-        res: Resources,
-        inv: InvariantDeviceProfile,
-    ): WorkspaceProfile {
-        val noInsetWorkspacePadding =
-            WorkspaceProfileNonResponsiveFactory.createWorkspacePadding(
-                isVerticalLayout = isVerticalLayout,
-                isSeascape = isSeascape,
-                isFixedLandscape = isFixedLandscape,
-                isScalableGrid = isScalableGrid,
-                hotseatProfile = hotseatProfile,
-                insets = deviceProperties.insets,
-                desiredWorkspaceHorizontalMarginPx = desiredWorkspaceHorizontalMarginPx,
-                edgeMarginPx = edgeMarginPx,
-                workspacePageIndicatorHeight = workspacePageIndicatorHeight,
-                workspacePageIndicatorOverlapWorkspace = workspacePageIndicatorOverlapWorkspace,
-                workspaceTopPadding = workspaceTopPadding,
-                workspaceBottomPadding = workspaceBottomPadding,
-                hotseatBarBottomSpacePx = hotseatProfile.barBottomSpacePx,
-                hotseatQsbSpace = hotseatProfile.qsbSpace,
-                iconSize = iconSizePx,
-            )
-        val cellLayoutPadding =
-            when {
-                deviceProperties.isTwoPanels -> cellLayoutBorderSpacePx.x / 2
-                else -> res.getDimensionPixelSize(R.dimen.cell_layout_padding)
-            }
-        val (workspacePadding, cellLayoutPaddingPx) =
-            insetPadding(
-                noInsetWorkspacePadding,
-                Rect(cellLayoutPadding, cellLayoutPadding, cellLayoutPadding, cellLayoutPadding),
-            )
-        val cellSize =
-            calculateCellSize(
-                cellLayoutBorderSpacePx = this.cellLayoutBorderSpacePx,
-                panelCount = this.panelCount,
-                deviceProperties = deviceProperties,
-                numColumns = inv.numColumns,
-                numRows = inv.numRows,
-                cellLayoutPadding = cellLayoutPaddingPx,
-                totalWorkspacePadding =
-                    Point(
-                        workspacePadding.left + workspacePadding.right,
-                        workspacePadding.top + workspacePadding.bottom,
-                    ),
-            )
-        return copy(
-            workspacePadding = workspacePadding,
-            cellLayoutPaddingPx = cellLayoutPaddingPx,
-            cellSize = cellSize,
-        )
-    }
-
-    // TODO(b/430382569)
-    @Deprecated(
-        "This classes should be treated as immutable, in order to change it we" +
-            "should use a factory and create a new one."
-    )
-    fun changeIconSize(iconSizePx: Int): WorkspaceProfile {
-        return copy(iconSizePx = iconSizePx)
-    }
 
     companion object Factory {
 
@@ -365,7 +262,7 @@ data class WorkspaceProfile(
             }
         }
 
-        fun createWorkspaceProfileResponsiveGrid(
+        private fun createWorkspaceProfileResponsiveGrid(
             res: Resources,
             inv: InvariantDeviceProfile,
             deviceProperties: DeviceProperties,
@@ -377,8 +274,6 @@ data class WorkspaceProfile(
             responsiveWorkspaceWidthSpec: CalculatedResponsiveSpec,
             responsiveWorkspaceHeightSpec: CalculatedResponsiveSpec,
             responsiveWorkspaceCellSpec: CalculatedCellSpec,
-            iconScale: Float,
-            cellScaleToFit: Float,
             hotseatProfile: HotseatProfileInitialValues,
             panelCount: Int,
             isItemLabelHidden: Boolean,
@@ -512,11 +407,11 @@ data class WorkspaceProfile(
 
             return WorkspaceProfile(
                 // Workspace icons
-                iconScale = iconScale,
+                iconScale = 1f,
                 iconSizePx = iconSizePx,
                 iconTextSizePx = iconTextSizePx,
                 iconDrawablePaddingPx = iconDrawablePaddingPx,
-                cellScaleToFit = cellScaleToFit,
+                cellScaleToFit = 1f,
                 cellWidthPx = cellWidthPx,
                 cellHeightPx = cellHeightPx,
                 cellLayoutBorderSpacePx = cellLayoutBorderSpacePx,
@@ -570,75 +465,39 @@ data class WorkspaceProfile(
         }
 
         fun createWorkspaceProfile(
-            context: Context,
             res: Resources,
             deviceProperties: DeviceProperties,
-            scale: Float,
             inv: InvariantDeviceProfile,
             iconSizeSteps: IconSizeSteps,
             isVerticalLayout: Boolean,
-            isResponsiveGrid: Boolean,
             isScalableGrid: Boolean,
             isQsbInline: Boolean,
-            mResponsiveWorkspaceWidthSpec: CalculatedResponsiveSpec?,
-            mResponsiveWorkspaceHeightSpec: CalculatedResponsiveSpec?,
-            mResponsiveWorkspaceCellSpec: CalculatedCellSpec?,
-            typeIndex: Int,
+            mResponsiveWorkspaceWidthSpec: CalculatedResponsiveSpec,
+            mResponsiveWorkspaceHeightSpec: CalculatedResponsiveSpec,
+            mResponsiveWorkspaceCellSpec: CalculatedCellSpec,
             metrics: DisplayMetrics,
             panelCount: Int,
-            iconSizePx: Int,
-            isFirstPass: Boolean,
             isSeascape: Boolean,
             hotseatProfile: HotseatProfileInitialValues,
         ): WorkspaceProfile {
-            // Icon scale should never exceed 1, otherwise pixellation may occur.
-            val iconScale = min(1f, scale)
-            val cellScaleToFit = scale
-            // Workspace
-            return when {
-                (isResponsiveGrid &&
-                    mResponsiveWorkspaceWidthSpec != null &&
-                    mResponsiveWorkspaceHeightSpec != null &&
-                    mResponsiveWorkspaceCellSpec != null) ->
-                    createWorkspaceProfileResponsiveGrid(
-                        res = res,
-                        inv = inv,
-                        iconSizeSteps = iconSizeSteps,
-                        isVerticalLayout = isVerticalLayout,
-                        responsiveWorkspaceWidthSpec = mResponsiveWorkspaceWidthSpec,
-                        responsiveWorkspaceHeightSpec = mResponsiveWorkspaceHeightSpec,
-                        responsiveWorkspaceCellSpec = mResponsiveWorkspaceCellSpec,
-                        iconScale = iconScale,
-                        cellScaleToFit = cellScaleToFit,
-                        deviceProperties = deviceProperties,
-                        isScalableGrid = isScalableGrid,
-                        isSeascape = isSeascape,
-                        hotseatProfile = hotseatProfile,
-                        isQsbInline = isQsbInline,
-                        panelCount = panelCount,
-                        isItemLabelHidden =
-                            deviceProperties.deviceConfiguration.isWorkspaceItemsLabelHidden,
-                        metrics = metrics,
-                    )
-
-                else ->
-                    createWorkspaceProfileNonResponsive(
-                        res = res,
-                        deviceProperties = deviceProperties,
-                        scale = scale,
-                        inv = inv,
-                        isVerticalLayout = isVerticalLayout,
-                        isScalableGrid = isScalableGrid,
-                        typeIndex = typeIndex,
-                        metrics = metrics,
-                        panelCount = panelCount,
-                        iconSizePx = iconSizePx,
-                        context = context,
-                        isFirstPass = isFirstPass,
-                        isSeascape = isSeascape,
-                        hotseatProfile = hotseatProfile,
-                    )
-            }
+            return createWorkspaceProfileResponsiveGrid(
+                res = res,
+                inv = inv,
+                iconSizeSteps = iconSizeSteps,
+                isVerticalLayout = isVerticalLayout,
+                responsiveWorkspaceWidthSpec = mResponsiveWorkspaceWidthSpec,
+                responsiveWorkspaceHeightSpec = mResponsiveWorkspaceHeightSpec,
+                responsiveWorkspaceCellSpec = mResponsiveWorkspaceCellSpec,
+                deviceProperties = deviceProperties,
+                isScalableGrid = isScalableGrid,
+                isSeascape = isSeascape,
+                hotseatProfile = hotseatProfile,
+                isQsbInline = isQsbInline,
+                panelCount = panelCount,
+                isItemLabelHidden =
+                    deviceProperties.deviceConfiguration.isWorkspaceItemsLabelHidden,
+                metrics = metrics,
+            )
         }
     }
 }

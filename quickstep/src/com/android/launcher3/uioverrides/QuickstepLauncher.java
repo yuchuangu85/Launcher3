@@ -23,7 +23,7 @@ import static android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED;
 
 import static com.android.app.animation.Interpolators.EMPHASIZED;
 import static com.android.internal.jank.Cuj.CUJ_LAUNCHER_LAUNCH_APP_PAIR_FROM_WORKSPACE;
-import static com.android.launcher3.Flags.blurOnMoreSurfaces;
+import static com.android.launcher3.AbstractFloatingView.TYPE_ICON_SURFACE;
 import static com.android.launcher3.Flags.enableUnfoldStateAnimation;
 import static com.android.launcher3.LauncherConstants.SavedInstanceKeys.PENDING_SPLIT_SELECT_INFO;
 import static com.android.launcher3.LauncherConstants.SavedInstanceKeys.RUNTIME_STATE;
@@ -42,18 +42,18 @@ import static com.android.launcher3.LauncherState.NORMAL;
 import static com.android.launcher3.LauncherState.NO_OFFSET;
 import static com.android.launcher3.LauncherState.OVERVIEW;
 import static com.android.launcher3.LauncherState.OVERVIEW_SPLIT_SELECT;
+import static com.android.launcher3.OverviewFlags.enableWorkspaceAnimationForOverviewTransitionFromDesk;
 import static com.android.launcher3.Utilities.isRtl;
 import static com.android.launcher3.anim.AnimatorListeners.forEndCallback;
 import static com.android.launcher3.compat.AccessibilityManagerCompat.sendCustomAccessibilityEvent;
 import static com.android.launcher3.desktop.DesktopStateProvider.getDesktopState;
 import static com.android.launcher3.display.LauncherDisplayInfo.CHANGE_ACTIVE_SCREEN;
 import static com.android.launcher3.display.LauncherDisplayInfo.CHANGE_NAVIGATION_MODE;
+import static com.android.launcher3.display.LauncherDisplayInfo.CHANGE_SHOW_DESKTOP_FIRST_TASKBAR;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_APP_LAUNCH_TAP;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SPLIT_SELECTION_EXIT_HOME;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SPLIT_SELECTION_EXIT_INTERRUPTED;
 import static com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_NOT_PINNABLE;
-import static com.android.launcher3.popup.PinToTaskbarShortcut.getPinShortcutFactoryFromLauncher;
-import static com.android.launcher3.popup.QuickstepSystemShortcut.getSplitSelectShortcutByPosition;
 import static com.android.launcher3.popup.SystemShortcut.ADD_TO_HOME_SCREEN;
 import static com.android.launcher3.popup.SystemShortcut.APP_INFO;
 import static com.android.launcher3.popup.SystemShortcut.APP_LOCK;
@@ -62,7 +62,7 @@ import static com.android.launcher3.popup.SystemShortcut.DONT_SUGGEST_APP;
 import static com.android.launcher3.popup.SystemShortcut.INSTALL;
 import static com.android.launcher3.popup.SystemShortcut.PRIVATE_PROFILE_INSTALL;
 import static com.android.launcher3.popup.SystemShortcut.REMOVE;
-import static com.android.launcher3.popup.SystemShortcut.UNINSTALL_APP;
+import static com.android.launcher3.popup.SystemShortcut.UNINSTALL_PRIVATE_APP;
 import static com.android.launcher3.popup.SystemShortcut.WIDGETS;
 import static com.android.launcher3.taskbar.LauncherTaskbarUIController.ALL_APPS_PAGE_PROGRESS_INDEX;
 import static com.android.launcher3.taskbar.LauncherTaskbarUIController.MINUS_ONE_PAGE_PROGRESS_INDEX;
@@ -72,6 +72,9 @@ import static com.android.launcher3.testing.shared.TestProtocol.HINT_STATE_TWO_B
 import static com.android.launcher3.testing.shared.TestProtocol.OVERVIEW_STATE_ORDINAL;
 import static com.android.launcher3.testing.shared.TestProtocol.QUICK_SWITCH_STATE_ORDINAL;
 import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
+import static com.android.launcher3.views.FloatingSurfaceView.LAUNCHER_REVEAL_ANIM_ONGOING;
+import static com.android.quickstep.fallback.RecentsStateUtilsKt.toLauncherState;
+import static com.android.quickstep.fallback.RecentsStateUtilsKt.toRecentsState;
 import static com.android.quickstep.split.SplitAnimationTimings.TABLET_HOME_TO_SPLIT;
 import static com.android.quickstep.util.AnimUtils.completeRunnableListCallback;
 import static com.android.systemui.shared.system.ActivityManagerWrapper.CLOSE_SYSTEM_WINDOWS_REASON_HOME_KEY;
@@ -80,6 +83,7 @@ import static com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_2_5
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
+import android.annotation.BinderThread;
 import android.app.ActivityOptions;
 import android.content.Context;
 import android.content.Intent;
@@ -98,11 +102,9 @@ import android.os.Trace;
 import android.os.UserHandle;
 import android.text.TextUtils;
 import android.util.AttributeSet;
-import android.util.SparseArray;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.AnalogClock;
 import android.widget.TextClock;
 import android.window.BackEvent;
@@ -113,7 +115,6 @@ import android.window.RemoteTransition;
 import android.window.SplashScreen;
 
 import androidx.annotation.AnyThread;
-import androidx.annotation.BinderThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
@@ -123,6 +124,7 @@ import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Flags;
 import com.android.launcher3.GestureNavContract;
+import com.android.launcher3.Hotseat;
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherSettings.Favorites;
@@ -137,7 +139,6 @@ import com.android.launcher3.allapps.AllAppsRecyclerView;
 import com.android.launcher3.anim.PendingAnimation;
 import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.appprediction.PredictionRowView;
-import com.android.launcher3.config.FeatureFlags;
 import com.android.launcher3.dagger.LauncherComponentProvider;
 import com.android.launcher3.desktop.DesktopRecentsTransitionController;
 import com.android.launcher3.display.DisplayController;
@@ -150,13 +151,16 @@ import com.android.launcher3.model.WellbeingModel;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
 import com.android.launcher3.model.data.PredictedContainerInfo;
+import com.android.launcher3.organizer.ui.view.OrganizerActivity;
 import com.android.launcher3.popup.SystemShortcut;
 import com.android.launcher3.proxy.ProxyActivityStarter;
+import com.android.launcher3.splitscreen.SplitShortcut;
 import com.android.launcher3.statehandlers.DesktopVisibilityController;
 import com.android.launcher3.statehandlers.LauncherDepthController;
 import com.android.launcher3.statemanager.StateManager;
 import com.android.launcher3.statemanager.StateManager.AtomicAnimationFactory;
 import com.android.launcher3.statemanager.StateManager.StateHandler;
+import com.android.launcher3.statemanager.StatefulContainer;
 import com.android.launcher3.taskbar.TaskbarInteractor;
 import com.android.launcher3.taskbar.TaskbarUiState;
 import com.android.launcher3.taskbar.TaskbarUiStateMonitor;
@@ -192,6 +196,7 @@ import com.android.launcher3.util.StartActivityParams;
 import com.android.launcher3.util.TouchController;
 import com.android.launcher3.util.WindowBlurState;
 import com.android.launcher3.views.FloatingIconView;
+import com.android.launcher3.views.FloatingSurfaceView;
 import com.android.quickstep.BaseContainerInterface;
 import com.android.quickstep.LauncherActivityInterface;
 import com.android.quickstep.OverviewComponentObserver;
@@ -200,8 +205,10 @@ import com.android.quickstep.RecentsAnimationDeviceState;
 import com.android.quickstep.RecentsModel;
 import com.android.quickstep.SystemUiProxy;
 import com.android.quickstep.TaskUtils;
+import com.android.quickstep.TaskViewUtils;
+import com.android.quickstep.TopTaskTracker;
 import com.android.quickstep.fallback.RecentsState;
-import com.android.quickstep.fallback.RecentsStateUtilsKt;
+import com.android.quickstep.split.SplitFromRunningTaskController;
 import com.android.quickstep.split.SplitScreenAppResolver;
 import com.android.quickstep.split.SplitSelectStateController;
 import com.android.quickstep.split.SplitToWorkspaceController;
@@ -218,12 +225,13 @@ import com.android.quickstep.util.SurfaceTransactionApplier;
 import com.android.quickstep.util.TraceStateLoggerHelper;
 import com.android.quickstep.util.unfold.LauncherUnfoldTransitionController;
 import com.android.quickstep.util.unfold.ProxyUnfoldTransitionProvider;
+import com.android.quickstep.views.EmptyRecentsMessageView;
 import com.android.quickstep.views.FloatingTaskView;
 import com.android.quickstep.views.OverviewActionsView;
 import com.android.quickstep.views.RecentsView;
 import com.android.quickstep.views.RecentsViewContainer;
 import com.android.quickstep.views.TaskView;
-import com.android.quickstep.window.RecentsWindowManager;
+import com.android.quickstep.window.RecentsSurfaceManager;
 import com.android.systemui.animation.back.FlingOnBackAnimationCallback;
 import com.android.systemui.shared.recents.model.Task;
 import com.android.systemui.shared.system.ActivityManagerWrapper;
@@ -280,6 +288,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
 
     private SplitSelectStateController mSplitSelectStateController;
     private SplitWithKeyboardShortcutController mSplitWithKeyboardShortcutController;
+    private SplitFromRunningTaskController mSplitFromRunningTaskController;
     private SplitToWorkspaceController mSplitToWorkspaceController;
     private BubbleBarLocation mBubbleBarLocation;
 
@@ -319,10 +328,6 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         mDepthController = new LauncherDepthController(this, blurState);
         getTheme().applyStyle(blurEnabled ? R.style.OverviewBlurStyle
                 : R.style.OverviewBlurFallbackStyle, true);
-        if (blurOnMoreSurfaces()) {
-            getTheme().applyStyle(blurEnabled ? R.style.FolderBlurStyle
-                    : R.style.FolderBlurFallbackStyle, true);
-        }
     }
 
     @Override
@@ -337,23 +342,43 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         mActionsView = findViewById(R.id.overview_actions_view);
         RecentsView<?, LauncherState> overviewPanel = getOverviewPanel();
         SystemUiProxy systemUiProxy = SystemUiProxy.INSTANCE.get(this);
-        mSplitSelectStateController =
-                new SplitSelectStateController(this, getStateManager(),
-                        getDepthController(), getStatsLogManager(),
-                        systemUiProxy, RecentsModel.INSTANCE.get(this),
-                        () -> onStateBack(), mLauncherUiState.getSplitScreenUiState(),
-                        new SplitScreenAppResolver(this));
+        TaskViewUtils taskViewUtils = TaskViewUtils.INSTANCE.get(this);
+        if (com.android.wm.shell.Flags.consolidateSplitKeyboardShortcutControllers()) {
+            mSplitFromRunningTaskController =
+                    getActivityComponent().createSplitFromRunningTaskController();
+            mSplitSelectStateController =
+                    new SplitSelectStateController(this, getStateManager(),
+                            getDepthController(), getStatsLogManager(),
+                            systemUiProxy, RecentsModel.INSTANCE.get(this),
+                            () -> onStateBack(), mLauncherUiState.getSplitScreenUiState(),
+                            new SplitScreenAppResolver(this), mSplitFromRunningTaskController,
+                            taskViewUtils);
+            mSplitFromRunningTaskController.init(mSplitSelectStateController);
+        } else {
+            mSplitSelectStateController =
+                    new SplitSelectStateController(this, getStateManager(),
+                            getDepthController(), getStatsLogManager(),
+                            systemUiProxy, RecentsModel.INSTANCE.get(this),
+                            () -> onStateBack(), mLauncherUiState.getSplitScreenUiState(),
+                            new SplitScreenAppResolver(this), null,
+                            taskViewUtils);
+        }
         if (DesktopModeStatus.canEnterDesktopMode(this)) {
             mDesktopRecentsTransitionController = new DesktopRecentsTransitionController(
                     getStateManager(), systemUiProxy, getIApplicationThread(),
-                    getDepthController());
+                    getDepthController(), taskViewUtils);
         }
-        ViewGroup emptyRecentsMessageView = findViewById(R.id.empty_recents_message_view);
-        overviewPanel.init(mActionsView, mSplitSelectStateController,
-                mDesktopRecentsTransitionController, surfaceTransactionApplier,
+        EmptyRecentsMessageView emptyRecentsMessageView =
+                findViewById(R.id.empty_recents_message_view);
+        overviewPanel.init(mActionsView,
+                mSplitSelectStateController,
+                mDesktopRecentsTransitionController,
+                surfaceTransactionApplier,
                 emptyRecentsMessageView);
-        mSplitWithKeyboardShortcutController = new SplitWithKeyboardShortcutController(
-                this, mSplitSelectStateController);
+        if (!com.android.wm.shell.Flags.consolidateSplitKeyboardShortcutControllers()) {
+            mSplitWithKeyboardShortcutController = new SplitWithKeyboardShortcutController(
+                    this, mSplitSelectStateController);
+        }
         mSplitToWorkspaceController = new SplitToWorkspaceController(this,
                 mSplitSelectStateController);
         mActionsView.updateDimension(getDeviceProfile(), overviewPanel.getLastComputedTaskSize());
@@ -369,7 +394,9 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         mSysUIConnectionTracker.onConnected(this, c -> c.getTaskbarManager().setActivity(this));
 
         if (DesktopModeStatus.canEnterDesktopModeOrShowAppHandle(this)) {
-            mSplitSelectStateController.initSplitFromDesktopController(this);
+            if (!com.android.wm.shell.Flags.consolidateSplitKeyboardShortcutControllers()) {
+                mSplitSelectStateController.initSplitFromDesktopController(this);
+            }
         }
         mHotseatPredictionController = new HotseatPredictionController(this);
 
@@ -381,6 +408,16 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 .getTaskbarUiState(getDisplayId());
 
         mBubbleFeatureConfig = new BubbleFeatureConfigImpl(this, getDesktopState(this));
+
+        closeOnDestroy(getLauncherUiState().getTaskbarAlignmentChannelAlphaRef().forEach(
+                getUiExecutor(), alpha -> {
+                    if (alpha == 0.0f || alpha == 1.0f) {
+                        updateKeepClearAreaHeight(KeepClearAreaUpdateReason.TASKBAR_VISIBILITY);
+                    }
+                    return Unit.INSTANCE;
+                }));
+
+        updateHotseatVisibilityForDesktopFirstMode();
     }
 
     @Override
@@ -452,7 +489,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        onStateOrResumeChanging(false /* inTransition */);
+        updateKeepClearAreaHeight(KeepClearAreaUpdateReason.CONFIG_CHANGE);
     }
 
     @Override
@@ -488,14 +525,14 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         super.onActivityFlagsChanged(changeBits);
         if ((changeBits & (ACTIVITY_STATE_DEFERRED_RESUMED | ACTIVITY_STATE_STARTED
                 | ACTIVITY_STATE_USER_ACTIVE | ACTIVITY_STATE_TRANSITION_ACTIVE)) != 0) {
-            onStateOrResumeChanging((getActivityFlags() & ACTIVITY_STATE_TRANSITION_ACTIVE) == 0);
+            updateKeepClearAreaHeight(KeepClearAreaUpdateReason.STATE_OR_RESUME);
         }
         mLauncherUiState.setActivityFlag(getActivityFlags());
     }
 
     @Override
     protected void showAllAppsFromIntent(boolean alreadyOnHome) {
-        TaskUtils.closeSystemWindowsAsync(CLOSE_SYSTEM_WINDOWS_REASON_HOME_KEY);
+        TaskUtils.INSTANCE.closeSystemWindowsAsync(CLOSE_SYSTEM_WINDOWS_REASON_HOME_KEY);
         super.showAllAppsFromIntent(alreadyOnHome);
     }
 
@@ -518,19 +555,10 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     public Stream<SystemShortcut.Factory> getSupportedShortcuts(ItemInfo itemInfo) {
         // Order matters as it affects order of appearance in popup container
         List<SystemShortcut.Factory> shortcuts = new ArrayList(Arrays.asList(
+                getActivityComponent().getPinToTaskbarShortcut(),
                 APP_INFO, WellbeingModel.SHORTCUT_FACTORY, mHotseatPredictionController));
         int container = itemInfo.container;
-        if (canPinAppWithContextMenu()
-                && DisplayController.getInfo(this).getShowDesktopTaskbarForFreeformDisplay()
-                && canContainerHavePinContextMenu(container)) {
-            TaskbarInteractor ti = mTaskbarInteractor;
-            int maxPinnableCount = ti != null ? ti.getMaxPinnableCount() : -1;
-            boolean supportPinAppsOverflow = ti != null && ti.getSupportsPinnedAppsOverflow();
-            shortcuts.add(
-                    0, getPinShortcutFactoryFromLauncher(maxPinnableCount, supportPinAppsOverflow));
-        }
-
-        shortcuts.addAll(getSplitShortcuts());
+        shortcuts.add(SplitShortcut.SHORTCUT_FACTORY);
         shortcuts.add(WIDGETS);
         shortcuts.add(INSTALL);
         // TODO(b/444744861): Update private space apps to have its own container.
@@ -546,7 +574,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         shortcuts.add(DONT_SUGGEST_APP);
         shortcuts.add(PRIVATE_PROFILE_INSTALL);
         if (Flags.enablePrivateSpace()) {
-            shortcuts.add(UNINSTALL_APP);
+            shortcuts.add(UNINSTALL_PRIVATE_APP);
         }
         if (mBubbleFeatureConfig.areAppBubblesSupported()
                 && SystemUiProxy.INSTANCE.get(this).canShowBubble()) {
@@ -558,54 +586,73 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         return shortcuts.stream();
     }
 
-    private boolean canContainerHavePinContextMenu(int container) {
-        return container == CONTAINER_ALL_APPS
-                || container == CONTAINER_ALL_APPS_PREDICTION
-                || container == CONTAINER_DESKTOP
-                || container > 0; // container > 0 means the app is inside a folder.
+    private enum KeepClearAreaUpdateReason {
+        STATE_OR_RESUME,
+        CONFIG_CHANGE,
+        TASKBAR_VISIBILITY
     }
 
-    private boolean canPinAppWithContextMenu() {
-        return DesktopVisibilityController.INSTANCE.get(this).isInDesktopMode(getDisplayId())
-                || mTaskbarUiState.getShowDesktopTaskbarForFreeformDisplay();
-    }
-
-    private List<SystemShortcut.Factory<QuickstepLauncher>> getSplitShortcuts() {
-        if (!mDeviceProfile.getDeviceProperties().isLargeScreen()
-                || mSplitSelectStateController.isSplitSelectActive()) {
-            return Collections.emptyList();
-        }
-        if (getDisplayId() != DEFAULT_DISPLAY
-                && !DesktopExperienceFlags.ENABLE_NON_DEFAULT_DISPLAY_SPLIT_BUGFIX.isTrue()) {
-            return Collections.emptyList();
-        }
-        RecentsView recentsView = getOverviewPanel();
-        // TODO(b/266482558): Pull it out of PagedOrentationHandler for split from workspace.
-        List<SplitPositionOption> positions =
-                recentsView.getPagedOrientationHandler().getSplitPositionOptions(
-                        mDeviceProfile);
-        List<SystemShortcut.Factory<QuickstepLauncher>> splitShortcuts = new ArrayList<>();
-        for (SplitPositionOption position : positions) {
-            splitShortcuts.add(getSplitSelectShortcutByPosition(position));
-        }
-        return splitShortcuts;
-    }
+    // Deduplication variables to prevent repeatedly processing redundant keep-clear area calls.
+    private boolean mLastKeepClearAreaVisible = false;
+    private int mLastKeepClearAreaHeight = -1;
 
     /**
-     * Recents logic that triggers when launcher state changes or launcher activity stops/resumes.
+     * Updates the keep clear area height for the hotseat.
      */
-    private void onStateOrResumeChanging(boolean inTransition) {
+    private void updateKeepClearAreaHeight(KeepClearAreaUpdateReason reason) {
         LauncherState state = getStateManager().getState();
         boolean started = ((getActivityFlags() & ACTIVITY_STATE_STARTED)) != 0;
         DeviceProfile profile = getDeviceProfile();
-        boolean visible = state.areElementsVisible(getLauncherUiState(), HOTSEAT_ICONS)
+
+        boolean visibilityFromLauncherState = state.areElementsVisible(
+                getLauncherUiState(), HOTSEAT_ICONS)
                 && started
                 && isUserActive()
                 && !profile.isVerticalBarLayout()
                 && !mIsOverlayVisible;
-        SystemUiProxy.INSTANCE.get(this)
-                .setLauncherKeepClearAreaHeight(visible,
-                        profile.getHotseatProfile().getBarSizePx());
+        boolean isHotseatHiddenForTaskbar =
+                getLauncherUiState().getTaskbarAlignmentChannelAlphaRef().getValue() == 0f;
+
+        if (reason == KeepClearAreaUpdateReason.TASKBAR_VISIBILITY
+                && !visibilityFromLauncherState) {
+            return;
+        }
+        if (reason == KeepClearAreaUpdateReason.STATE_OR_RESUME && isHotseatHiddenForTaskbar) {
+            return;
+        }
+
+        boolean visible = visibilityFromLauncherState && !isHotseatHiddenForTaskbar;
+        if (reason == KeepClearAreaUpdateReason.CONFIG_CHANGE && !visible) {
+            return;
+        }
+
+        int height = profile.getHotseatProfile().getBarSizePx();
+        if (visible == mLastKeepClearAreaVisible
+                && (!visible || height == mLastKeepClearAreaHeight)) {
+            return;
+        }
+        mLastKeepClearAreaVisible = visible;
+        mLastKeepClearAreaHeight = height;
+
+        SystemUiProxy.INSTANCE.get(this).setLauncherKeepClearAreaHeight(visible, height);
+    }
+
+    private void updateHotseatVisibilityForDesktopFirstMode() {
+        boolean expectTaskbarToBeShown =
+                DisplayController.getInfo(this).getShowDesktopTaskbarForFreeformDisplay() &&
+                mDeviceProfile.getDeviceProperties().getTaskbarConfiguration().isTaskbarPresent();
+
+        // We expect taskbar to be shown and hotseat to be hidden on desktop first display. This
+        // preemptively updates hotseat visibility to prevent it from flashing in the time it takes
+        // for taskbar to update launcher state.
+        getHotseat().setIconsAlpha(expectTaskbarToBeShown ? 0f : 1f,
+                                   Hotseat.ALPHA_CHANNEL_DESKTOP_FIRST_MODE);
+
+        // Adjust alpha of QSB if it's inline
+        boolean shouldHideQsb =
+            expectTaskbarToBeShown && mDeviceProfile.getHotseatProfile().isQsbInline();
+        getHotseat().setQsbAlpha(shouldHideQsb ? 0f : 1f,
+                                 Hotseat.ALPHA_CHANNEL_DESKTOP_FIRST_MODE);
     }
 
     @Override
@@ -627,12 +674,6 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 mHotseatPredictionController.setPredictedItems(info);
                 break;
         }
-    }
-
-    @Override
-    public void onItemPinnedFromContextMenu() {
-        super.onItemPinnedFromContextMenu();
-        mHotseatPredictionController.onItemPinnedFromContextMenu();
     }
 
     @Override
@@ -665,6 +706,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         super.onDestroy();
         if (mViewCapture != null) mViewCapture.close();
         removeBackAnimationCallback(mSplitSelectStateController.getSplitBackHandler());
+        setTaskbarInteractor(null);
     }
 
     @Override
@@ -762,7 +804,21 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 list.add(new PortraitStatesTouchController(this));
                 break;
         }
-        list.add(new StatusBarTouchController(this, () -> this.isInState(LauncherState.NORMAL)));
+        list.add(new StatusBarTouchController(this, () -> {
+            BaseContainerInterface<?, ?> containerInterface =
+                    OverviewComponentObserver.INSTANCE.get(this)
+                            .getContainerInterface(getDisplayId());
+            StatefulContainer<?> recentsViewContainer =
+                    containerInterface == null ? null : containerInterface.getCreatedContainer();
+            RecentsState recentsViewState = recentsViewContainer == null
+                    ? null : toRecentsState(recentsViewContainer.getStateManager().getState());
+
+            if (recentsViewState != null && recentsViewState.isRecentsViewVisible()) {
+                // Disable StatusBarTouchController when Recents is shown.
+                return false;
+            }
+            return this.isInState(LauncherState.NORMAL);
+        }));
         list.add(new TaskViewLaunchTouchController<>(this,
                 animController -> getStateManager().setCurrentUserControlledAnimation(
                         animController)));
@@ -804,8 +860,22 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     }
 
     @Override
-    public void startSplitSelection(SplitSelectSource splitSelectSource) {
+    public SplitPositionOption getSupportedSplitPosition() {
+        if (!mDeviceProfile.getDeviceProperties().isLargeScreen()
+                || mSplitSelectStateController.isSplitSelectActive()) {
+            return null;
+        }
+        if (getDisplayId() != DEFAULT_DISPLAY
+                && !DesktopExperienceFlags.ENABLE_NON_DEFAULT_DISPLAY_SPLIT_BUGFIX.isTrue()) {
+            return null;
+        }
         RecentsView recentsView = getOverviewPanel();
+        // TODO(b/266482558): Pull it out of PagedOrentationHandler for split from workspace.
+        return recentsView.getPagedOrientationHandler().getSplitPositionOption(mDeviceProfile);
+    }
+
+    @Override
+    public void startSplitSelection(SplitSelectSource splitSelectSource) {
         // Check if there is already an instance of this app running, if so, initiate the split
         // using that.
         mSplitSelectStateController.findLastActiveTasksAndRunCallback(
@@ -947,11 +1017,11 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                             DEFAULT_DISPLAY);
             if (defaultDisplayContainerInterface != null
                     && defaultDisplayContainerInterface.getCreatedContainer()
-                    instanceof RecentsWindowManager recentsWindowManager) {
+                    instanceof RecentsSurfaceManager recentsSurfaceManager) {
                 // Forcibly reset state so the recents surface doesn't get stuck in background app
                 // state
-                recentsWindowManager.getStateManager().moveToRestState(
-                        /* isAnimated= */ recentsWindowManager.isStarted());
+                recentsSurfaceManager.getStateManager().moveToRestState(
+                        /* isAnimated= */ recentsSurfaceManager.isStarted());
             }
         }
     }
@@ -968,25 +1038,28 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     }
 
     @Override
-    public void onEnterAnimationComplete() {
-        super.onEnterAnimationComplete();
-        // After the transition to home, enable the high-res thumbnail loader if it wasn't enabled
-        // as a part of quickstep, so that high-res thumbnails can load the next time we enter
-        // overview
-        RecentsModel.INSTANCE.get(this).getThumbnailCache()
-                .getHighResLoadingState().setVisible(true);
-    }
-
-    @Override
     protected void handleGestureContract(Intent intent) {
         if (GestureNavContract.isContractEnabled(intent)) {
             super.handleGestureContract(intent);
-            new ScalingWorkspaceRevealAnim(
+            ScalingWorkspaceRevealAnim anim = new ScalingWorkspaceRevealAnim(
                     /* launcher= */ this,
                     /* siblingAnimation= */ null,
                     /* windowTargetRect= */ null,
+                    /* startImminent= */ true,
+                    /* forceScalingAnimation= */ true,
                     /* playAlphaReveal= */ true,
-                    /* playBlur= */ true).start();
+                    /* playBlur= */ true);
+
+            if (AbstractFloatingView.getTopOpenViewWithType(/* activity= */ this, TYPE_ICON_SURFACE)
+                    instanceof FloatingSurfaceView floatingSurfaceView) {
+                floatingSurfaceView.updateGestureContractAnimationStateForFlag(
+                        LAUNCHER_REVEAL_ANIM_ONGOING, /* enabled= */ true);
+                anim.getAnimators().addListener(forEndCallback(
+                        () -> floatingSurfaceView.updateGestureContractAnimationStateForFlag(
+                                LAUNCHER_REVEAL_ANIM_ONGOING, /* enabled= */ false)));
+            }
+
+            anim.start();
         }
     }
 
@@ -1077,19 +1150,13 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
 
                     @Override
                     public void onBackProgressedCompat(@NonNull BackEvent backEvent) {
-                        if (!FeatureFlags.IS_STUDIO_BUILD
-                                && mActiveOnBackAnimationCallback == null) {
-                            return;
-                        }
+                        if (mActiveOnBackAnimationCallback == null) return;
                         mActiveOnBackAnimationCallback.onBackProgressed(backEvent);
                     }
 
                     @Override
                     public void onBackCancelledCompat() {
-                        if (!FeatureFlags.IS_STUDIO_BUILD
-                                && mActiveOnBackAnimationCallback == null) {
-                            return;
-                        }
+                        if (mActiveOnBackAnimationCallback == null) return;
                         mActiveOnBackAnimationCallback.onBackCancelled();
                         mActiveOnBackAnimationCallback = null;
                     }
@@ -1158,12 +1225,21 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         handlePendingActivityRequest();
     }
 
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (shouldShowHomeBehindDesktop() && hasFocus) {
+            handlePendingActivityRequest();
+        }
+    }
+
     private void handlePendingActivityRequest() {
         // Check to see whether we're currently animating between states. If we are, ensure the
         // ProxyActivity isn't cancelled while the Taskbar/Recents animation is still in progress.
         boolean isTransitionRunning = getStateManager().isInTransition();
 
-        if (mPendingActivityRequestCode != -1 && isInState(NORMAL)
+        if ((!shouldShowHomeBehindDesktop() || hasWindowFocus())
+                && mPendingActivityRequestCode != -1 && isInState(NORMAL)
                 && ((getActivityFlags() & ACTIVITY_STATE_DEFERRED_RESUMED) != 0)
                 && !isTransitionRunning) {
             // Remove any active ProxyActivityStarter task and send RESULT_CANCELED to Launcher.
@@ -1246,6 +1322,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         mTaskbarInteractor = taskbarInteractor;
     }
 
+    @Override
     public @Nullable TaskbarInteractor getTaskbarInteractor() {
         return mTaskbarInteractor;
     }
@@ -1265,10 +1342,6 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
             dx += (int) mDeviceProfile.getHotseatAdjustedTranslation(asContext(), itemInfo.cellX);
         }
         targetRect.offset(dx, 0);
-    }
-
-    public SplitToWorkspaceController getSplitToWorkspaceController() {
-        return mSplitToWorkspaceController;
     }
 
     @Override
@@ -1293,7 +1366,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     @Override
     protected void closeOpenViews(boolean animate) {
         super.closeOpenViews(animate);
-        TaskUtils.closeSystemWindowsAsync(CLOSE_SYSTEM_WINDOWS_REASON_HOME_KEY);
+        TaskUtils.INSTANCE.closeSystemWindowsAsync(CLOSE_SYSTEM_WINDOWS_REASON_HOME_KEY);
     }
 
     @Override
@@ -1339,17 +1412,29 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         }
     }
 
+    private static boolean isHomeOrganizerOpenIntent(View v, @Nullable ItemInfo item) {
+        Intent intent = item != null ? item.getIntent() : null;
+        if (intent == null && v != null && v.getTag() instanceof ItemInfo) {
+            intent = ((ItemInfo) v.getTag()).getIntent();
+        }
+        return intent != null && intent.getComponent() != null
+                && OrganizerActivity.class.getName().equals(intent.getComponent().getClassName());
+    }
+
     @NonNull
     @Override
     public ActivityOptionsWrapper getActivityLaunchOptions(View v, @Nullable ItemInfo item) {
-        ActivityOptionsWrapper activityOptions = mAppTransitionManager.getActivityLaunchOptions(
-                v, item != null ? item : (ItemInfo) v.getTag());
-        if (mLastTouchUpTime > 0) {
-            activityOptions.options.setSourceInfo(ActivityOptions.SourceInfo.TYPE_LAUNCHER,
-                    mLastTouchUpTime);
+        ActivityOptionsWrapper activityOptions = isHomeOrganizerOpenIntent(v, item)
+                ? new ActivityOptionsWrapper(ActivityOptions.makeCustomAnimation(this,
+                android.R.anim.fade_in, 0), new RunnableList())
+                : mAppTransitionManager.getActivityLaunchOptions(
+                    v, item != null ? item : (ItemInfo) v.getTag());
+        if (mLastTouchUpTimeNs > 0) {
+            activityOptions.options.setSourceInfoNanos(ActivityOptions.SourceInfo.TYPE_LAUNCHER,
+                    mLastTouchUpTimeNs);
         }
-        if (item != null && (item.animationType == DEFAULT_NO_ICON
-                || item.animationType == VIEW_BACKGROUND)) {
+        if ((item != null && (item.animationType == DEFAULT_NO_ICON
+                || item.animationType == VIEW_BACKGROUND)) || isHomeOrganizerOpenIntent(v, item)) {
             activityOptions.options.setSplashScreenStyle(
                     SplashScreen.SPLASH_SCREEN_STYLE_SOLID_COLOR);
         } else {
@@ -1402,6 +1487,10 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
             if (mActionsView != null) {
                 mActionsView.updateVerticalMargin(info.getNavigationMode());
             }
+        }
+
+        if ((flags & CHANGE_SHOW_DESKTOP_FIRST_TASKBAR) != 0) {
+            updateHotseatVisibilityForDesktopFirstMode();
         }
     }
 
@@ -1469,7 +1558,27 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
 
     @Override
     public boolean shouldShowHomeBehindDesktop() {
-        return getDesktopState(this).getShouldShowHomeBehindDesktop();
+        return getDesktopState(this).shouldShowHomeBehindDesktop(getDisplayId());
+    }
+
+    @Override
+    public void onDoubleTapToSleep(int x, int y) {
+        SystemUiProxy.INSTANCE.get(this).notifyDoubleTapToSleep(x, y);
+    }
+
+    private boolean isTopTaskDesktopTask() {
+        return TopTaskTracker.INSTANCE.get(this)
+                .getCachedTopTask(/* filterOnlyVisibleRecents = */ false, getDisplayId())
+                .isDesktopTask();
+    }
+
+    /**
+     * @return true when we should fade in/out workspace icons during overview transition
+     */
+    public boolean shouldUseWorkspaceFadeAnimation() {
+        return enableWorkspaceAnimationForOverviewTransitionFromDesk()
+                && shouldShowHomeBehindDesktop()
+                && isTopTaskDesktopTask();
     }
 
     @Override
@@ -1479,13 +1588,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 getDeviceProfile().toSmallString());
         SystemUiProxy.INSTANCE.get(this).setLauncherAppIconSize(
                 mDeviceProfile.getWorkspaceProfile().getIconSizePx());
-    }
-
-    @Override
-    public SparseArray<ItemInfo> getPinnedItems() {
-        TaskbarInteractor ti = mTaskbarInteractor;
-        if (ti == null) return super.getPinnedItems();
-        return ti.getPinnedApps();
+        updateHotseatVisibilityForDesktopFirstMode();
     }
 
     /**
@@ -1621,6 +1724,12 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     }
 
     @Override
+    protected boolean isTaskbarShownOnHome() {
+        return mTaskbarUiState != null
+                && mTaskbarUiState.getShowDesktopTaskbarForFreeformDisplay();
+    }
+
+    @Override
     public void dump(String prefix, FileDescriptor fd, PrintWriter writer, String[] args) {
         super.dump(prefix, fd, writer, args);
         if (mDepthController != null) {
@@ -1693,8 +1802,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     @Override
     public void goToRecentsState(RecentsState recentsState, boolean animated,
             Animator.AnimatorListener listener) {
-        getStateManager().goToState(RecentsStateUtilsKt.toLauncherState(recentsState), animated,
-                listener);
+        getStateManager().goToState(toLauncherState(recentsState), animated, listener);
     }
 
     @Override

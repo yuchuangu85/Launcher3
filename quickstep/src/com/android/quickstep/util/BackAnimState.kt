@@ -35,8 +35,11 @@ interface BackAnimState {
     fun start(stateManager: StateManager<LauncherState, Launcher>)
 }
 
-class AnimatorBackState(private val springAnim: RectFSpringAnim?, private val anim: AnimatorSet?) :
-    BackAnimState {
+class AnimatorBackState(
+    private val springAnim: RectFSpringAnim?,
+    private val anim: AnimatorSet?,
+    private var replacingAnimationToNormalLauncher: Boolean,
+) : BackAnimState {
 
     override fun addOnAnimCompleteCallback(r: Runnable) {
         val animWait = RunnableList()
@@ -52,7 +55,11 @@ class AnimatorBackState(private val springAnim: RectFSpringAnim?, private val an
 
     override fun start(stateManager: StateManager<LauncherState, Launcher>) {
         if (anim != null) {
-            stateManager.setCurrentAnimation(anim)
+            if (replacingAnimationToNormalLauncher) {
+                stateManager.setCurrentAnimation(anim, LauncherState.NORMAL)
+            } else {
+                stateManager.setCurrentAnimation(anim)
+            }
         }
         anim?.start()
     }

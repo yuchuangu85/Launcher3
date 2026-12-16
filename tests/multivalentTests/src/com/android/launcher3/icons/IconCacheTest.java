@@ -244,6 +244,47 @@ public class IconCacheTest {
     }
 
     @Test
+    public void getTitleAndIcon_uninstalledApp_returnsDefaultIcon() {
+        ComponentName cn = new ComponentName("com.example.uninstalled", "MainActivity");
+        UserHandle user = myUserHandle();
+
+        WorkspaceItemInfo info = new WorkspaceItemInfo();
+        info.intent = new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(cn);
+        info.user = user;
+
+        runOnExecutorSync(MODEL_EXECUTOR,
+                () -> mIconCache.getTitleAndIcon(info, DEFAULT_LOOKUP_FLAG));
+
+        assertNotNull(info.bitmap);
+        assertFalse("Icon should not be low-res even if app is uninstalled",
+                info.bitmap.isLowRes());
+        assertTrue("Should return default icon", mIconCache.isDefaultIcon(info.bitmap,
+                user));
+    }
+
+    @Test
+    public void getTitleAndIcon_uninstalledApp_lowResRequested_returnsLowRes() {
+        ComponentName cn = new ComponentName("com.example.uninstalled.lowres",
+                "MainActivity");
+        UserHandle user = myUserHandle();
+
+        WorkspaceItemInfo info = new WorkspaceItemInfo();
+        info.intent = new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(cn);
+        info.user = user;
+
+        runOnExecutorSync(MODEL_EXECUTOR,
+                () -> mIconCache.getTitleAndIcon(info, DEFAULT_LOOKUP_FLAG.withUseLowRes()));
+
+        assertNotNull(info.bitmap);
+        assertTrue("Icon should be low-res when specifically requested",
+                info.bitmap.isLowRes());
+    }
+
+    @Test
     public void item_updated_in_db_if_appInfo_changes() {
         ComponentName cn = new ComponentName(TEST_PACKAGE, TEST_ACTIVITY);
         UserHandle user = myUserHandle();

@@ -18,15 +18,15 @@ package com.android.launcher3.taskbar.customization
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.res.ColorStateList
-import android.graphics.Color.TRANSPARENT
+import android.graphics.Insets
+import android.graphics.Rect
 import android.util.AttributeSet
+import android.util.Size
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import androidx.annotation.DimenRes
 import androidx.annotation.DrawableRes
-import androidx.core.view.setPadding
 import com.android.launcher3.R
 import com.android.launcher3.Utilities.dpToPx
 import com.android.launcher3.taskbar.TaskbarActivityContext
@@ -42,7 +42,7 @@ import com.android.wm.shell.Flags
 class TaskbarAllAppsButtonContainer
 @JvmOverloads
 constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0) :
-    IconButtonView(context, attrs), TaskbarContainer {
+    IconButtonView(context, attrs, defStyleAttr), TaskbarContainer {
 
     private val activityContext: TaskbarActivityContext = ActivityContext.lookupContext(context)
     private var allAppsTouchTriggered = false
@@ -51,34 +51,99 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     private var isTaskbarInMinimalState = false
     private lateinit var taskbarViewCallbacks: TaskbarViewCallbacks
 
+    override val minimumIconsToShowWithOverflow: Int = 1
+
+    override val isGroupIconContainer: Boolean = false
+
+    override var itemCount = 1
+
+    override var shownItemCount = 1
+
     override val spaceNeeded: Int
         get() {
-            return taskbarIconViewSize
+            return taskbarIconViewSize.width
         }
 
-    override val taskbarIconViewSize =
-        dpToPx(activityContext.taskbarSpecsEvaluator.taskbarIconTouchSize, activityContext)
+    override val taskbarIconViewSize: Size by lazy {
+        val width =
+            dpToPx(activityContext.taskbarSpecsEvaluator.taskbarAllAppsButtonWidth, activityContext)
+        val height =
+            dpToPx(
+                activityContext.taskbarSpecsEvaluator.taskbarAllAppsButtonHeight,
+                activityContext,
+            )
+        Size(width, height)
+    }
 
-    override val taskbarIconViewPadding =
-        dpToPx(activityContext.taskbarSpecsEvaluator.taskbarIconPadding, activityContext)
+    override val taskbarIconViewPadding: Insets by lazy {
+        val buttonWidth = activityContext.taskbarSpecsEvaluator.taskbarAllAppsButtonWidth
+        val buttonHeight = activityContext.taskbarSpecsEvaluator.taskbarAllAppsButtonHeight
+        val iconWidth = activityContext.taskbarSpecsEvaluator.taskbarAllAppsButtonIconViewWidth
+        val iconHeight = activityContext.taskbarSpecsEvaluator.taskbarAllAppsButtonIconViewHeight
+
+        // Calculate the difference between button and icon size to center the icon.
+        val leftRight = dpToPx(((buttonWidth - iconWidth) / 2f), activityContext)
+        val topDown = dpToPx(((buttonHeight - iconHeight) / 2f), activityContext)
+        Insets.of(leftRight, topDown, leftRight, topDown)
+    }
 
     init {
         contentDescription = context.getString(R.string.all_apps_button_label)
+        isActivated = activityContext.controllers?.taskbarAllAppsController?.isOpen ?: false
         setUpIcon()
     }
 
-    @SuppressLint("UseCompatLoadingForDrawables", "ResourceAsColor")
+    @SuppressLint("UseCompatLoadingForDrawables")
     private fun setUpIcon() {
+        val shouldUseTransientBg =
+            activityContext.taskbarFeatureEvaluator.isTransient ||
+                activityContext.taskbarFeatureEvaluator.supportsTransitionToTransientTaskbar
+        background =
+            resources.getDrawable(
+                if (shouldUseTransientBg) {
+                    R.drawable.transient_taskbar_all_apps_button_background
+                } else {
+                    R.drawable.taskbar_all_apps_button_background
+                },
+                context.theme,
+            )
+
+        val taskbarBackgroundPadding = Rect()
+        background.getPadding(taskbarBackgroundPadding)
+        val paddingOffsetX = (taskbarBackgroundPadding.left - taskbarBackgroundPadding.right) / 2
+        val paddingOffsetY = (taskbarBackgroundPadding.top - taskbarBackgroundPadding.bottom) / 2
+        setPadding(
+            (taskbarIconViewPadding.left + paddingOffsetX).coerceAtLeast(0),
+            (taskbarIconViewPadding.top + paddingOffsetY).coerceAtLeast(0),
+            (taskbarIconViewPadding.right - paddingOffsetX).coerceAtLeast(0),
+            (taskbarIconViewPadding.bottom - paddingOffsetY).coerceAtLeast(0),
+        )
+
         val drawable =
             resources.getDrawable(
-                getAllAppsButton(activityContext.taskbarFeatureEvaluator.isTransient)
+                getAllAppsButton(activityContext.taskbarFeatureEvaluator.isTransient),
+                context.theme,
             )
-        backgroundTintList = ColorStateList.valueOf(TRANSPARENT)
-        setPadding(taskbarIconViewPadding)
         setIconDrawable(drawable)
-        width = spaceNeeded
-        height = spaceNeeded
-        setForegroundTint(activityContext.getColor(R.color.all_apps_button_color))
+        val iconWidth =
+            dpToPx(
+                activityContext.taskbarSpecsEvaluator.taskbarAllAppsButtonIconViewWidth,
+                activityContext,
+            )
+        val iconHeight =
+            dpToPx(
+                activityContext.taskbarSpecsEvaluator.taskbarAllAppsButtonIconViewHeight,
+                activityContext,
+            )
+        icon.setBounds(0, 0, iconWidth, iconHeight)
+        // Call updateIcon to apply the icon's updated bounds.
+        updateIcon(icon)
+        width = taskbarIconViewSize.width
+        height = taskbarIconViewSize.height
+
+        backgroundTintList =
+            context.getColorStateList(R.color.taskbar_all_apps_button_background_tint)
+        foregroundTintList = context.getColorStateList(R.color.taskbar_all_apps_button_icon_tint)
     }
 
     @SuppressLint("ClickableViewAccessibility")

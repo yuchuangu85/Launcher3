@@ -21,6 +21,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityEvent;
 
+import androidx.annotation.NonNull;
 import androidx.core.view.accessibility.AccessibilityEventCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.core.view.accessibility.AccessibilityRecordCompat;
@@ -98,6 +99,31 @@ public class AllAppsGridAdapter extends BaseAllAppsAdapter {
 
         public AppsGridLayoutManager(Context context) {
             super(context);
+        }
+
+        @Override
+        public View onInterceptFocusSearch(@NonNull View focused, int direction) {
+            if (direction == View.FOCUS_RIGHT || direction == View.FOCUS_LEFT) {
+                View itemView = findContainingItemView(focused);
+                if (itemView != null) {
+                    int pos = getPosition(itemView);
+                    if (pos != RecyclerView.NO_POSITION) {
+                        boolean isRtl = getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+                        boolean moveForward = (direction == View.FOCUS_RIGHT && !isRtl)
+                                || (direction == View.FOCUS_LEFT && isRtl);
+                        int step = moveForward ? 1 : -1;
+                        int count = getItemCount();
+                        for (int i = pos + step; i >= 0 && i < count; i += step) {
+                            View nextView = findViewByPosition(i);
+                            if (nextView != null && nextView.isFocusable()) {
+                                return nextView;
+                            }
+                        }
+                        return focused;
+                    }
+                }
+            }
+            return super.onInterceptFocusSearch(focused, direction);
         }
 
         @Override

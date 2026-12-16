@@ -41,7 +41,6 @@ import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceViewHolder
 import androidx.preference.SwitchPreference
 import com.android.launcher3.ExtendedEditText
-import com.android.launcher3.Flags
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherPrefs.Companion.COMPOSITION_TRACING_PREF_KEY
@@ -56,7 +55,6 @@ import com.android.launcher3.util.OnboardingPrefs.HOME_BOUNCE_COUNT
 import com.android.launcher3.util.OnboardingPrefs.HOME_BOUNCE_SEEN
 import com.android.launcher3.util.OnboardingPrefs.HOTSEAT_LONGPRESS_TIP_SEEN
 import com.android.launcher3.util.OnboardingPrefs.TASKBAR_EDU_TOOLTIP_STEP
-import com.android.launcher3.util.OnboardingPrefs.TASKBAR_SEARCH_EDU_SEEN
 import com.android.launcher3.util.OnboardingPrefs.TASKBAR_SEEN_EDU_FLAGS
 import com.android.launcher3.util.PluginManagerWrapper
 import com.android.launcher3.util.StartActivityParams
@@ -392,14 +390,11 @@ class DevOptionsUiHelper(c: Context, attr: AttributeSet?) : PreferenceGroup(c, a
                 HOME_BOUNCE_COUNT.sharedPrefKey,
             )
             addOnboardPref("Hybrid Hotseat Education", HOTSEAT_LONGPRESS_TIP_SEEN.sharedPrefKey)
-            val taskbarEduKeys = mutableListOf(TASKBAR_EDU_TOOLTIP_STEP.sharedPrefKey)
-            if (Flags.tooltipEduCombinator()) {
-                taskbarEduKeys.add(TASKBAR_SEEN_EDU_FLAGS.sharedPrefKey)
-            }
-            addOnboardPref("Taskbar Education", *taskbarEduKeys.toTypedArray())
-            if (!Flags.tooltipEduCombinator()) {
-                addOnboardPref("Taskbar Search Education", TASKBAR_SEARCH_EDU_SEEN.sharedPrefKey)
-            }
+            addOnboardPref(
+                "Taskbar Education",
+                TASKBAR_EDU_TOOLTIP_STEP.sharedPrefKey,
+                TASKBAR_SEEN_EDU_FLAGS.sharedPrefKey,
+            )
             addOnboardPref("All Apps Visited Count", ALL_APPS_VISITED_COUNT.sharedPrefKey)
         }
     }

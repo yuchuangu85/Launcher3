@@ -16,24 +16,34 @@
 
 package com.android.launcher3.taskbar.customization.util
 
-import androidx.annotation.VisibleForTesting
+import com.android.app.tracing.traceSection
 import com.android.launcher3.taskbar.customization.enums.OverflowIconPosition
 import kotlin.math.max
 
 object TaskbarIconContainerUtil {
     const val DEFAULT_BOUNCE_SCALE = 1f
-    @VisibleForTesting const val MINIMUM_ICONS_TO_SHOW_WITH_OVERFLOW = 3
 
-    /** Returns maximum amount of icons we show in a container */
-    fun getMaxIconCount(itemCount: Int, overflowingItems: Int, isOverflowEnabled: Boolean): Int {
-        return if (itemCount <= MINIMUM_ICONS_TO_SHOW_WITH_OVERFLOW || !isOverflowEnabled) {
+    /**
+     * Returns maximum amount of icons we show in a container.
+     *
+     * We use number of overflowing items to determine how many icons to show. This later helps us
+     * divide the icons into overflow and non overflow buckets.
+     */
+    fun getMaxIconCount(
+        itemCount: Int,
+        overflowingItems: Int,
+        isOverflowEnabled: Boolean,
+        containerMinimumIcons: Int,
+    ): Int {
+        // If overflow not enabled or item to show is already less than container minimum, return
+        // item count.
+        return if (itemCount <= containerMinimumIcons || !isOverflowEnabled) {
             itemCount
-        } else if (overflowingItems > 1) {
-            max(itemCount - overflowingItems, MINIMUM_ICONS_TO_SHOW_WITH_OVERFLOW)
-        } else if (overflowingItems == 1) {
-            // we need to subtract one since we need minimum of two icons in overflow.
-            max(itemCount - overflowingItems - 1, MINIMUM_ICONS_TO_SHOW_WITH_OVERFLOW)
+        } else if (overflowingItems >= 1) {
+            // If overflow enabled, return max of item count and container minimum.
+            max(itemCount - overflowingItems, containerMinimumIcons)
         } else {
+            // If not overflowing and overflow enabled, return item count.
             itemCount
         }
     }
@@ -66,6 +76,13 @@ object TaskbarIconContainerUtil {
                     itemList.subList(0, startIdx),
                 )
             }
+        }
+    }
+
+    /** Applies and traces [body] for each list instance. */
+    inline fun <T> forEachIcon(traceTag: String, icons: List<T>, body: (Int, T) -> Unit) {
+        for ((index, icon) in icons.withIndex()) {
+            traceSection("$traceTag.icon") { body(index, icon) }
         }
     }
 }

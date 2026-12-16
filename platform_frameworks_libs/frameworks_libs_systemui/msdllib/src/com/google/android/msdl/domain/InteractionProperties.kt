@@ -50,4 +50,16 @@ interface InteractionProperties {
         @param:FloatRange(from = 0.0, to = 1.0) val scale: Float,
         override val vibrationAttributes: VibrationAttributes,
     ) : InteractionProperties
+
+    /**
+     * Properties of a multisensory feedback event (audio and haptics) that has audio control.
+     *
+     * @param[playAudio] If true, audio should play if the
+     *   [com.google.android.msdl.data.model.MSDLToken] associated with the interaction includes
+     *   audio data. If false, only haptics should play.
+     */
+    data class SoundControlProperties(
+        val playAudio: Boolean = true,
+        override val vibrationAttributes: VibrationAttributes,
+    ) : InteractionProperties
 }

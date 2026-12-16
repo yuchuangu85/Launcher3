@@ -248,7 +248,7 @@ public final class LauncherAppWidgetProviderInfoTest {
     private InvariantDeviceProfile createIDP() {
         InvariantDeviceProfile idp = InvariantDeviceProfile.INSTANCE.get(mContext);
 
-        DeviceProfile dp = idp.getDeviceProfile(mContext).copy();
+        DeviceProfile dp = idp.getDeviceProfile(mContext).deepCopy();
         DeviceProfile profile = Mockito.spy(dp);
         WorkspaceProfile workspaceProfile = Mockito.spy(dp.getWorkspaceProfile());
         Mockito.when(profile.getWorkspaceProfile()).thenReturn(workspaceProfile);

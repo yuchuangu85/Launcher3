@@ -26,27 +26,38 @@ import android.content.Intent;
 import android.content.pm.LauncherApps;
 import android.content.pm.ShortcutInfo;
 import android.os.Bundle;
+import android.os.UserHandle;
 import android.util.Pair;
 import android.view.KeyEvent;
 import android.view.View;
 
+import androidx.annotation.Nullable;
+
 import com.android.internal.logging.InstanceId;
+import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.LauncherSettings;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.accessibility.BaseAccessibilityDelegate;
 import com.android.launcher3.logging.StatsLogManager;
+import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
+import com.android.launcher3.splitscreen.SplitShortcut;
+import com.android.launcher3.taskbar.BaseTaskbarContext;
 import com.android.launcher3.taskbar.bubbles.BubbleActivityStarter;
+import com.android.launcher3.util.ComponentKey;
 import com.android.launcher3.util.IntSparseArrayMap;
 import com.android.launcher3.util.ShortcutUtil;
+import com.android.launcher3.views.ActivityContext;
 import com.android.launcher3.views.BubbleTextHolder;
 import com.android.quickstep.SystemUiProxy;
 import com.android.quickstep.util.GroupTask;
 import com.android.quickstep.util.LogUtils;
+import com.android.quickstep.util.SingleTask;
+import com.android.systemui.shared.recents.model.Task;
 import com.android.wm.shell.shared.bubbles.logging.EntryPoint;
 
 import java.util.List;
@@ -58,11 +69,16 @@ import java.util.List;
 public class TaskbarShortcutMenuAccessibilityDelegate
         extends BaseAccessibilityDelegate<TaskbarActivityContext> {
 
+    /** Accessibility action for moving the window to the top or left for split-screen. */
     public static final int MOVE_TO_TOP_OR_LEFT = R.id.action_move_to_top_or_left;
+    /** Accessibility action for moving the window to the bottom or right for split-screen. */
     public static final int MOVE_TO_BOTTOM_OR_RIGHT = R.id.action_move_to_bottom_or_right;
     public static final int CREATE_APPLICATION_BUBBLE = R.id.action_create_application_bubble;
+    /** Accessibility action for moving the app icon to the left within the taskbar. */
     public static final int MOVE_ITEM_TO_LEFT = R.id.action_move_item_left;
+    /** Accessibility action for moving the app icon to the right within the taskbar. */
     public static final int MOVE_ITEM_TO_RIGHT = R.id.action_move_item_right;
+    public static final int ADD_TO_WORKSPACE = R.id.action_add_to_workspace;
 
     private final LauncherApps mLauncherApps;
     private final StatsLogManager mStatsLogManager;
@@ -87,22 +103,49 @@ public class TaskbarShortcutMenuAccessibilityDelegate
                 R.string.action_move_item_left, KeyEvent.KEYCODE_L));
         mActions.put(MOVE_ITEM_TO_RIGHT, new LauncherAction(MOVE_ITEM_TO_RIGHT,
                 R.string.action_move_item_right, KeyEvent.KEYCODE_R));
+        mActions.put(ADD_TO_WORKSPACE, new LauncherAction(ADD_TO_WORKSPACE,
+                R.string.action_add_to_workspace, KeyEvent.KEYCODE_P));
     }
 
     @Override
-    protected void getSupportedActions(View host, ItemInfo item, List<LauncherAction> out) {
+    protected void getSupportedActions(
+            @Nullable View host, @Nullable ItemInfo item, List<LauncherAction> out) {
+        if (host == null) {
+            return;
+        }
+        if (item == null && host.getTag() instanceof SingleTask singleTask) {
+            // Icons for recent tasks have no ItemInfo, so try to convert the task to one.
+            item = getItemInfoForTask(singleTask);
+        }
+        if (item == null) {
+            return;
+        }
+
         if (ShortcutUtil.supportsShortcuts(item)) {
             out.add(mActions.get(DEEP_SHORTCUTS));
         }
-        out.add(mActions.get(MOVE_TO_TOP_OR_LEFT));
-        out.add(mActions.get(MOVE_TO_BOTTOM_OR_RIGHT));
+
+        TaskbarControllers controllers = mContext.getControllers();
+        boolean supportsSplitScreen = true;
+        if (item instanceof ItemInfoWithIcon info) {
+            supportsSplitScreen = !info.isNonResizeable();
+        }
+        if (supportsSplitScreen
+                && SplitShortcut.SHORTCUT_FACTORY.getShortcut(mContext, item, host) != null) {
+            // If split options are available, TalkBack supports BOTH top/left and bottom/right
+            // targets because the user initiates the split into one of these sides, and then
+            // chooses the second app.
+            out.add(mActions.get(MOVE_TO_TOP_OR_LEFT));
+            out.add(mActions.get(MOVE_TO_BOTTOM_OR_RIGHT));
+        }
+
         if (mContext.areAppBubblesSupported()) {
             out.add(mActions.get(CREATE_APPLICATION_BUBBLE));
         }
 
         if (item.container == LauncherSettings.Favorites.CONTAINER_HOTSEAT) {
             TaskbarViewController taskbarViewController =
-                    mContext.getControllers().taskbarViewController;
+                    controllers.taskbarViewController;
             IntSparseArrayMap<ItemInfo> hotseatItems = taskbarViewController.getHotseatItems();
             int index = taskbarViewController.getHotseatItemIndex(item);
             boolean isRtl = Utilities.isRtl(mContext.getResources());
@@ -112,6 +155,12 @@ public class TaskbarShortcutMenuAccessibilityDelegate
             if (index != -1 && index < hotseatItems.size() - 1) {
                 out.add(mActions.get(isRtl ? MOVE_ITEM_TO_LEFT : MOVE_ITEM_TO_RIGHT));
             }
+        }
+
+        if (mContext.canAddWorkspaceShortcut()
+                && item instanceof WorkspaceItemInfo
+                && item.itemType == LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT) {
+            out.add(mActions.get(ADD_TO_WORKSPACE));
         }
     }
 
@@ -124,11 +173,29 @@ public class TaskbarShortcutMenuAccessibilityDelegate
     }
 
     @Override
-    protected boolean performAction(View host, ItemInfo item, int action, boolean fromKeyboard) {
+    protected boolean performAction(
+            @Nullable View host, @Nullable ItemInfo item, int action, boolean fromKeyboard) {
+        if (item == null && host != null && host.getTag() instanceof SingleTask singleTask) {
+            // Icons for recent tasks have no ItemInfo, so try to convert the task to one.
+            item = getItemInfoForTask(singleTask);
+        }
+        if (item == null) {
+            return false;
+        }
+
         if (action == ACTION_LONG_CLICK) {
             return performLongClick(host);
         } else if (action == DEEP_SHORTCUTS) {
-            mContext.showPopupMenuForIcon((BubbleTextView) host);
+            // Resolve the activity context dynamically from the host view (e.g.
+            // TaskbarOverlayContext when inside All Apps vs TaskbarActivityContext when inside
+            // the taskbar) so the popup is attached to the correct window and does not trigger
+            // taskbar fullscreen mode.
+            BaseTaskbarContext activityContext = ActivityContext.lookupContext(host.getContext());
+            activityContext.showPopupMenuForIcon((BubbleTextView) host);
+            return true;
+        } else if (action == ADD_TO_WORKSPACE) {
+            mContext.addToWorkspace(item, true /*accessibility*/, null /*callback*/);
+            AbstractFloatingView.closeAllOpenViews(mContext);
             return true;
         } else if (action == CREATE_APPLICATION_BUBBLE) {
             EntryPoint entryPoint = EntryPoint.TASKBAR_ICON_MENU;
@@ -190,6 +257,16 @@ public class TaskbarShortcutMenuAccessibilityDelegate
         return false;
     }
 
+    @Nullable
+    private ItemInfo getItemInfoForTask(SingleTask task) {
+        Task.TaskKey key = task.getTask().getKey();
+        AppInfo appInfo = mContext.getControllers().taskbarPopupController.getApp(
+                new ComponentKey(key.getComponent(), UserHandle.of(key.userId)));
+        return appInfo != null
+                ? SingleTask.Companion.createTaskItemInfo(task, appInfo.makeWorkspaceItem(mContext))
+                : null;
+    }
+
     @Override
     protected boolean beginAccessibleDrag(View item, ItemInfo info, boolean fromKeyboard) {
         return false;
@@ -199,14 +276,18 @@ public class TaskbarShortcutMenuAccessibilityDelegate
         // Long press should be consumed for workspace items, and it should invoke the
         // Shortcuts / Notifications / Actions pop-up menu, and not start a drag as the
         // standard long press path does.
+        // Resolve the activity context dynamically from the host view (e.g.
+        // TaskbarOverlayContext when inside All Apps vs TaskbarActivityContext when inside
+        // the taskbar) so the popup is attached to the correct window.
+        BaseTaskbarContext activityContext = ActivityContext.lookupContext(host.getContext());
         if (host instanceof BubbleTextView bubbleTextView) {
-            mContext.showPopupMenuForIcon(bubbleTextView);
+            activityContext.showPopupMenuForIcon(bubbleTextView);
             return true;
         }
 
         if (host instanceof BubbleTextHolder holder) {
             if (holder.getBubbleText() != null) {
-                mContext.showPopupMenuForIcon(holder.getBubbleText());
+                activityContext.showPopupMenuForIcon(holder.getBubbleText());
                 return true;
             }
         }

@@ -19,7 +19,6 @@ import android.appwidget.AppWidgetProviderInfo;
 import android.graphics.Point;
 import android.graphics.Rect;
 import android.os.Handler;
-import android.util.Log;
 import android.util.Pair;
 import android.view.KeyEvent;
 import android.view.View;
@@ -33,18 +32,20 @@ import com.android.launcher3.AppWidgetResizeFrameBase;
 import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.ButtonDropTarget;
 import com.android.launcher3.CellLayout;
+import com.android.launcher3.FindSpaceOnWorkspace;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherSettings;
 import com.android.launcher3.PendingAddItemInfo;
 import com.android.launcher3.R;
 import com.android.launcher3.ShortcutAndWidgetContainer;
 import com.android.launcher3.Workspace;
-import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.automation.AutomationRepository;
 import com.android.launcher3.dragndrop.DragOptions;
 import com.android.launcher3.dragndrop.DragView;
 import com.android.launcher3.folder.Folder;
-import com.android.launcher3.folder.FolderIcon;
+import com.android.launcher3.homescreenfiles.HomeScreenFile;
+import com.android.launcher3.homescreenfiles.HomeScreenFilesProvider;
+import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtilsKt;
 import com.android.launcher3.keyboard.KeyboardDragAndDropView;
 import com.android.launcher3.model.data.AppInfo;
@@ -56,19 +57,15 @@ import com.android.launcher3.model.data.ItemInfoWithIcon;
 import com.android.launcher3.model.data.LauncherAppWidgetInfo;
 import com.android.launcher3.model.data.WorkspaceItemFactory;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
-import com.android.launcher3.popup.Popup;
 import com.android.launcher3.popup.PopupContainer;
-import com.android.launcher3.popup.PopupController;
 import com.android.launcher3.popup.PopupData;
 import com.android.launcher3.shortcuts.DeepShortcutView;
 import com.android.launcher3.touch.ItemLongClickListener;
-import com.android.launcher3.util.IntArray;
-import com.android.launcher3.util.IntSet;
 import com.android.launcher3.util.ShortcutUtil;
 import com.android.launcher3.util.Thunk;
 import com.android.launcher3.views.BubbleTextHolder;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
-import com.android.launcher3.widget.NavigableAppWidgetHostView;
+import com.android.launcher3.widget.LauncherAppWidgetProviderInfo;
 import com.android.launcher3.widget.PendingAddWidgetInfo;
 
 import java.util.ArrayList;
@@ -92,6 +89,8 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
     protected static final int RESIZE = R.id.action_resize;
     public static final int DEEP_SHORTCUTS = R.id.action_deep_shortcuts;
     public static final int CLOSE = R.id.action_close;
+    public static final int COPY = R.id.action_copy;
+    public static final int PASTE = R.id.action_paste;
 
     public LauncherAccessibilityDelegate(Launcher launcher) {
         super(launcher);
@@ -116,6 +115,8 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
                 R.string.action_deep_shortcut, KeyEvent.KEYCODE_S));
         mActions.put(CLOSE, new LauncherAction(CLOSE,
                 R.string.action_close, KeyEvent.KEYCODE_X));
+        mActions.put(COPY, new LauncherAction(COPY, R.string.action_copy, KeyEvent.KEYCODE_C));
+        mActions.put(PASTE, new LauncherAction(PASTE, R.string.action_paste, KeyEvent.KEYCODE_V));
     }
 
     private static boolean isNotInShortcutMenu(@Nullable View view) {
@@ -123,7 +124,18 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
     }
 
     @Override
-    protected void getSupportedActions(View host, ItemInfo item, List<LauncherAction> out) {
+    protected void getSupportedActions(
+            @Nullable View host, @Nullable ItemInfo item, List<LauncherAction> out) {
+        if (host == null && item == null) {
+            if (HomeScreenFilesUtils.canPasteFromClipboard(mContext)) {
+                out.add(mActions.get(PASTE));
+            }
+        }
+
+        if (host == null || item == null) {
+            return;
+        }
+
         // If the request came from keyboard, do not add custom shortcuts as that is already
         // exposed as a direct shortcut
         if (isNotInShortcutMenu(host) && ShortcutUtil.supportsShortcuts(item)) {
@@ -159,6 +171,17 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
         if (supportAddToWorkSpace(item)) {
             out.add(mActions.get(ADD_TO_WORKSPACE));
         }
+
+        if (!item.isDisabled()) {
+            if (HomeScreenFilesProvider.INSTANCE.get(mContext).canCopyToHomeScreen()) {
+                if (HomeScreenFilesUtilsKt.isFileSystemItem(item)) {
+                    out.add(mActions.get(COPY));
+                }
+                if (HomeScreenFilesUtils.canPasteFromClipboard(mContext, item)) {
+                    out.add(mActions.get(PASTE));
+                }
+            }
+        }
     }
 
     private boolean supportAddToWorkSpace(ItemInfo item) {
@@ -177,42 +200,30 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
      * Returns all the accessibility actions that can be handled by the host.
      */
     public static List<LauncherAction> getSupportedActions(Launcher launcher, View host) {
-        if (host == null || !(host.getTag() instanceof  ItemInfo)) {
-            return Collections.emptyList();
-        }
-        PopupContainer<?> container = PopupContainer.getOpen(launcher);
-        LauncherAccessibilityDelegate delegate = container != null
+        final @Nullable PopupContainer<?> container = PopupContainer.getOpen(launcher);
+        final @Nullable LauncherAccessibilityDelegate delegate = container != null
                 ? (LauncherAccessibilityDelegate) container.getAccessibilityDelegate()
                 : launcher.getAccessibilityDelegate();
+
+        if (delegate == null) {
+            return Collections.emptyList();
+        }
+
+        final @Nullable ItemInfo item =
+                host != null && host.getTag() instanceof ItemInfo info
+                        ? info : null;
+
         List<LauncherAction> result = new ArrayList<>();
-        delegate.getSupportedActions(host, (ItemInfo) host.getTag(), result);
+        delegate.getSupportedActions(host, item, result);
         return result;
     }
 
     @Override
-    protected boolean performAction(final View host, final ItemInfo item, int action,
+    protected boolean performAction(
+            final @Nullable View host, final @Nullable ItemInfo item, int action,
             boolean fromKeyboard) {
         if (action == ACTION_LONG_CLICK) {
-            PopupController<Launcher> popupController = null;
-            // Long press should be consumed for workspace items, and it should invoke the
-            // Shortcuts / Notifications / Actions pop-up menu, and not start a drag as the
-            // standard long press path does.
-            if (host instanceof BubbleTextView || (host instanceof BubbleTextHolder
-                    && ((BubbleTextHolder) host).getBubbleText() != null)) {
-                popupController = ShortcutUtil.supportsShortcuts(item)
-                        ? mContext.getPopupControllerForAppIcons()
-                        : mContext.getPopupControllerForHomeScreenItems();
-            } else if (host instanceof FolderIcon || host instanceof AppPairIcon
-                    || host instanceof NavigableAppWidgetHostView) {
-                popupController = mContext.getPopupControllerForHomeScreenItems();
-            }
-
-            if (popupController == null) {
-                return false;
-            }
-
-            Popup popup = popupController.show(host);
-            return popup != null && popup.createPreDragCondition() != null;
+            return ItemLongClickListener.showPopupItemContextMenu(mContext, host, item);
         } else if (action == MOVE) {
             final View itemView = (host instanceof AppWidgetResizeFrameBase)
                     ? ((AppWidgetResizeFrameBase) host).getViewForAccessibility() : host;
@@ -252,7 +263,16 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
                 AbstractFloatingView.closeOpenViews(mContext, /* animate= */ false,
                         TYPE_WIDGET_RESIZE_FRAME);
             }
-        } else {
+        } else if (action == COPY) {
+            if (!HomeScreenFilesProvider.INSTANCE.get(mContext).canCopyToHomeScreen()) {
+                return false;
+            }
+
+            final HomeScreenFile file = HomeScreenFilesUtilsKt.getHomeScreenFile(item);
+            return file != null && HomeScreenFilesUtils.copyToClipboard(mContext, file);
+        } else if (action == PASTE) {
+            return HomeScreenFilesUtils.pasteFromClipboard(mContext, item);
+        } else if (host != null && item != null) {
             for (ButtonDropTarget dropTarget : mContext.getDropTargetBar().getDropTargets()) {
                 int dropTargetAction = dropTarget.getSupportedAccessibilityAction(item, host);
                 if (action == dropTargetAction) {
@@ -270,9 +290,14 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
             return getSupportedResizeActions(
                     ((AppWidgetResizeFrameBase) host).getViewForAccessibility(), info);
         }
-        AppWidgetProviderInfo providerInfo = ((LauncherAppWidgetHostView) host).getAppWidgetInfo();
-        if (providerInfo == null) {
-            return actions;
+        LauncherAppWidgetProviderInfo providerInfo;
+        {
+            AppWidgetProviderInfo widgetInfo =
+                    ((LauncherAppWidgetHostView) host).getAppWidgetInfo();
+            if (widgetInfo == null) {
+                return actions;
+            }
+            providerInfo = LauncherAppWidgetProviderInfo.fromProviderInfo(mContext, widgetInfo);
         }
 
         ViewParent contentParent = host.getParent() instanceof DragView dragView
@@ -291,7 +316,7 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
                 actions.add(increaseWidthAction());
             }
 
-            if (info.spanX > info.minSpanX && info.spanX > 1) {
+            if (info.spanX > providerInfo.minSpanX && info.spanX > 1) {
                 actions.add(decreaseWidthAction());
             }
         }
@@ -302,7 +327,7 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
                 actions.add(increaseHeightAction());
             }
 
-            if (info.spanY > info.minSpanY && info.spanY > 1) {
+            if (info.spanY > providerInfo.minSpanY && info.spanY > 1) {
                 actions.add(decreaseHeightAction());
             }
         }
@@ -335,7 +360,7 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
 
         Rect pos = new Rect();
         mContext.getDragLayer().getDescendantRectRelativeToSelf(item, pos);
-        mContext.getDragController().addDragListener(this);
+        mContext.getDragController().addDragSessionListener(this);
 
         DragOptions options = new DragOptions();
         options.isAccessibleDrag = true;
@@ -356,43 +381,8 @@ public class LauncherAccessibilityDelegate extends BaseAccessibilityDelegate<Lau
      * Find empty space on the workspace and returns the screenId.
      */
     protected int findSpaceOnWorkspace(ItemInfo info, int[] outCoordinates) {
-        Workspace<?> workspace = mContext.getWorkspace();
-        IntArray workspaceScreens = workspace.getScreenOrder();
-        int screenId;
-
-        // First check if there is space on the current screen.
-        int screenIndex = workspace.getCurrentPage();
-        screenId = workspaceScreens.get(screenIndex);
-        CellLayout layout = (CellLayout) workspace.getPageAt(screenIndex);
-
-        boolean found = layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
-        screenIndex = 0;
-        while (!found && screenIndex < workspaceScreens.size()) {
-            screenId = workspaceScreens.get(screenIndex);
-            layout = (CellLayout) workspace.getPageAt(screenIndex);
-            found = layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
-            screenIndex++;
-        }
-
-        if (found) {
-            return screenId;
-        }
-
-        workspace.addExtraEmptyScreens();
-        IntSet emptyScreenIds = workspace.commitExtraEmptyScreens();
-        if (emptyScreenIds.isEmpty()) {
-            // Couldn't create extra empty screens for some reason (e.g. Workspace is loading)
-            return -1;
-        }
-
-        screenId = emptyScreenIds.getArray().get(0);
-        layout = workspace.getScreenWithId(screenId);
-        found = layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
-
-        if (!found) {
-            Log.wtf(TAG, "Not enough space on an empty screen");
-        }
-        return screenId;
+        return FindSpaceOnWorkspace.findSpace(mContext.getWorkspace(), outCoordinates, info.spanX,
+                info.spanY);
     }
 
     /**

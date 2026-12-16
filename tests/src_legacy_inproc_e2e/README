@@ -1,0 +1,2 @@
+Temporary Setup
+Includes classes which run in inproc tests but use utilities and assumptions (like TAPL) meant only for OOP tests

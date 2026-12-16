@@ -23,6 +23,7 @@ import static android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBIL
 import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Rect;
+import android.provider.Settings;
 import android.util.AttributeSet;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -37,6 +38,7 @@ import androidx.annotation.VisibleForTesting;
 import com.android.app.animation.Interpolators;
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.DeviceProfile;
+import com.android.launcher3.Flags;
 import com.android.launcher3.R;
 import com.android.launcher3.compat.AccessibilityManagerCompat;
 import com.android.launcher3.dragndrop.DragLayer;
@@ -103,8 +105,7 @@ public class Snackbar extends AbstractFloatingView {
     }
 
     /** Show a snackbar with just a label. */
-    public static <T extends Context & ActivityContext> void show(T activity, int labelStringRedId,
-            Runnable onDismissed) {
+    public static void show(ActivityContext activity, int labelStringRedId, Runnable onDismissed) {
         show(activity, labelStringRedId, NO_ID, onDismissed, null);
     }
 
@@ -115,11 +116,11 @@ public class Snackbar extends AbstractFloatingView {
     }
 
     /** Show a snackbar with a label and action. */
-    public static <T extends Context & ActivityContext> void show(T activity, int labelStringResId,
+    public static void show(ActivityContext activity, int labelStringResId,
             int actionStringResId, Runnable onDismissed, @Nullable Runnable onActionClicked) {
         show(
                 activity,
-                activity.getResources().getText(labelStringResId),
+                activity.asContext().getResources().getText(labelStringResId),
                 actionStringResId,
                 onDismissed,
                 onActionClicked);
@@ -129,6 +130,15 @@ public class Snackbar extends AbstractFloatingView {
     public static void show(ActivityContext activity, CharSequence labelString,
             int actionStringResId, Runnable onDismissed, @Nullable Runnable onActionClicked) {
         closeOpenViews(activity, true, TYPE_SNACKBAR);
+        if (Flags.snackbarInCompose()) {
+            if (activity.shouldShowHomeBehindDesktop() && Settings.canDrawOverlays(
+                    (Context) activity)) {
+                ComposeSnackbar.show(activity, labelString, actionStringResId, onDismissed,
+                        onActionClicked);
+                return;
+            }
+            ComposeSnackbar.dismiss(activity);
+        }
         Snackbar snackbar = new Snackbar((Context) activity, null);
         // Set some properties here since inflated xml only contains the children.
         snackbar.setOrientation(HORIZONTAL);
@@ -279,7 +289,6 @@ public class Snackbar extends AbstractFloatingView {
      * @param activity the activity context used to access resources and device properties
      * @return the recommended timeout in milliseconds
      */
-    @VisibleForTesting
     static long getDismissTimeout(ActivityContext activity) {
         DeviceProfile deviceProfile = activity.getDeviceProfile();
         return AccessibilityManagerCompat.getRecommendedTimeoutMillis(

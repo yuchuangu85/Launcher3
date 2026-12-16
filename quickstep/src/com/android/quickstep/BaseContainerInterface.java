@@ -16,19 +16,27 @@
 package com.android.quickstep;
 
 import static com.android.app.animation.Interpolators.ACCELERATE_2;
+import static com.android.app.animation.Interpolators.DECELERATE;
 import static com.android.app.animation.Interpolators.INSTANT;
 import static com.android.app.animation.Interpolators.LINEAR;
-import static com.android.launcher3.LauncherAnimUtils.SCRIM_COLORS;
+import static com.android.launcher3.Flags.enableRecentsEmptyMessageFadeAnim;
+import static com.android.launcher3.Flags.gesturePapercutsPart1;
+import static com.android.launcher3.InvariantDeviceProfile.TYPE_DESKTOP;
+import static com.android.launcher3.LauncherAnimUtils.VIEW_BACKGROUND_COLOR;
 import static com.android.launcher3.MotionEventsUtils.isTrackpadMultiFingerSwipe;
+import static com.android.launcher3.OverviewFlags.useTaskbarUiStateForTaskDimension;
 import static com.android.launcher3.desktop.DesktopStateProvider.getDesktopState;
+import static com.android.launcher3.util.MultiPropertyFactory.MULTI_PROPERTY_VALUE;
 import static com.android.quickstep.AbsSwipeUpHandler.RECENTS_ATTACH_DURATION;
 import static com.android.quickstep.GestureState.GestureEndTarget.HOME;
 import static com.android.quickstep.GestureState.GestureEndTarget.LAST_TASK;
 import static com.android.quickstep.GestureState.GestureEndTarget.NEW_TASK;
 import static com.android.quickstep.GestureState.GestureEndTarget.RECENTS;
+import static com.android.quickstep.fallback.RecentsStateUtilsKt.toRecentsState;
 import static com.android.quickstep.util.RecentsAtomicAnimationFactory.INDEX_RECENTS_ATTACHED_ALPHA_ANIM;
 import static com.android.quickstep.util.RecentsAtomicAnimationFactory.INDEX_RECENTS_FADE_ANIM;
 import static com.android.quickstep.util.RecentsAtomicAnimationFactory.INDEX_RECENTS_TRANSLATE_X_ANIM;
+import static com.android.quickstep.views.EmptyRecentsMessageView.STATE_ALPHA;
 import static com.android.quickstep.views.RecentsView.ADJACENT_PAGE_HORIZONTAL_OFFSET;
 import static com.android.quickstep.views.RecentsView.RUNNING_TASK_ATTACH_ALPHA;
 
@@ -52,6 +60,7 @@ import androidx.annotation.UiThread;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.R;
 import com.android.launcher3.display.DisplayController;
+import com.android.launcher3.statehandlers.DepthController;
 import com.android.launcher3.statehandlers.DesktopVisibilityController;
 import com.android.launcher3.statemanager.BaseState;
 import com.android.launcher3.statemanager.StatefulContainer;
@@ -59,11 +68,10 @@ import com.android.launcher3.taskbar.TaskbarInteractor;
 import com.android.launcher3.taskbar.TaskbarUiState;
 import com.android.launcher3.taskbar.TaskbarUiStateMonitor;
 import com.android.launcher3.util.ImmediateAnimator;
+import com.android.launcher3.util.ListenableRef;
 import com.android.launcher3.util.ThreadedAnimator;
 import com.android.launcher3.util.WindowBounds;
-import com.android.launcher3.views.ScrimColors;
-import com.android.launcher3.views.ScrimColorsEvaluator;
-import com.android.launcher3.views.ScrimView;
+import com.android.quickstep.fallback.RecentsState;
 import com.android.quickstep.orientation.RecentsPagedOrientationHandler;
 import com.android.quickstep.util.AnimatorControllerWithResistance;
 import com.android.quickstep.util.ContextInitListener;
@@ -71,6 +79,7 @@ import com.android.quickstep.views.RecentsView;
 import com.android.quickstep.views.RecentsViewContainer;
 import com.android.systemui.shared.recents.model.ThumbnailData;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.Executor;
@@ -96,10 +105,24 @@ public abstract class BaseContainerInterface<STATE_TYPE extends BaseState<STATE_
     public abstract <T extends RecentsView<?,?>> T getVisibleRecentsView();
 
     @UiThread
-    public abstract boolean switchToRecentsIfVisible(Animator.AnimatorListener animatorListener);
+    public abstract boolean switchToRecentsIfLauncherIsVisible(
+            Animator.AnimatorListener animatorListener);
 
     @Nullable
     public abstract CONTAINER_TYPE getCreatedContainer();
+
+    /**
+     * Returns a {@link ListenableRef} to the container instance, allowing callers to observe
+     * container lifecycle changes and creation without eagerly forcing its instantiation.
+     */
+    @NonNull
+    public abstract ListenableRef<? extends CONTAINER_TYPE> getContainerRef();
+
+    /**
+     * Returns the depth controller associated with this container.
+     */
+    @Nullable
+    public abstract DepthController<?, ?> getDepthController();
 
     @Nullable
     protected Runnable mOnInitBackgroundStateUICallback = null;
@@ -111,6 +134,19 @@ public abstract class BaseContainerInterface<STATE_TYPE extends BaseState<STATE_
                 && container.getStateManager().getState() == stateFromGestureEndTarget(RECENTS)
                 && container.isStarted()
                 && mTaskAnimationManager.isRecentsAnimationRunning();
+    }
+
+    /**
+     * Returns whether the container is currently in the Overview (Recents) state.
+     */
+    public boolean isInOverview() {
+        CONTAINER_TYPE container = getCreatedContainer();
+        if (container == null) {
+            return false;
+        }
+        RecentsState state = toRecentsState(container.getStateManager().getState());
+
+        return state != null && state.isInOverview();
     }
 
     public abstract void onAssistantVisibilityChanged(float assistantVisibility);
@@ -140,7 +176,7 @@ public abstract class BaseContainerInterface<STATE_TYPE extends BaseState<STATE_
      * Returns the color of the scrim behind overview when at rest in this state.
      * Return {@link Color#TRANSPARENT} for no scrim.
      */
-    protected abstract ScrimColors getOverviewScrimColorForState(CONTAINER_TYPE container,
+    protected abstract int getOverviewScrimColorForState(CONTAINER_TYPE container,
             STATE_TYPE state);
 
     public abstract int getSwipeUpDestinationAndLength(
@@ -159,7 +195,16 @@ public abstract class BaseContainerInterface<STATE_TYPE extends BaseState<STATE_
     public interface AnimationFactory<STATE_TYPE extends BaseState<STATE_TYPE>,
             CONTAINER_TYPE extends RecentsViewContainer & StatefulContainer<STATE_TYPE>> {
 
-        void createContainerInterface(long transitionLength, boolean runningOverHome);
+        /**
+         * Creates the animation controller and state machine interface for the transition
+         * between the active task/workspace and the Overview (Recents) container.
+         *
+         * @param transitionLength The total length/duration of the transition in milliseconds.
+         * @param runningOverHome True if current gesture transition is running over Home screen.
+         * @param isTrackpad True if gesture was initiated by a multi-finger trackpad swipe.
+         */
+        void createContainerInterface(
+                long transitionLength, boolean runningOverHome, boolean isTrackpad);
 
         /**
          * @param attached Whether to show RecentsView alongside the app window. If false, recents
@@ -239,6 +284,7 @@ public abstract class BaseContainerInterface<STATE_TYPE extends BaseState<STATE_
     }
 
     public abstract BaseContainerInterface.AnimationFactory prepareRecentsUI(
+            @NonNull CONTAINER_TYPE container,
             boolean activityVisible,
             Consumer<AnimatorControllerWithResistance> callback);
 
@@ -302,24 +348,50 @@ public abstract class BaseContainerInterface<STATE_TYPE extends BaseState<STATE_
      * an optional additional animation with the same duration.
      */
     public @Nullable ThreadedAnimator getParallelAnimationToGestureEndTarget(
-            GestureState.GestureEndTarget endTarget, long duration,
-            RecentsAnimationCallbacks callbacks) {
+            GestureState.GestureEndTarget endTarget,
+            long duration,
+            @Nullable RecentsAnimationCallbacks callbacks) {
         if (endTarget == RECENTS) {
             CONTAINER_TYPE container = getCreatedContainer();
             if (container == null) {
                 return null;
             }
-            RecentsView recentsView = container.getOverviewPanel();
+            ArrayList<Animator> animators = new ArrayList<>();
             STATE_TYPE state = stateFromGestureEndTarget(endTarget);
-            ScrimView scrimView = container.getScrimView();
-            ObjectAnimator animScrim = ObjectAnimator.ofObject(scrimView, SCRIM_COLORS,
-                    ScrimColorsEvaluator.INSTANCE, getOverviewScrimColorForState(container, state));
-            animScrim.setDuration(duration);
-            animScrim.setInterpolator(
-                    recentsView == null || !recentsView.isKeyboardTaskFocusPending()
-                            ? LINEAR : INSTANT);
+            RecentsState recentsState = toRecentsState(state);
 
-            return new ImmediateAnimator(animScrim);
+            animators.add(ObjectAnimator.ofArgb(
+                    container.getScrimView(),
+                    VIEW_BACKGROUND_COLOR,
+                    getOverviewScrimColorForState(container, state)));
+            if (enableRecentsEmptyMessageFadeAnim() && recentsState != null) {
+                animators.add(ObjectAnimator.ofFloat(
+                        ((RecentsView<?, ?>) container.getOverviewPanel())
+                                .getEmptyRecentsMessageView(),
+                        STATE_ALPHA,
+                        recentsState.canShowEmptyMessage() ? 1f : 0f));
+            }
+
+            AnimatorSet animatorSet = new AnimatorSet();
+            if (!gesturePapercutsPart1()) {
+                // Original linear scrim animation
+                animatorSet.setInterpolator(LINEAR);
+            } else {
+                // Synchronized decelerate scrim + depth animation
+                DepthController<?, ?> depthController = getDepthController();
+                if (depthController != null) {
+                    animators.add(ObjectAnimator.ofFloat(
+                            depthController.getStateDepth(),
+                            MULTI_PROPERTY_VALUE,
+                            state.getDepth(container)));
+                }
+
+                animatorSet.setInterpolator(DECELERATE);
+            }
+            animatorSet.setDuration(duration);
+            animatorSet.playTogether(animators);
+
+            return new ImmediateAnimator(animatorSet);
         }
         return null;
     }
@@ -372,7 +444,7 @@ public abstract class BaseContainerInterface<STATE_TYPE extends BaseState<STATE_
             // In the case where home is always shown behind desktop, ensure that we reset to
             // Normal home state, and set `activityVisible` to false so we don't animate home
             // because home is already showing.
-            if (getDesktopState(context).getShouldShowHomeBehindDesktop()) {
+            if (getDesktopState(context).shouldShowHomeBehindDesktop(context.getDisplayId())) {
                 endTarget = HOME;
                 activityVisible = false;
             }
@@ -484,9 +556,17 @@ public abstract class BaseContainerInterface<STATE_TYPE extends BaseState<STATE_
     public static void getTaskDimension(DeviceProfile dp, PointF out) {
         out.x = dp.getDeviceProperties().getWidthPx();
         out.y = dp.getDeviceProperties().getHeightPx();
-        if (dp.getDeviceProperties().isLargeScreen()
-                && !dp.getTaskbarProfile().isTransientTaskbar()) {
-            out.y -= dp.getTaskbarProfile().getHeight();
+
+        if (useTaskbarUiStateForTaskDimension()) {
+            Context context = dp.getDisplayInfo().context;
+            TaskbarUiState uiState = TaskbarUiStateMonitor.INSTANCE.get(context)
+                    .getTaskbarUiState(context.getDisplayId());
+            out.y -= uiState.getStableTaskbarHeight();
+        } else {
+            if (dp.inv.deviceType != TYPE_DESKTOP && dp.getDeviceProperties().isLargeScreen()
+                    && !dp.getTaskbarProfile().isTransientTaskbar()) {
+                out.y -= dp.getTaskbarProfile().getHeight();
+            }
         }
     }
 

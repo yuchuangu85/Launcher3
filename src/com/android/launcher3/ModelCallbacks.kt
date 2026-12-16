@@ -193,6 +193,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
         val deviceProfile = launcher.deviceProfile
         launcher.workspace.restoreInstanceStateForRemainingPages()
         workspaceLoading = false
+        hybridHotseatOrganizer?.fillGapsWithPrediction(true)
         launcher.processActivityResult()
         val currentPage =
             if (pagesBoundFirst != null && !pagesBoundFirst.isEmpty)
@@ -241,11 +242,11 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
     ) {
         if (useModelRepositoryBinding()) return
         Preconditions.assertUIThread()
-        val hadWorkApps = launcher.appsView.shouldShowTabs()
+        val hadWorkApps = launcher.appsView?.shouldShowTabs() ?: false
         launcher.activityComponent.appsStore.setApps(apps, flags, packageUserKeytoUidMap)
         PopupContainer.dismissInvalidPopup(launcher)
         if (
-            hadWorkApps != launcher.appsView.shouldShowTabs() &&
+            hadWorkApps != (launcher.appsView?.shouldShowTabs() ?: false) &&
                 launcher.stateManager.state == LauncherState.ALL_APPS
         ) {
             launcher.stateManager.goToState(LauncherState.NORMAL)
@@ -452,7 +453,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
     override fun bindStringCache(cache: StringCache) {
         if (LauncherModel.useModelRepositoryBinding()) return
         stringCache = cache
-        launcher.appsView.updateWorkUI()
+        launcher.appsView?.updateWorkUI()
     }
 
     /** Bind the items start-end from the list. */
@@ -473,105 +474,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
             return
         }
 
-        if (Flags.simplifiedLauncherModelBinding()) {
-            bindModelWithAsyncInflation(itemIdMap, isBindingSync, "bindCompleteModelAsync")
-            return
-        }
-        val taskTracker = CancellationSignal()
-        activeBindTask.getAndSet(taskTracker).cancel()
-        val inflater = launcher.itemInflater
-
-        fun executeCallbacksTask(executor: Executor = MAIN_EXECUTOR, task: () -> Unit) {
-            executor.execute {
-                if (taskTracker.isCanceled) {
-                    Log.d(TAG, "Too many consecutive reloads, skipping obsolete data-bind")
-                } else {
-                    task.invoke()
-                }
-            }
-        }
-
-        // Tries to inflate the items asynchronously and bind. Returns true on success or false if
-        // async-binding is not supported in this case
-        fun inflateAsyncAndBind(items: List<ItemInfo>, executor: Executor) {
-            if (taskTracker.isCanceled) {
-                Log.d(TAG, "Too many consecutive reloads, skipping obsolete view inflation")
-                return
-            }
-
-            val bindItems = items.map { Pair.create(it, inflater.inflateItem(it, null)) }
-            if (bindItems.isNotEmpty())
-                executeCallbacksTask(executor) { launcher.bindInflatedItems(bindItems, null) }
-        }
-
-        MAIN_EXECUTOR.execute { clearPendingBinds() }
-
-        val orderedScreenIds = itemIdMap.collectWorkspaceScreens()
-        val currentScreenIds = getPagesToBindSynchronously(orderedScreenIds)
-
-        fun setupPendingBind(pendingExecutor: Executor) {
-            executeCallbacksTask(pendingExecutor) { finishBindingItems(currentScreenIds) }
-            pendingExecutor.execute {
-                ItemInstallQueue.INSTANCE[launcher].resumeModelPush(FLAG_LOADER_RUNNING)
-            }
-        }
-
-        // Separate the items that are on the current screen, and all the other remaining items
-        val currentWorkspaceItems = ArrayList<ItemInfo>()
-        val otherWorkspaceItems = ArrayList<ItemInfo>()
-
-        val currentScreenCheck = currentScreenContentFilter(currentScreenIds)
-        itemIdMap.forEach { item: ItemInfo ->
-            if (currentScreenCheck.test(item)) {
-                currentWorkspaceItems.add(item)
-            } else if (item.container == CONTAINER_DESKTOP) {
-                otherWorkspaceItems.add(item)
-            }
-        }
-
-        // Tell the workspace that we're about to start binding items
-        executeCallbacksTask {
-            clearPendingBinds()
-            startBinding()
-        }
-
-        // Bind workspace screens
-        executeCallbacksTask { bindScreens(orderedScreenIds) }
-
-        // Load items on the current page.
-        inflateAsyncAndBind(currentWorkspaceItems, MAIN_EXECUTOR)
-
-        itemIdMap
-            .mapNotNull { if (it is PredictedContainerInfo) it else null }
-            .forEach { executeCallbacksTask { launcher.bindPredictedContainerInfo(it) } }
-
-        val pendingTasks = RunnableList()
-        val pendingExecutor = Executor { pendingTasks.add(it) }
-
-        val onCompleteSignal = RunnableList()
-        onCompleteSignal.add { Log.d(TAG, "Calling onCompleteSignal") }
-
-        Log.d(TAG, "Starting async inflation")
-        Executors.MODEL_EXECUTOR.execute {
-            inflateAsyncAndBind(otherWorkspaceItems, pendingExecutor)
-            setupPendingBind(pendingExecutor)
-
-            // Wait for the async inflation to complete and then notify the completion
-            // signal on UI thread.
-            MAIN_EXECUTOR.execute { onCompleteSignal.executeAllAndDestroy() }
-        }
-
-        // Only include the first level items on desktop (excluding folder contents) for item count
-        val workspaceItemCount = currentWorkspaceItems.size + otherWorkspaceItems.size
-        executeCallbacksTask {
-            onInitialBindComplete(
-                currentScreenIds,
-                pendingTasks,
-                onCompleteSignal,
-                workspaceItemCount,
-                isBindingSync,
-            )
-        }
+        bindModelWithAsyncInflation(itemIdMap, isBindingSync, "bindCompleteModelAsync")
     }
 
     /**
@@ -659,6 +562,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
                 tracer.close()
                 emptyList<Void>()
             }
+            .exceptionally { throw it }
     }
 
     override fun bindExtraContainerItems(item: FixedContainerItems) {

@@ -19,7 +19,7 @@ package com.android.launcher3.preview
 import android.appwidget.AppWidgetManager
 import android.graphics.PointF
 import android.util.SizeF
-import com.android.launcher3.DeviceProfile.DEFAULT_SCALE
+import com.android.launcher3.DeviceProfile.Companion.DEFAULT_SCALE
 import com.android.launcher3.DeviceProfile.ViewScaleProvider
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo

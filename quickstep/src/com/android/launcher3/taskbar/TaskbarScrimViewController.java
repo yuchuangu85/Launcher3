@@ -33,7 +33,6 @@ import com.android.launcher3.anim.AnimatedFloat;
 import com.android.launcher3.taskbar.bubbles.BubbleControllers;
 import com.android.quickstep.SystemUiProxy;
 import com.android.systemui.shared.system.QuickStepContract.SystemUiStateFlags;
-import com.android.wm.shell.Flags;
 
 import java.io.PrintWriter;
 
@@ -114,9 +113,6 @@ public class TaskbarScrimViewController implements TaskbarControllers.LoggableTa
 
     /** Re-evaluates whether the scrim should be shown and updates its visibility. */
     public void updateScrimVisibility(boolean skipAnim) {
-        if (!Flags.fixTaskbarScrimViewOnHome()) {
-            return;
-        }
         boolean shouldShowScrim = shouldShowScrimForExpandedBubbles();
         // If scrim visibility isn`t changed and should not be immediately applied - return
         if (shouldShowScrim == mShowingScrim && !skipAnim) {
@@ -125,38 +121,13 @@ public class TaskbarScrimViewController implements TaskbarControllers.LoggableTa
         updateStateForSysuiFlags(mSysUiStateFlags, skipAnim);
     }
 
-    private boolean shouldShowScrim() {
-        if (!mActivity.isBubbleScrimEnabled()) {
-            return false;
-        }
-        final boolean bubblesExpanded = (mSysUiStateFlags & SYSUI_STATE_BUBBLES_EXPANDED) != 0;
-        boolean isShadeVisible = (mSysUiStateFlags & SYSUI_STATE_NOTIFICATION_PANEL_VISIBLE) != 0;
-        BubbleControllers bubbleControllers = mActivity.getBubbleControllers();
-        boolean isBubbleControllersPresented = bubbleControllers != null;
-        // when the taskbar is in persistent mode, we hide the task bar icons on bubble bar expand,
-        // which makes the taskbar invisible, so need to check if the bubble bar is not on home
-        // to show the scrim view
-        boolean showScrimForBubbles = bubblesExpanded
-                && !mTaskbarVisible
-                && isBubbleControllersPresented
-                && !mActivity.isTransientTaskbar()
-                && !bubbleControllers.bubbleStashController.isBubblesShowingOnHome();
-        return bubblesExpanded && !mControllers.navbarButtonsViewController.isImeVisible()
-                && !isShadeVisible
-                && !mControllers.taskbarStashController.isStashed()
-                && (mTaskbarVisible || showScrimForBubbles)
-                && !mControllers.taskbarStashController.isHiddenForBubbles();
-    }
-
     private boolean shouldShowScrimForExpandedBubbles() {
-        if (!Flags.fixTaskbarScrimViewOnHome()) {
-            return shouldShowScrim();
-        }
         if ((mSysUiStateFlags & SYSUI_STATE_BUBBLES_EXPANDED) == 0) {
             // bubbles not expanded - scrim should not be applied
             return false;
         }
         if (!mActivity.isBubbleScrimEnabled()) {
+            // Hide the scrim on displays that support desktop windowing.
             return false;
         }
         if ((mSysUiStateFlags & SYSUI_STATE_NOTIFICATION_PANEL_VISIBLE) != 0) {

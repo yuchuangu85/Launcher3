@@ -28,6 +28,7 @@ object SystemUiFlagUtils {
             QuickStepContract.SYSUI_STATE_HOME_DISABLED or
             QuickStepContract.SYSUI_STATE_BACK_DISABLED or
             QuickStepContract.SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING_OCCLUDED or
+            QuickStepContract.SYSUI_STATE_STATUS_BAR_KEYGUARD_GOING_AWAY or
             QuickStepContract.SYSUI_STATE_WAKEFULNESS_MASK)
 
     // If any of these SysUi flags (via QuickstepContract) is set, the device to be considered

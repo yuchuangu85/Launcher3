@@ -46,7 +46,7 @@ class QsbAppWidgetHostTest {
     @get:Rule val widgetsPermission = RoboApiWrapper.grantWidgetBindPermissionRule()
     @get:Rule var mlimitDevicesRule: LimitDevicesRule = LimitDevicesRule()
 
-    private val host = QsbAppWidgetHostImpl(context).apply { deleteHost() }
+    private val host = QsbAppWidgetHost.apply { deleteHost() }
 
     fun tearDown() {
         host.deleteHost()
@@ -196,6 +196,6 @@ class QsbAppWidgetHostTest {
 
     @Test
     fun host_id_is_non_overlapping() {
-        assertNotEquals(QsbAppWidgetHost.HOST_ID, LauncherWidgetHolder.APPWIDGET_HOST_ID)
+        assertNotEquals(QSB_HOST_ID, LauncherWidgetHolder.APPWIDGET_HOST_ID)
     }
 }

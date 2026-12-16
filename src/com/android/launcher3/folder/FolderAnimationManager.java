@@ -188,7 +188,7 @@ public class FolderAnimationManager implements FolderAnimationCreator {
 
         // Set up the Folder background.
         final int initialColor = Themes.getAttrColor(mContext, R.attr.folderPreviewColor);
-        final int finalColor = Themes.getAttrColor(mContext, R.attr.folderBackgroundColor);
+        final int finalColor = mFolder.getBackgroundColor();
 
         mFolderBackground.mutate();
         mFolderBackground.setColor(mIsOpening ? initialColor : finalColor);
@@ -326,7 +326,9 @@ public class FolderAnimationManager implements FolderAnimationCreator {
                 super.onAnimationEnd(animation);
                 mFolder.setTranslationX(0.0f);
                 mFolder.setTranslationY(0.0f);
-                mFolder.setTranslationZ(0.0f);
+                if (mIsOpening) {
+                    mFolder.setTranslationZ(0.0f);
+                }
                 mFolder.mContent.setScaleX(1f);
                 mFolder.mContent.setScaleY(1f);
                 mFolder.mFooter.setScaleX(1f);

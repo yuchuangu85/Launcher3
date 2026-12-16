@@ -19,13 +19,11 @@ package com.android.quickstep.views
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.view.View
-import android.view.View.OnClickListener
-import androidx.core.view.isVisible
 import com.android.app.tracing.traceSection
-import com.android.launcher3.Flags.enableRefactorDigitalWellbeingToast
 import com.android.launcher3.model.data.TaskViewItemInfo
+import com.android.launcher3.touch.TransformingTouchDelegate
 import com.android.launcher3.util.SplitConfigurationOptions
-import com.android.launcher3.util.TransformingTouchDelegate
+import com.android.quickstep.FullscreenDrawParams
 import com.android.quickstep.TaskOverlayFactory
 import com.android.quickstep.ViewUtils.addAccessibleChildToList
 import com.android.quickstep.recents.domain.usecase.ThumbnailPosition
@@ -35,6 +33,7 @@ import com.android.quickstep.task.thumbnail.TaskContentView
 import com.android.quickstep.task.thumbnail.TaskThumbnailView
 import com.android.systemui.shared.recents.model.Task
 import com.android.systemui.shared.recents.model.ThumbnailData
+import com.android.window.flags.Flags.enableRectMaximizedWindows
 
 /** Holder for all Task dependent information. */
 class TaskContainer(
@@ -52,8 +51,8 @@ class TaskContainer(
     val iconTouchDelegate: TransformingTouchDelegate,
     /** Defaults to STAGE_POSITION_UNDEFINED if in not a split screen task view */
     @SplitConfigurationOptions.StagePosition val stagePosition: Int,
-    val digitalWellBeingToast: DigitalWellBeingToast?,
     taskOverlayFactory: TaskOverlayFactory,
+    val fullscreenDrawParams: FullscreenDrawParams,
 ) {
     val overlay: TaskOverlayFactory.TaskOverlay<*> = taskOverlayFactory.createOverlay(this)
     var thumbnailPosition: ThumbnailPosition? = null
@@ -76,16 +75,22 @@ class TaskContainer(
     val itemInfo: TaskViewItemInfo
         get() = TaskViewItemInfo(taskView, this)
 
-    fun bind() =
-        traceSection("TaskContainer.bind") {
-            digitalWellBeingToast?.bind(task, taskView, snapshotView, stagePosition)
+    fun onBind() =
+        traceSection("TaskContainer.onBind") {
+            if (enableRectMaximizedWindows()) {
+                taskContentView.cornerRadius = fullscreenDrawParams.currentCornerRadius
+                taskContentView.taskCornerRadius = fullscreenDrawParams.taskCornerRadius
+            }
         }
 
-    fun destroy() =
-        traceSection("TaskContainer.destroy") {
-            digitalWellBeingToast?.destroy()
+    fun onUnbind() =
+        traceSection("TaskContainer.onUnbind") {
             taskContentView.scaleX = 1f
             taskContentView.scaleY = 1f
+            if (enableRectMaximizedWindows()) {
+                taskContentView.cornerRadius = 0f
+                taskContentView.taskCornerRadius = 0f
+            }
             overlay.reset()
             isThumbnailValid = false
             thumbnailData = null
@@ -118,7 +123,6 @@ class TaskContainer(
     fun addChildForAccessibility(outChildren: ArrayList<View>) {
         addAccessibleChildToList(iconView, outChildren)
         addAccessibleChildToList(taskContentView, outChildren)
-        digitalWellBeingToast?.let { addAccessibleChildToList(it, outChildren) }
         overlay.addChildForAccessibility(outChildren)
     }
 
@@ -126,11 +130,11 @@ class TaskContainer(
         state: TaskData?,
         hasHeader: Boolean,
         canShowAppTimer: Boolean,
-        clickCloseListener: OnClickListener?,
+        onClickClose: (() -> Unit)?,
     ) =
         traceSection("TaskContainer.setState") {
             taskContentView.setState(
-                TaskUiStateMapper.toTaskHeaderState(state, hasHeader, clickCloseListener),
+                TaskUiStateMapper.toTaskHeaderState(state, hasHeader, onClickClose),
                 TaskUiStateMapper.toTaskThumbnailUiState(state),
                 TaskUiStateMapper.toTaskAppTimerUiState(canShowAppTimer, stagePosition, state),
                 state?.taskId,
@@ -185,17 +189,7 @@ class TaskContainer(
         )
     }
 
-    fun digitalWellBeingBannerHeight(): Int {
-        if (enableRefactorDigitalWellbeingToast()) {
-            return taskContentView.getTaskAppTimerToastHeight() ?: 0
-        }
-
-        if (digitalWellBeingToast?.isVisible == true) {
-            return digitalWellBeingToast.height
-        }
-
-        return 0
-    }
+    fun digitalWellBeingBannerHeight(): Int = taskContentView.getTaskAppTimerToastHeight()
 
     companion object {
         const val TAG = "TaskContainer"

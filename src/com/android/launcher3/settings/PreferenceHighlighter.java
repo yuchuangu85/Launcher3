@@ -34,12 +34,14 @@ import androidx.recyclerview.widget.RecyclerView.ItemDecoration;
 import androidx.recyclerview.widget.RecyclerView.State;
 import androidx.recyclerview.widget.RecyclerView.ViewHolder;
 
+import com.android.launcher3.anim.AnimationSuccessListener;
 import com.android.launcher3.util.Themes;
 
 /**
  * Utility class for highlighting a preference
  */
-public class PreferenceHighlighter extends ItemDecoration implements Runnable {
+public class PreferenceHighlighter extends ItemDecoration implements Runnable,
+        View.OnAttachStateChangeListener {
 
     private static final Property<PreferenceHighlighter, Integer> HIGHLIGHT_COLOR =
             new Property<PreferenceHighlighter, Integer>(Integer.TYPE, "highlightColor") {
@@ -69,11 +71,24 @@ public class PreferenceHighlighter extends ItemDecoration implements Runnable {
 
     private boolean mHighLightStarted = false;
     private int mHighlightColor = END_COLOR;
+    private ObjectAnimator mAnim;
 
     public PreferenceHighlighter(RecyclerView rv, int index, Preference preference) {
         mRv = rv;
         mIndex = index;
         mPreference = preference;
+        mRv.addOnAttachStateChangeListener(this);
+    }
+
+    @Override
+    public void onViewAttachedToWindow(View v) {
+    }
+
+    @Override
+    public void onViewDetachedFromWindow(View v) {
+        if (mAnim != null) {
+            mAnim.cancel();
+        }
     }
 
     @Override
@@ -96,18 +111,18 @@ public class PreferenceHighlighter extends ItemDecoration implements Runnable {
         if (!mHighLightStarted) {
             // Start highlight
             int colorTo = setColorAlphaBound(Themes.getColorAccent(mRv.getContext()), 66);
-            ObjectAnimator anim = ObjectAnimator.ofArgb(this, HIGHLIGHT_COLOR, END_COLOR,
+            mAnim = ObjectAnimator.ofArgb(this, HIGHLIGHT_COLOR, END_COLOR,
                     colorTo);
-            anim.setDuration(HIGHLIGHT_FADE_IN_DURATION);
-            anim.setRepeatMode(ValueAnimator.REVERSE);
-            anim.setRepeatCount(4);
-            anim.addListener(new AnimatorListenerAdapter() {
+            mAnim.setDuration(HIGHLIGHT_FADE_IN_DURATION);
+            mAnim.setRepeatMode(ValueAnimator.REVERSE);
+            mAnim.setRepeatCount(4);
+            mAnim.addListener(new AnimationSuccessListener() {
                 @Override
-                public void onAnimationEnd(Animator animation) {
+                public void onAnimationSuccess(Animator animation) {
                     removeHighlight();
                 }
             });
-            anim.start();
+            mAnim.start();
             mHighLightStarted = true;
         }
 
@@ -121,17 +136,18 @@ public class PreferenceHighlighter extends ItemDecoration implements Runnable {
     }
 
     private void removeHighlight() {
-        ObjectAnimator anim = ObjectAnimator.ofArgb(
+        mAnim = ObjectAnimator.ofArgb(
                 this, HIGHLIGHT_COLOR, mHighlightColor, END_COLOR);
-        anim.setDuration(HIGHLIGHT_FADE_OUT_DURATION);
-        anim.setStartDelay(HIGHLIGHT_DURATION);
-        anim.addListener(new AnimatorListenerAdapter() {
+        mAnim.setDuration(HIGHLIGHT_FADE_OUT_DURATION);
+        mAnim.setStartDelay(HIGHLIGHT_DURATION);
+        mAnim.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
                 mRv.removeItemDecoration(PreferenceHighlighter.this);
+                mRv.removeOnAttachStateChangeListener(PreferenceHighlighter.this);
             }
         });
-        anim.start();
+        mAnim.start();
     }
 
     /**

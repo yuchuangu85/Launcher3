@@ -26,6 +26,7 @@
     <string name="recent_task_option_external_display" msgid="4533840664313389484">"ຍ້າຍໄປຫາຈໍສະແດງຜົນພາຍນອກ"</string>
     <string name="recent_task_option_remove_task" msgid="803559928027541555">"ລຶບລ້າງ"</string>
     <string name="recent_task_desktop" msgid="8081113562549637334">"ເດັສທັອບ"</string>
+    <string name="desktop_move_task_failed" msgid="3604872113388427313">"ຍ້າຍໜ້າວຽກບໍ່ສຳເລັດ"</string>
     <string name="recents_empty_message" msgid="7040467240571714191">"ບໍ່ມີລາຍການຫຼ້າສຸດ"</string>
     <string name="accessibility_app_usage_settings" msgid="6312864233673544149">"ການຕັ້ງຄ່າການນຳໃຊ້ແອັບ"</string>
     <string name="recents_clear_all" msgid="5328176793634888831">"ລຶບລ້າງທັງໝົດ"</string>
@@ -98,6 +99,7 @@
     <string name="allset_hint_expressive" msgid="756856423510976261">"ປັດຂຶ້ນ"</string>
     <string name="allset_button_hint_expressive" msgid="667643693410494225">"ແຕະປຸ່ມໜ້າທຳອິດ"</string>
     <string name="allset_device_type_tablet" msgid="2173392009787325894">"ແທັບເລັດ"</string>
+    <string name="allset_device_type_other" msgid="4056566500902646563">"ອຸປະກອນ"</string>
     <string name="allset_device_type_phone" msgid="6842334562074507337">"ໂທລະສັບ"</string>
     <string name="action_share" msgid="2648470652637092375">"ແບ່ງປັນ"</string>
     <string name="action_screenshot" msgid="8171125848358142917">"ຮູບໜ້າຈໍ"</string>
@@ -109,6 +111,8 @@
     <string name="toast_split_select_cont_desc" msgid="2119685056059607602">"ອອກຈາກາກນເລືອກການແບ່ງໜ້າຈໍ"</string>
     <string name="toast_split_app_unsupported" msgid="2360229567007828914">"ເລືອກແອັບອື່ນເພື່ອໃຊ້ການແບ່ງໜ້າຈໍ"</string>
     <string name="blocked_by_policy" msgid="2071401072261365546">"ແອັບ ຫຼື ອົງການຂອງທ່ານບໍ່ອະນຸຍາດໃຫ້ໃຊ້ຄຳສັ່ງນີ້"</string>
+    <string name="blocked_by_app_lock" msgid="8123990905378474461">"ປິດການນຳໃຊ້ໂດຍການລັອກແອັບ"</string>
+    <string name="app_screenshot_unavailable" msgid="8508161790303378800">"ຮູບໜ້າຈໍແອັບບໍ່ພ້ອມນຳໃຊ້"</string>
     <string name="split_widgets_not_supported" msgid="1355743038053053866">"ຍັງບໍ່ຮອງຮັບວິດເຈັດໃນຕອນນີ້, ກະລຸນາເລືອກແອັບອື່ນ"</string>
     <string name="action_image_copy" msgid="6877540054727709339">"ສຳເນົາ"</string>
     <string name="action_image_save" msgid="6205538612408306742">"ບັນທຶກ"</string>
@@ -117,13 +121,13 @@
     <string name="taskbar_edu_pinning_animation_description" msgid="8148601093590683880">"ພາບເຄື່ອນໄຫວສະແດງວິທີປັກໝຸດແຖບໜ້າວຽກຂອງທ່ານໂດຍໃຊ້ປຸ່ມເປີດ/ປິດ, ເພື່ອໃຫ້ແຖບໜ້າວຽກຍັງຄົງປາກົດຢູ່ລຸ່ມສຸດຂອງໜ້າຈໍຕະຫຼອດເວລາ"</string>
     <string name="taskbar_edu_bubbles_animation_description" msgid="421866726938396813">"ອະນິເມຊັນສະແດງວິທີສ້າງຟອງຈາກແຖບໜ້າວຽກໂດຍໃຊ້ທ່າທາງລາກ"</string>
     <string name="taskbar_edu_split_screen_animation_description" msgid="371796444988899166">"ພາບເຄື່ອນໄຫວສະແດງວິທີສ້າງໂໝດແບ່ງໜ້າຈໍ, ໂດຍການລາກ ແລະ ວາງແອັບຈາກແຖບໜ້າວຽກໄວ້ເທິງແອັບທີ່ເປີດຢູ່"</string>
-    <string name="taskbar_edu_suggested_app_animation_description" msgid="3443453246478079085">"ພາບເຄື່ອນໄຫວສະແດງວິທີເຂົ້າເຖິງແອັບທີ່ແນະນຳໃນອຸປະກອນຂອງທ່ານ"</string>
+    <string name="taskbar_edu_recent_apps_animation_description" msgid="2013985270979564024">"ພາບເຄື່ອນໄຫວສະແດງວິທີເຂົ້າເຖິງແອັບຫຼ້າສຸດໃນອຸປະກອນຂອງທ່ານ"</string>
     <string name="taskbar_edu_suggested_search_animation_description" msgid="1874284242557104818">"ພາບເຄື່ອນໄຫວສະແດງວິທີຊອກຫາລາຍການຢູ່ໜ້າຈໍ, ໂດຍການແຕະປຸ່ມຄຳສັ່ງຄ້າງໄວ້ແລ້ວເລືອກພື້ນທີ່ທີ່ລາຍການນັ້ນຢູ່"</string>
     <string name="taskbar_edu_a11y_title" msgid="5417986057866415355">"ແຖບໜ້າວຽກ Education"</string>
     <string name="taskbar_edu_splitscreen" msgid="5605512479258053350">"ລາກແອັບໄປດ້ານຂ້າງເພື່ອໃຊ້ 2 ແອັບໃນເວລາດຽວກັນ"</string>
     <string name="taskbar_edu_bubbles" msgid="5179266214319135127">"ລາກລົງຫາມຸມລຸ່ມສຸດເພື່ອໃຫ້ມັນລອຍ"</string>
     <string name="taskbar_edu_stashing" msgid="911857479758694381">"ປັດຂຶ້ນຊ້າໆເພື່ອສະແດງແຖບໜ້າວຽກ"</string>
-    <string name="taskbar_edu_suggestions" msgid="8215044496435527982">"ຮັບການແນະນຳແອັບໂດຍອີງໃສ່ສິ່ງທີ່ເຮັດປະຈຳຂອງທ່ານ"</string>
+    <string name="taskbar_edu_recents" msgid="273999183482480932">"ເປີດແອັບທີ່ໃຊ້ຫຼ້າສຸດໄດ້ຢ່າງວ່ອງໄວ"</string>
     <string name="taskbar_edu_pinning" msgid="6708550858580071558">"ກົດຕົວຂັ້ນຄ້າງໄວ້ເພື່ອປັກໝຸດແຖບໜ້າວຽກ"</string>
     <string name="taskbar_edu_features" msgid="3320337287472848162">"ເຮັດສິ່ງຕ່າງໆໄດ້ຫຼາຍຂຶ້ນດ້ວຍແຖບໜ້າວຽກ"</string>
     <string name="taskbar_edu_pinning_title" msgid="210102174154211712">"ສະແດງແຖບໜ້າວຽກສະເໝີ"</string>
@@ -145,12 +149,12 @@
     <string name="taskbar_a11y_title" msgid="6432169809852243110">"ແຖບໜ້າວຽກ"</string>
     <string name="bubble_bar_a11y_title" msgid="7743340801055597168">"ແຖບຟອງ"</string>
     <string name="taskbar_phone_a11y_title" msgid="4933360237131229395">"ແຖບການນຳທາງ"</string>
-    <string name="always_show_taskbar" msgid="3608801276107751229">"ສະແດງແຖບໜ້າວຽກສະເໝີ"</string>
     <string name="change_navigation_mode" msgid="9088393078736808968">"ປ່ຽນໂໝດການນຳທາງ"</string>
     <string name="taskbar_divider_a11y_title" msgid="6608690309720242080">"ເສັ້ນແບ່ງແຖບໜ້າວຽກ"</string>
     <string name="taskbar_recents_overflow_a11y_title" msgid="8005941062446304304">"ແອັບຫຼ້າສຸດອື່ນໆ"</string>
     <string name="taskbar_pinned_overflow_a11y_title" msgid="2314810718333302626">"ແອັບອື່ນໆ"</string>
     <string name="taskbar_drag_to_unpin_title" msgid="7652941692376783721">"ລຶບອອກ"</string>
+    <string name="taskbar_app_pair_split_selection_error_toast" msgid="4798342802006531737">"ບໍ່ສາມາດແຍກດ້ວຍການຈັບຄູ່ແອັບໄດ້. ເລືອກແອັບອື່ນ."</string>
     <string name="move_drop_target_top_or_left" msgid="2988702185049595807">"ຍ້າຍໄປຊ້າຍ/ເທິງ"</string>
     <string name="move_drop_target_bottom_or_right" msgid="5431393418797620162">"ຍ້າຍໄປຂວາ/ລຸ່ມ"</string>
     <string name="open_app_as_a_bubble" msgid="6642626287247807473">"ເປີດແອັບເປັນຟອງ"</string>
@@ -158,8 +162,6 @@
     <string name="action_move_item_right" msgid="682950193875586183">"ຍ້າຍລາຍການໄປທາງຂວາ"</string>
     <string name="quick_switch_pane_title" msgid="4677158207760585812">"ແອັບຫຼ້າສຸດ"</string>
     <string name="quick_switch_content_description" msgid="2851244536728720005">"ລາຍຊື່ແອັບຫຼ້າສຸດ"</string>
-    <string name="quick_switch_overflow" msgid="3679780650881041632">"{count,plural, =1{ແອັບເພີ່ມເຕີມ}other{ແອັບເພີ່ມເຕີມ}}"</string>
-    <string name="quick_switch_desktop" msgid="8393802056024499749">"ເດັສທັອບ"</string>
     <string name="quick_switch_split_task" msgid="5598194724255333896">"<xliff:g id="APP_NAME_1">%1$s</xliff:g> ແລະ <xliff:g id="APP_NAME_2">%2$s</xliff:g>"</string>
     <string name="quick_switch_task_with_position_in_parent" msgid="9082434281522648105">"<xliff:g id="TASK_DESCRIPTION">%1$s</xliff:g>, ລາຍການທີ <xliff:g id="INDEX_IN_PARENT">%2$d</xliff:g> ຈາກທັງໝົດ <xliff:g id="TOTAL_TASKS">%3$d</xliff:g> ລາຍການ, ປ່ອຍຄີລັດເພື່ອເລືອກ"</string>
     <string name="quick_switch_scroll_arrow_left" msgid="6527033155534184309">"ເລື່ອນໄປທາງຊ້າຍ"</string>
@@ -171,7 +173,10 @@
     <string name="bubble_bar_action_move_left" msgid="3306922475737714758">"ຍ້າຍໄປຊ້າຍ"</string>
     <string name="bubble_bar_action_move_right" msgid="3455099638571411251">"ຍ້າຍໄປຂວາ"</string>
     <string name="bubble_bar_action_dismiss_all" msgid="3290722022983403060">"ປິດທັງໝົດ"</string>
+    <string name="bubble_bar_action_move_to_fullscreen" msgid="8399608430372421663">"ຍ້າຍໄປໂໝດເຕັມຈໍ"</string>
     <string name="search_gesture_feature_title" msgid="1294044108313175306">"ແຕ້ມວົງມົນເພື່ອຊອກຫາ"</string>
+    <string name="ose_pkg_suspended_toast_hint" msgid="4025972702179287797">"ແອັບ <xliff:g id="APP_NAME">%1$s</xliff:g> ຢຸດຊົ່ວຄາວ"</string>
+    <string name="scroll_to_minus_one_action" msgid="5747889343646649247">"ເລື່ອນເພື່ອສະແດງແອັບ <xliff:g id="APP_NAME">%1$s</xliff:g>"</string>
     <string name="header_app_icon_description" msgid="2184625881433608027">"ໄອຄອນແອັບ"</string>
     <string name="header_default_app_title" msgid="8308052350689531566">"ຊື່ແອັບ"</string>
     <string name="header_close_icon_description" msgid="9216416109255777643">"ປິດ"</string>
@@ -179,12 +184,4 @@
     <string name="nudge_a11y_close" msgid="4513937143817625570">"ປິດ"</string>
     <string name="nudge_a11y_image" msgid="117910310515857252">"ຮູບສະກິດ"</string>
     <string name="running_app_description" msgid="1309281047289078871">"<xliff:g id="APP_TITLE">%1$s</xliff:g> <xliff:g id="RUNNING_STATE">%2$s</xliff:g>"</string>
-    <string name="ambientcue_first_time_edu_icon_description" msgid="899917821554299010">"ໄອຄອນ"</string>
-    <string name="ambientcue_first_time_edu_title" msgid="2018548669156363447">"ຮັບຄຳແນະນຳທີ່ເປັນປະໂຫຍດ"</string>
-    <string name="ambientcue_first_time_edu_text" msgid="4645551981871066999">"ພວກເຮົາໃຊ້ AI ເພື່ອແນະນຳຂໍ້ມູນ ແລະ ການດຳເນີນການທີ່ກ່ຽວຂ້ອງກັບສິ່ງທີ່ທ່ານກຳລັງເຮັດຢູ່ໜ້າຈໍໂດຍບໍ່ຕ້ອງຂໍ"</string>
-    <string name="underlay_close_button_content_description" msgid="5386282762373529057">"ປິດ"</string>
-    <string name="ambient_cue_expand_action" msgid="3718141784327417087">"ຂະຫຍາຍ"</string>
-    <string name="ambient_cue_icon_content_description" msgid="6470228671884918485">"ໄອຄອນການແນະນຳສະພາບແວດລ້ອມ"</string>
-    <string name="ambientcue_long_press_edu_text" msgid="2399090372677751105">"ແຕະຄ້າງໄວ້ເພື່ອເບິ່ງວິທີສ້າງຄຳແນະນຳ"</string>
-    <string name="ambient_cue_autofill_action" msgid="5880997492149716614">"ຕື່ມຂໍ້ມູນອັດຕະໂນມັດ"</string>
 </resources>

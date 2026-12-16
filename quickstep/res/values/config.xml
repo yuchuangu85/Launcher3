@@ -44,9 +44,6 @@
 
     <string name="setup_wizard_pkg" translatable="false" />
 
-    <!-- This is a float because it is converted to dp later in DeviceProfile -->
-    <item name="taskbar_icon_size" type="dimen" format="float">44</item>
-
     <!-- Expressive Dismiss -->
     <item name="expressive_dismiss_task_trans_y_damping_ratio" type="dimen" format="float">0.65</item>
     <item name="expressive_dismiss_task_trans_y_stiffness" type="dimen" format="float">850</item>
@@ -77,4 +74,11 @@
 
     <!-- Indicates that the color overrides set for widget picker are suitable for blur -->
     <bool name="config_widgetPickerSupportsBlurTokens">true</bool>
+
+    <!-- Package name for the Taskbar Remote Apps feature. -->
+    <string name="remote_apps_package_name" translatable="false"/>
+
+    <!-- Packages allowed to override app icons and labels in taskbar/recents using TaskDescription. -->
+    <string-array name="config_taskDescriptionAllowlist" translatable="false"/>
+
 </resources>

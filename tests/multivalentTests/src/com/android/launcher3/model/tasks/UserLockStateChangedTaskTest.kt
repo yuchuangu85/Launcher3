@@ -20,11 +20,9 @@ import android.content.ComponentName
 import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.os.Process.myUserHandle
-import android.platform.test.annotations.EnableFlags
 import android.platform.test.flag.junit.SetFlagsRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
-import com.android.launcher3.Flags
 import com.android.launcher3.model.TestableModelState
 import com.android.launcher3.model.tasks.ModelRepoTestEx.trackUpdateAndChanges
 import com.android.launcher3.model.tasks.ModelRepoTestEx.verifyAndGetItemsUpdated
@@ -98,7 +96,6 @@ class UserLockStateChangedTaskTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MODEL_REPOSITORY)
     fun `items updated on user enabled`() {
         TestUtil.runOnExecutorSync(MODEL_EXECUTOR) {
             val workspaceUpdate = modelState.homeRepo.workspaceState.trackUpdateAndChanges()
@@ -108,7 +105,6 @@ class UserLockStateChangedTaskTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MODEL_REPOSITORY)
     fun `items removed on user enabled and shortcut missing`() {
         TestUtil.runOnExecutorSync(MODEL_EXECUTOR) {
             val workspaceUpdate = modelState.homeRepo.workspaceState.trackUpdateAndChanges()
@@ -118,7 +114,6 @@ class UserLockStateChangedTaskTest {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MODEL_REPOSITORY)
     fun `items updated on user disabled`() {
         TestUtil.runOnExecutorSync(MODEL_EXECUTOR) {
             val workspaceUpdate = modelState.homeRepo.workspaceState.trackUpdateAndChanges()

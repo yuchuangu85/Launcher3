@@ -1,0 +1,2 @@
+Temporary setup
+Includes soruce code which are shared between e2e tests and oop tests, but can't be compiled independently

@@ -203,7 +203,7 @@ constructor(
     @param:Assisted private val instanceProvider: PerDisplayInstanceProvider<T>,
     @Assisted lifecycleManager: DisplayInstanceLifecycleManager? = null,
     @param:DisplayLibMainThread private val mainContext: CoroutineContext,
-    @param:DisplayLibBackground private val bgApplicationScope: CoroutineScope,
+    @param:Assisted private val coroutineScope: CoroutineScope,
     private val displayRepository: DisplayRepository,
     private val initCallback: PerDisplayRepository.InitCallback,
     @param:Assisted private val createInstanceEagerly: Boolean = false,
@@ -230,7 +230,7 @@ constructor(
             }
             .stateInTraced(
                 name = "allowed displays for $debugName",
-                scope = bgApplicationScope,
+                scope = coroutineScope,
                 started = SharingStarted.WhileSubscribed(),
                 initialValue =
                     if (lifecycleManager == null) {
@@ -243,7 +243,7 @@ constructor(
             )
 
     init {
-        bgApplicationScope.launch("$debugName#start") { start() }
+        coroutineScope.launch("$debugName#start") { start() }
     }
 
     private suspend fun start() {
@@ -274,18 +274,21 @@ constructor(
         return if (mainThreadForDefaultDisplayEagerlyCreation && displayId == DEFAULT_DISPLAY) {
             return mainContext
         } else {
-            bgApplicationScope.coroutineContext
+            coroutineScope.coroutineContext
         }
     }
 
     private fun removeInstances(toRemove: Set<Int>) {
-        toRemove.forEach { displayId ->
-            log("destroying instance for displayId=$displayId.")
-            t.traceSyncAndAsync({ "Removing instance for displayId=$displayId" }) {
-                perDisplayInstances.remove(displayId)?.let { instance ->
-                    (instanceProvider as? PerDisplayInstanceProviderWithTeardown)?.destroyInstance(
-                        instance
-                    )
+        // Synchronize to avoid race conditions with get() which also synchronizes on `this` during
+        // creation. This ensures we don't destroy an instance while it's being created/setup.
+        synchronized(this) {
+            toRemove.forEach { displayId ->
+                log("destroying instance for displayId=$displayId.")
+                t.traceSyncAndAsync({ "Removing instance for displayId=$displayId" }) {
+                    perDisplayInstances.remove(displayId)?.let { instance ->
+                        (instanceProvider as? PerDisplayInstanceProviderWithTeardown)
+                            ?.destroyInstance(instance)
+                    }
                 }
             }
         }
@@ -365,6 +368,7 @@ constructor(
             debugName: String,
             instanceProvider: PerDisplayInstanceProvider<T>,
             overrideLifecycleManager: DisplayInstanceLifecycleManager? = null,
+            coroutineScope: CoroutineScope,
             createInstanceEagerly: Boolean = false,
             @Assisted("mainThreadForDefaultDisplayEagerlyCreation")
             mainThreadForDefaultDisplayEagerlyCreation: Boolean = false,

@@ -27,11 +27,13 @@ import static com.android.launcher3.LauncherAnimUtils.VIEW_ALPHA;
 import static com.android.launcher3.LauncherAnimUtils.VIEW_TRANSLATE_X;
 import static com.android.launcher3.LauncherAnimUtils.VIEW_TRANSLATE_Y;
 import static com.android.launcher3.LauncherState.NORMAL;
+import static com.android.launcher3.OverviewFlags.enableWorkspaceAnimationForOverviewTransitionFromDesk;
 import static com.android.launcher3.QuickstepTransitionManager.ANIMATION_DELAY_NAV_FADE_IN;
 import static com.android.launcher3.QuickstepTransitionManager.ANIMATION_NAV_FADE_IN_DURATION;
 import static com.android.launcher3.QuickstepTransitionManager.ANIMATION_NAV_FADE_OUT_DURATION;
 import static com.android.launcher3.QuickstepTransitionManager.NAV_FADE_IN_INTERPOLATOR;
 import static com.android.launcher3.QuickstepTransitionManager.NAV_FADE_OUT_INTERPOLATOR;
+import static com.android.launcher3.QuickstepTransitionManager.RECENTS_DESK_LAUNCH_DURATION;
 import static com.android.launcher3.QuickstepTransitionManager.RECENTS_LAUNCH_DURATION;
 import static com.android.launcher3.QuickstepTransitionManager.SPLIT_DIVIDER_ANIM_DURATION;
 import static com.android.launcher3.QuickstepTransitionManager.SPLIT_LAUNCH_DURATION;
@@ -44,6 +46,7 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.animation.ValueAnimator;
+import android.app.ActivityManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.graphics.Matrix;
@@ -73,14 +76,18 @@ import com.android.launcher3.anim.AnimatedFloat;
 import com.android.launcher3.anim.AnimationSuccessListener;
 import com.android.launcher3.anim.AnimatorPlaybackController;
 import com.android.launcher3.anim.PendingAnimation;
+import com.android.launcher3.dagger.LauncherAppSingleton;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.display.LauncherDisplayInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.statehandlers.DepthController;
 import com.android.launcher3.statemanager.StateManager;
 import com.android.launcher3.statemanager.StatefulContainer;
+import com.android.launcher3.states.StateAnimationConfig;
 import com.android.launcher3.taskbar.TaskbarInteractor;
+import com.android.launcher3.util.DaggerSingletonObject;
 import com.android.quickstep.RemoteTargetGluer.RemoteTargetHandle;
+import com.android.quickstep.dagger.QuickstepBaseAppComponent;
 import com.android.quickstep.util.MultiValueUpdateListener;
 import com.android.quickstep.util.RemoteTargetHandleUtilKt;
 import com.android.quickstep.util.SurfaceTransaction;
@@ -93,27 +100,42 @@ import com.android.quickstep.views.GroupedTaskView;
 import com.android.quickstep.views.RecentsView;
 import com.android.quickstep.views.RecentsViewContainer;
 import com.android.quickstep.views.TaskView;
+import com.android.quickstep.window.RecentsSurfaceManager;
 import com.android.systemui.animation.RemoteAnimationTargetCompat;
 import com.android.systemui.shared.recents.model.Task;
 import com.android.systemui.shared.system.InteractionJankMonitorWrapper;
 import com.android.wm.shell.shared.compat.AnimatedSurface;
 import com.android.wm.shell.shared.compat.AnimatedSurfaceUtils;
+import com.android.wm.shell.shared.desktopmode.DesktopState;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import javax.inject.Inject;
+
 /**
  * Utility class for helpful methods related to {@link TaskView} objects and their tasks.
  */
+@LauncherAppSingleton
 public final class TaskViewUtils {
 
-    private TaskViewUtils() {}
+    public static final DaggerSingletonObject<TaskViewUtils> INSTANCE =
+            new DaggerSingletonObject<>(QuickstepBaseAppComponent::getTaskViewUtils);
 
-    private static final Rect TEMP_THUMBNAIL_BOUNDS = new Rect();
-    private static final Rect TEMP_FULLSCREEN_BOUNDS = new Rect();
-    private static final PointF TEMP_TASK_DIMENSION = new PointF();
-    private static final PointF TEMP_PIVOT = new PointF();
+    private final DisplayController mDisplayController;
+    private final DesktopState mDesktopState;
+
+    @Inject
+    public TaskViewUtils(DisplayController displayController, DesktopState desktopState) {
+        mDisplayController = displayController;
+        mDesktopState = desktopState;
+    }
+
+    private final Rect mTempThumbnailBounds = new Rect();
+    private final Rect mTempFullscreenBounds = new Rect();
+    private final PointF mTempTaskDimension = new PointF();
+    private final PointF mTempPivot = new PointF();
     private static final String TAG = "TaskViewUtils";
 
     /**
@@ -123,8 +145,9 @@ public final class TaskViewUtils {
      * Otherwise, we will assume we are using a normal app transition, but it's possible that the
      * opening remote target (which we don't get until onAnimationStart) will resolve to a TaskView.
      */
-    public static TaskView findTaskViewToLaunch(
-            RecentsView<?, ?> recentsView, View v, AnimatedSurface[] surfaces) {
+    public TaskView findTaskViewToLaunch(
+            RecentsView<?, ?> recentsView, View v, @Nullable AnimatedSurface[] surfaces,
+            @Nullable TransitionInfo info) {
         if (v instanceof TaskView taskView) {
             return recentsView.isTaskViewVisible(taskView) ? taskView : null;
         }
@@ -147,33 +170,46 @@ public final class TaskViewUtils {
             }
         }
 
-        if (surfaces == null) {
-            return null;
-        }
-        // Resolve the opening task id
-        int openingTaskId = -1;
-        for (AnimatedSurface surface : surfaces) {
-            if (AnimatedSurfaceUtils.isOpening(surface)) {
-                openingTaskId = surface.taskId;
-                break;
+        if (surfaces != null) {
+            // Resolve the opening task id
+            int openingTaskId = INVALID_TASK_ID;
+            for (AnimatedSurface surface : surfaces) {
+                if (AnimatedSurfaceUtils.isOpening(surface)) {
+                    openingTaskId = surface.taskId;
+                    break;
+                }
+            }
+
+            TaskView taskView = recentsView.getTaskViewByTaskId(openingTaskId);
+            if (taskView != null && recentsView.isTaskViewVisible(taskView)) {
+                return taskView;
             }
         }
 
-        // If there is no opening task id, fall back to the normal app icon launch animation
-        if (openingTaskId == -1) {
-            return null;
+        if (info != null) {
+            // Iterate through all opening changes. For tile purposes, we check existence
+            // in Overview. If a matching tile is found, we use it directly.
+            for (TransitionInfo.Change change : info.getChanges()) {
+                if (change.getMode() == android.view.WindowManager.TRANSIT_OPEN
+                        || change.getMode() == android.view.WindowManager.TRANSIT_TO_FRONT) {
+                    ActivityManager.RunningTaskInfo taskInfo = change.getTaskInfo();
+                    if (taskInfo != null) {
+                        TaskView taskView = recentsView.getTaskViewByTaskId(taskInfo.taskId);
+                        if (taskView != null && recentsView.isTaskViewVisible(taskView)) {
+                            return taskView;
+                        }
+                    }
+                }
+            }
         }
 
-        // If the opening task id is not currently visible in overview, then fall back to normal app
-        // icon launch animation
-        TaskView taskView = recentsView.getTaskViewByTaskId(openingTaskId);
-        if (taskView == null || !recentsView.isTaskViewVisible(taskView)) {
-            return null;
-        }
-        return taskView;
+        return null;
     }
 
-    public static <T extends Context & RecentsViewContainer & StatefulContainer<?>>
+    /**
+     * Creates an animator for the recents window transition.
+     */
+    public <T extends Context & RecentsViewContainer & StatefulContainer<?>>
     void createRecentsWindowAnimator(
             @NonNull RecentsView<T, ?> recentsView,
             @NonNull TaskView taskView,
@@ -205,7 +241,8 @@ public final class TaskViewUtils {
         if (taskView.isRunningTask() && recentsViewHandles != null) {
             // If we have a valid task ID to reorder to front, we need to check if its
             // RemoteTargetHandle exists for animations.
-            if (appearedTaskId != INVALID_TASK_ID && taskView instanceof DesktopTaskView) {
+            if (appearedTaskId != INVALID_TASK_ID
+                    && taskView instanceof DesktopTaskView desktopTaskView) {
                 // First, get the first (or null) RemoteTargetHandle associated with the ID.
                 RemoteTargetHandle activatedMinimizedHandle =
                         RemoteTargetHandleUtilKt.getRemoteTargetHandle(
@@ -219,14 +256,15 @@ public final class TaskViewUtils {
                             context,
                             recentsView.getContainerInterface(),
                             targets,
-                            transitionInfo);
+                            transitionInfo,
+                            desktopTaskView.getGroupTask());
 
                     // Init the new TaskViewSimulator at the front of recentsViewHandles before we
                     // set the recents rotation to ensure we have the proper orientation.
                     initTaskViewSimulatorsForRemoteTargetHandles(
                             List.of(recentsViewHandles[0]), dp, recentsView, taskView, out);
 
-                    ((DesktopTaskView) taskView).setRemoteTargetHandles(recentsViewHandles);
+                    desktopTaskView.setRemoteTargetHandles(recentsViewHandles);
                 }
 
                 RemoteTargetHandle reorderToFrontHandle =
@@ -246,12 +284,14 @@ public final class TaskViewUtils {
             boolean forDesktop = taskView instanceof DesktopTaskView;
             RemoteTargetGluer gluer = new RemoteTargetGluer(taskView.getContext(),
                     recentsView.getContainerInterface(), targets, forDesktop);
-            if (forDesktop) {
-                remoteTargetHandles = gluer.assignTargetsForDesktop(targets, transitionInfo);
-                ((DesktopTaskView) taskView).setRemoteTargetHandles(remoteTargetHandles);
-            } else if (taskView.containsMultipleTasks()) {
+            if (taskView instanceof DesktopTaskView desktopTaskView) {
+                remoteTargetHandles = gluer.assignTargetsForDesktop(
+                        targets, transitionInfo, desktopTaskView.getGroupTask());
+                desktopTaskView.setRemoteTargetHandles(remoteTargetHandles);
+            } else if (taskView.containsMultipleTasks()
+                        && (taskView instanceof GroupedTaskView groupedTaskView)) {
                 remoteTargetHandles = gluer.assignTargetsForSplitScreen(targets,
-                        ((GroupedTaskView) taskView).getSplitBoundsConfig());
+                        groupedTaskView.getSplitBoundsConfig());
             } else {
                 remoteTargetHandles = gluer.assignTargets(targets);
             }
@@ -262,7 +302,20 @@ public final class TaskViewUtils {
         for (RemoteTargetHandle remoteTargetHandle : remoteTargetHandles) {
             remoteTargetHandle.getTaskViewSimulator().getOrientationState()
                     .setRecentsRotation(recentsActivityRotation);
-            remoteTargetHandle.getTransformParams().setSyncTransactionApplier(applier);
+            TransformParams params = remoteTargetHandle.getTransformParams();
+            params.setSyncTransactionApplier(applier);
+
+            if (container instanceof RecentsSurfaceManager) {
+                final Matrix homeMatrix = new Matrix();
+                params.setHomeBuilderProxy((builder, app, transformParams) -> {
+                    homeMatrix.setScale(1f, 1f, app.localBounds.exactCenterX(),
+                            app.localBounds.exactCenterY());
+                    // Hide Home task when launching into apps where Home isn't visible.
+                    builder.setMatrix(homeMatrix)
+                            .setAlpha(isLaunchingDeskWithHomeBehind(taskView) ? 1f : 0f)
+                            .setShow();
+                });
+            }
         }
 
         RemoteTargetHandle[] topMostSimulators = null;
@@ -291,15 +344,15 @@ public final class TaskViewUtils {
                     }
                     applier.scheduleApply(showTransaction);
 
-                    taskView.getThumbnailBounds(TEMP_THUMBNAIL_BOUNDS, /*relativeToDragLayer=*/
+                    taskView.getThumbnailBounds(mTempThumbnailBounds, /*relativeToDragLayer=*/
                             true);
                     getTaskDimension(container.getDeviceProfile(),
-                            TEMP_TASK_DIMENSION);
-                    TEMP_FULLSCREEN_BOUNDS.set(0, 0, (int) TEMP_TASK_DIMENSION.x,
-                            (int) TEMP_TASK_DIMENSION.y);
-                    Utilities.getPivotsForScalingRectToRect(TEMP_THUMBNAIL_BOUNDS,
-                            TEMP_FULLSCREEN_BOUNDS, TEMP_PIVOT);
-                    tvsLocal.setPivotOverride(TEMP_PIVOT);
+                            mTempTaskDimension);
+                    mTempFullscreenBounds.set(0, 0, (int) mTempTaskDimension.x,
+                            (int) mTempTaskDimension.y);
+                    Utilities.getPivotsForScalingRectToRect(mTempThumbnailBounds,
+                            mTempFullscreenBounds, mTempPivot);
+                    tvsLocal.setPivotOverride(mTempPivot);
                 }
             });
             out.addOnFrameCallback(() -> {
@@ -469,7 +522,7 @@ public final class TaskViewUtils {
      * {@link #composeRecentsSplitLaunchAnimatorLegacy} below, but the way we launch tasks whether
      * it's a single task or multiple tasks results in different entry-points.
      */
-    public static void composeRecentsSplitLaunchAnimator(
+    public void composeRecentsSplitLaunchAnimator(
             GroupedTaskView launchingTaskView,
             @NonNull StateManager<?, ?> stateManager,
             @Nullable DepthController<?, ?> depthController,
@@ -514,7 +567,8 @@ public final class TaskViewUtils {
      * case where launcher handles animating starting split tasks from app icon)
      * @deprecated with shell transitions
      */
-    public static void composeRecentsSplitLaunchAnimatorLegacy(
+    @Deprecated
+    public void composeRecentsSplitLaunchAnimatorLegacy(
             @Nullable GroupedTaskView launchingTaskView, int initialTaskId, int secondTaskId,
             @NonNull RemoteAnimationTarget[] appTargets,
             @NonNull RemoteAnimationTarget[] wallpaperTargets,
@@ -599,50 +653,60 @@ public final class TaskViewUtils {
     /**
      * Start recents to desktop animation
      */
-    public static AnimatorSet composeRecentsDesktopLaunchAnimator(
+    public AnimatorSet composeRecentsDesktopLaunchAnimator(
             @NonNull TaskView launchingTaskView,
             @NonNull StateManager<?, ?> stateManager,
             @Nullable DepthController<?, ?> depthController,
-            @NonNull TransitionInfo transitionInfo,
-            SurfaceControl.Transaction t,
+            @Nullable TransitionInfo transitionInfo,
+            @Nullable SurfaceControl.Transaction t,
             @NonNull Runnable finishCallback
     ) {
         AnimatorSet animatorSet = new AnimatorSet();
+        // Apply the transaction before any other callbacks.
         animatorSet.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationStart(Animator animation) {
-                t.apply();
-            }
-
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                finishCallback.run();
+                if (t != null) {
+                    t.apply();
+                }
             }
         });
 
-        final RemoteAnimationTarget[] apps = RemoteAnimationTargetCompat.wrapApps(
-                transitionInfo, t, null /* leashMap */);
-        final RemoteAnimationTarget[] wallpaper = RemoteAnimationTargetCompat.wrapNonApps(
-                transitionInfo, true /* wallpapers */, t, null /* leashMap */);
-        final RemoteAnimationTarget[] nonApps = RemoteAnimationTargetCompat.wrapNonApps(
-                transitionInfo, false /* wallpapers */, t, null /* leashMap */);
+        final RemoteAnimationTarget[] apps = transitionInfo != null && t != null
+                ? RemoteAnimationTargetCompat.wrapApps(transitionInfo, t, null /* leashMap */)
+                : null;
+        final RemoteAnimationTarget[] wallpaper = transitionInfo != null && t != null
+                ? RemoteAnimationTargetCompat.wrapNonApps(
+                        transitionInfo, true /* wallpapers */, t, null /* leashMap */)
+                : null;
+        final RemoteAnimationTarget[] nonApps = transitionInfo != null && t != null
+                ? RemoteAnimationTargetCompat.wrapNonApps(
+                        transitionInfo, false /* wallpapers */, t, null /* leashMap */)
+                : null;
 
         composeRecentsLaunchAnimator(animatorSet, launchingTaskView, apps, wallpaper, nonApps,
                 true /* launcherClosing */, stateManager, launchingTaskView.getRecentsView(),
                 depthController, transitionInfo, /* appearedTaskId= */ INVALID_TASK_ID);
 
+        // Call `finishCallback` after all other callbacks.
+        animatorSet.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                finishCallback.run();
+            }
+        });
         return animatorSet;
     }
 
     /**
      * Compose the TaskView launch animation.
      */
-    public static void composeRecentsLaunchAnimator(
+    public void composeRecentsLaunchAnimator(
             @NonNull AnimatorSet anim,
             @NonNull View v,
-            @NonNull RemoteAnimationTarget[] appTargets,
-            @NonNull RemoteAnimationTarget[] wallpaperTargets,
-            @NonNull RemoteAnimationTarget[] nonAppTargets,
+            @Nullable RemoteAnimationTarget[] appTargets,
+            @Nullable RemoteAnimationTarget[] wallpaperTargets,
+            @Nullable RemoteAnimationTarget[] nonAppTargets,
             boolean launcherClosing,
             @NonNull StateManager<?, ?> stateManager,
             @Nullable RecentsView<?, ?> recentsView,
@@ -657,16 +721,24 @@ public final class TaskViewUtils {
         boolean skipLauncherChanges = !launcherClosing;
 
         TaskView taskView = findTaskViewToLaunch(recentsView, v,
-                AnimatedSurfaceUtils.mapFromTargets(appTargets));
+                appTargets == null ? null : AnimatedSurfaceUtils.mapFromTargets(appTargets),
+                /* info= */ null);
         if (taskView == null) {
             Log.w(TAG, "composeRecentsLaunchAnimator - no TaskView to launch");
             return;
         }
-        PendingAnimation pa = new PendingAnimation(RECENTS_LAUNCH_DURATION);
-        createRecentsWindowAnimator(recentsView, taskView, skipLauncherChanges, appTargets,
-                wallpaperTargets, nonAppTargets, depthController, transitionInfo,
-                appearedTaskId, pa);
-        if (launcherClosing) {
+        Log.d(TAG, "composeRecentsLaunchAnimator: " + taskView.getGroupTask());
+        int launchDuration = taskView instanceof DesktopTaskView
+                ? RECENTS_DESK_LAUNCH_DURATION : RECENTS_LAUNCH_DURATION;
+        PendingAnimation pa = new PendingAnimation(launchDuration);
+
+        if (appTargets != null && wallpaperTargets != null && nonAppTargets != null) {
+            createRecentsWindowAnimator(recentsView, taskView, skipLauncherChanges, appTargets,
+                    wallpaperTargets, nonAppTargets, depthController, transitionInfo,
+                    appearedTaskId, pa);
+        }
+
+        if (launcherClosing && nonAppTargets != null) {
             SplitRecentsAnimUtils splitRecentsAnimUtils = new SplitRecentsAnimUtils(nonAppTargets);
             ValueAnimator dividerAnimator = splitRecentsAnimUtils
                     .fadeInDivider(/* immediate= */ false);
@@ -696,14 +768,22 @@ public final class TaskViewUtils {
             if (raController != null) {
                 raController.setWillFinishToHome(false);
             }
-            launcherAnim = recentsView.createAdjacentPageAnimForTaskLaunch(taskView);
-            launcherAnim.setInterpolator(Interpolators.TOUCH_RESPONSE);
-            launcherAnim.setDuration(RECENTS_LAUNCH_DURATION);
+            launcherAnim = recentsView.createAdjacentPageAnimForTaskLaunch(taskView,
+                    Interpolators.TOUCH_RESPONSE);
+            launcherAnim.setDuration(launchDuration);
+
+            if (enableWorkspaceAnimationForOverviewTransitionFromDesk()
+                    && isLaunchingDeskWithHomeBehind(taskView)
+                    && RecentsViewContainer.containerFromContext(
+                            taskView.getContext()) instanceof Launcher launcher) {
+                launcher.getWorkspace()
+                        .setStateWithAnimation(NORMAL, new StateAnimationConfig(), pa);
+            }
 
             windowAnimEndListener = new AnimationSuccessListener() {
                 @Override
                 public void onAnimationStart(Animator animation) {
-                    recentsView.onTaskLaunchedInLiveTileMode();
+                    recentsView.onTaskLaunchedInLiveTileMode(taskView.getGroupTask());
                 }
 
                 // Make sure recents gets fixed up by resetting task alphas and scales, etc.
@@ -711,10 +791,9 @@ public final class TaskViewUtils {
                 // interfere with a rapid swipe up to home in the live tile + running task case.
                 @Override
                 public void onAnimationSuccess(Animator animation) {
-                    recentsView.finishRecentsAnimation(false /* toHome */, () -> {
+                    recentsView.finishRecentsAnimation(isLaunchingHome(taskView), () -> {
                         recentsView.post(() -> {
-                            stateManager.moveToRestState(
-                                    !(taskView instanceof DesktopTaskView) /* isAnimated */);
+                            stateManager.moveToRestState(false /* isAnimated */);
                             stateManager.reapplyState();
 
                             // We may have notified launcher is not visible so that taskbar can
@@ -726,8 +805,10 @@ public final class TaskViewUtils {
                             // the launcher visibility and taskbar visibility below.
                             if (interactor != null && !(v instanceof DesktopTaskView)) {
                                 boolean launcherVisible = true;
-                                for (RemoteAnimationTarget target : appTargets) {
-                                    launcherVisible &= target.isTranslucent;
+                                if (appTargets != null) {
+                                    for (RemoteAnimationTarget target : appTargets) {
+                                        launcherVisible &= target.isTranslucent;
+                                    }
                                 }
                                 if (launcherVisible) {
                                     interactor.onLauncherVisibilityChanged(true);
@@ -753,15 +834,14 @@ public final class TaskViewUtils {
                 taskView.getContext()) instanceof Launcher launcher) {
             StateManager<LauncherState, Launcher> launcherStateManager = launcher.getStateManager();
             AnimatorPlaybackController controller =
-                    launcherStateManager.createAnimationToNewWorkspace(NORMAL,
-                            RECENTS_LAUNCH_DURATION);
+                    launcherStateManager.createAnimationToNewWorkspace(NORMAL, launchDuration);
             controller.dispatchOnStart();
             childStateAnimation = controller.getTarget();
-            launcherAnim = controller.getAnimationPlayer().setDuration(RECENTS_LAUNCH_DURATION);
+            launcherAnim = controller.getAnimationPlayer().setDuration(launchDuration);
             windowAnimEndListener = new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
-                    recentsView.finishRecentsAnimation(false /* toHome */,
+                    recentsView.finishRecentsAnimation(isLaunchingHome(taskView),
                             () -> launcherStateManager.goToState(NORMAL, false));
                 }
             };
@@ -797,7 +877,7 @@ public final class TaskViewUtils {
      * @param velocityPxPerMs The current velocity of the target animations.
      */
     @NonNull
-    public static Pair<RemoteAnimationTarget[], WindowAnimationState[]> extractTargetsAndStates(
+    public Pair<RemoteAnimationTarget[], WindowAnimationState[]> extractTargetsAndStates(
             @NonNull RemoteTargetHandle[] handles, long timestamp,
             @NonNull PointF velocityPxPerMs) {
         RemoteAnimationTarget[] targets = new RemoteAnimationTarget[handles.length];
@@ -826,7 +906,7 @@ public final class TaskViewUtils {
         return new Pair<>(targets, animationStates);
     }
 
-    private static void initTaskViewSimulatorsForRemoteTargetHandles(
+    private void initTaskViewSimulatorsForRemoteTargetHandles(
             List<RemoteTargetHandle> handleList,
             DeviceProfile deviceProfile,
             RecentsView<?, ?> recentsView,
@@ -836,7 +916,7 @@ public final class TaskViewUtils {
         // be stale. Use the display value instead.
         int displayId = taskView.getDisplayId();
         LauncherDisplayInfo infoForDisplay =
-                DisplayController.INSTANCE.get(taskView.getContext()).getInfoForDisplay(displayId);
+                mDisplayController.getInfoForDisplay(displayId);
         final int displayRotation;
         if (infoForDisplay != null) {
             displayRotation = infoForDisplay.rotation;
@@ -871,5 +951,19 @@ public final class TaskViewUtils {
                         1, clampToProgress(LINEAR, 0, 0.2f));
             }
         }
+    }
+
+    /** Returns if launching this TaskView will transition to Home Screen */
+    public boolean isLaunchingHome(TaskView taskView) {
+        return isLaunchingDeskWithHomeBehind(taskView)
+                && ((DesktopTaskView) taskView).areAllTasksMinimized();
+    }
+
+    /**
+     * Returns whether launching this is a desktop task with the Home Screen behind the desk.
+     */
+    private boolean isLaunchingDeskWithHomeBehind(TaskView taskView) {
+        return taskView instanceof DesktopTaskView
+                && mDesktopState.shouldShowHomeBehindDesktop(taskView.getDisplayId());
     }
 }

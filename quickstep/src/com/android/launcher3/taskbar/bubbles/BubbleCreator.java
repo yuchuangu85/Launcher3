@@ -19,6 +19,7 @@ package com.android.launcher3.taskbar.bubbles;
 import static android.content.pm.LauncherApps.ShortcutQuery.FLAG_GET_PERSONS_DATA;
 import static android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_CACHED;
 import static android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC;
+import static android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST;
 import static android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED_BY_ANY_LAUNCHER;
 
 import static com.android.launcher3.icons.BaseIconFactory.MODE_WITH_SHADOW;
@@ -112,7 +113,7 @@ public class BubbleCreator {
         Drawable appIcon = null;
         // Prioritize the icon provided in BubbleInfo. This icon is resolved by WMShell
         // (BubbleData) to be the activity-specific icon.
-        if (Flags.useBubbleIconFromActivityInfo() && info.isApp()) {
+        if (info.isApp()) {
             Icon iconFromBubbleInfo = info.getIcon();
             if (iconFromBubbleInfo != null) {
                 appIcon = iconFromBubbleInfo.loadDrawable(context);
@@ -140,6 +141,7 @@ public class BubbleCreator {
                 .query(FLAG_MATCH_DYNAMIC
                         | FLAG_MATCH_PINNED_BY_ANY_LAUNCHER
                         | FLAG_MATCH_CACHED
+                        | FLAG_MATCH_MANIFEST
                         | FLAG_GET_PERSONS_DATA);
         ShortcutInfo shortcutInfo = result.size() > 0 ? result.get(0) : null;
         if (shortcutInfo == null) {

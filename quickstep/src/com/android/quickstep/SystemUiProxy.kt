@@ -20,6 +20,7 @@ import android.app.ActivityManager.RunningTaskInfo
 import android.app.ActivityOptions
 import android.app.ActivityTaskManager.INVALID_TASK_ID
 import android.app.PendingIntent
+import android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -83,13 +84,17 @@ import com.android.systemui.unfold.config.ResourceUnfoldTransitionConfig
 import com.android.systemui.unfold.progress.IUnfoldAnimation
 import com.android.systemui.unfold.progress.IUnfoldTransitionListener
 import com.android.wm.shell.back.IBackAnimation
+import com.android.wm.shell.bubbles.IBubbleRootTaskProvider
 import com.android.wm.shell.bubbles.IBubbles
 import com.android.wm.shell.bubbles.IBubblesListener
 import com.android.wm.shell.common.pip.IPip
 import com.android.wm.shell.common.pip.IPipAnimationListener
 import com.android.wm.shell.desktopmode.IDesktopTaskListener
+import com.android.wm.shell.desktopmode.IMoveToDeskCallback
 import com.android.wm.shell.desktopmode.IMoveToDesktopCallback
+import com.android.wm.shell.desktopmode.MoveToDeskResult
 import com.android.wm.shell.desktopmode.api.IDesktopMode
+import com.android.wm.shell.desktopmode.api.ITaskbarIconPositionLocator
 import com.android.wm.shell.draganddrop.IDragAndDrop
 import com.android.wm.shell.onehanded.IOneHanded
 import com.android.wm.shell.onehanded.IOneHanded.Stub
@@ -107,6 +112,7 @@ import com.android.wm.shell.shared.desktopmode.DesktopModeStatus
 import com.android.wm.shell.shared.desktopmode.DesktopModeTransitionSource
 import com.android.wm.shell.shared.desktopmode.DesktopTaskToFrontReason
 import com.android.wm.shell.shared.split.SplitBounds
+import com.android.wm.shell.shared.split.SplitLaunchRequest
 import com.android.wm.shell.shared.split.SplitScreenConstants.PersistentSnapPosition
 import com.android.wm.shell.splitscreen.ISplitScreen
 import com.android.wm.shell.splitscreen.ISplitScreenListener
@@ -114,7 +120,9 @@ import com.android.wm.shell.splitscreen.ISplitSelectListener
 import com.android.wm.shell.startingsurface.IStartingWindow
 import com.android.wm.shell.startingsurface.IStartingWindowListener
 import java.io.PrintWriter
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executor
+import java.util.function.Consumer
 import javax.inject.Inject
 
 /** Holds the reference to SystemUI. */
@@ -141,8 +149,11 @@ constructor(
     private var unfoldAnimation: IUnfoldAnimation? = null
     private var dragAndDrop: IDragAndDrop? = null
 
-    private val systemUiProxyDeathRecipient =
-        IBinder.DeathRecipient { uiExecutor.execute { clearProxy() } }
+    private var taskbarIconPositionLocator: ITaskbarIconPositionLocator? = null
+
+    private val systemUiProxyDeathRecipient = IBinder.DeathRecipient {
+        uiExecutor.execute { clearProxy() }
+    }
 
     val pipAnimationListeners by lazy {
         OneWayBinderList.forNullableSetter(
@@ -158,6 +169,13 @@ constructor(
             onLastUnregister = { bubbles?.unregisterBubbleListener(it) },
         )
     }
+
+    val bubbleRootTaskProviderListener =
+        OneWayBinderList(
+            mapper = IBubbleRootTaskProvider.Stub::asInterface,
+            onFirstRegister = { bubbles?.registerBubbleRootTaskProvider(it) },
+            onLastUnregister = { bubbles?.unregisterBubbleRootTaskProvider(it) },
+        )
 
     val splitScreenListeners by lazy {
         OneWayBinderList(
@@ -210,7 +228,7 @@ constructor(
     // this to suppress the floating bubbles UI.
     private var hasBubbleBar = false
 
-    private val stateChangeCallbacks: MutableList<Runnable> = ArrayList()
+    private val stateChangeCallbacks = CopyOnWriteArrayList<Runnable>()
 
     private var launcherUnlockAnimationController: ILauncherUnlockAnimationController? = null
     private var launcherActivityClass: String? = null
@@ -255,10 +273,13 @@ constructor(
                     Intent.FILL_IN_COMPONENT or
                     PendingIntent.FLAG_CANCEL_CURRENT,
                 ActivityOptions.makeBasic()
-                    .setPendingIntentCreatorBackgroundActivityStartMode(
-                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
-                    )
-                    .setLaunchDisplayId(displayId)
+                    .apply {
+                        setPendingIntentCreatorBackgroundActivityStartMode(
+                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                        )
+                        setLaunchDisplayId(displayId)
+                        launchWindowingMode = WINDOWING_MODE_FULLSCREEN
+                    }
                     .toBundle(),
             )
         }
@@ -341,10 +362,12 @@ constructor(
         dragAndDrop = IDragAndDrop.Stub.asInterface(params.getBinder(IDragAndDrop.DESCRIPTOR))
         linkToDeath()
         setHasBubbleBar(hasBubbleBar)
+        setTaskbarIconPositionLocator(taskbarIconPositionLocator)
 
         // re-attach the listeners once missing due to setProxy has not been initialized yet.
         pipAnimationListeners.triggerRegisterEvent()
         bubblesListeners.triggerRegisterEvent()
+        bubbleRootTaskProviderListener.triggerRegisterEvent()
         splitScreenListeners.triggerRegisterEvent()
         splitSelectListeners.triggerRegisterEvent()
         startingWindowListeners.triggerRegisterEvent()
@@ -408,14 +431,6 @@ constructor(
             systemUiProxy?.startScreenPinning(taskId)
         }
 
-    fun onOverviewShown(fromHome: Boolean, tag: String = TAG) =
-        executeWithErrorLog(
-            { "Failed call onOverviewShown from: ${(if (fromHome) "home" else "app")}" },
-            tag = tag,
-        ) {
-            systemUiProxy?.onOverviewShownDeprecated(fromHome)
-        }
-
     fun onOverviewShown(displayId: Int, tag: String = TAG) =
         executeWithErrorLog({ "Failed call onOverviewShown in displayId=$displayId" }, tag = tag) {
             systemUiProxy?.onOverviewShown(displayId)
@@ -424,6 +439,14 @@ constructor(
     fun onOverviewHidden(displayId: Int, tag: String = TAG) =
         executeWithErrorLog({ "Failed call onOverviewHidden in displayId=$displayId" }, tag = tag) {
             systemUiProxy?.onOverviewHidden(displayId)
+        }
+
+    fun onCueBarVisibilityChanged(visible: Boolean, tag: String = TAG) =
+        executeWithErrorLog(
+            { "Failed call onCueBarVisibilityChanged: visible=$visible" },
+            tag = tag,
+        ) {
+            systemUiProxy?.onCueBarVisibilityChanged(visible)
         }
 
     @MainThread
@@ -508,6 +531,14 @@ constructor(
             "Failed call notifyRecentsButtonPositionChanged with arg: $bounds"
         }) {
             systemUiProxy?.notifyRecentsButtonPositionChanged(bounds)
+        }
+    }
+
+    fun notifyImeSwitcherButtonPositionChanged(buttonGravity: Int) {
+        executeWithErrorLog({
+            "Failed call notifyImeSwitcherButtonPositionChanged with arg: $buttonGravity"
+        }) {
+            systemUiProxy?.notifyImeSwitcherButtonPositionChanged(buttonGravity)
         }
     }
 
@@ -642,6 +673,13 @@ constructor(
         executeWithErrorLog({ "Failed call setLauncherAppIconSize" }) {
             pip?.setLauncherAppIconSize(iconSizePx)
         }
+
+    fun setTaskbarIconPositionLocator(newTaskbarIconPositionLocator: ITaskbarIconPositionLocator?) {
+        taskbarIconPositionLocator = newTaskbarIconPositionLocator
+        executeWithErrorLog({ "Failed call setTaskbarIconPositionLocator" }) {
+            desktopMode?.setTaskbarIconPositionLocator(taskbarIconPositionLocator)
+        }
+    }
 
     //
     // Bubbles
@@ -791,6 +829,13 @@ constructor(
         }
     }
 
+    /** Tells SysUI to move the bubble to full screen. */
+    fun moveBubbleToFullscreen(key: String) {
+        executeWithErrorLog({ "Failed to call moveBubbleToFullscreen" }) {
+            bubbles?.moveBubbleToFullscreen(key)
+        }
+    }
+
     /** Start multiple tasks in split-screen simultaneously. */
     fun startTasks(
         taskId1: Int,
@@ -813,6 +858,16 @@ constructor(
                 remoteTransition,
                 instanceId,
             )
+        }
+
+    /** Start a split group. */
+    fun startSplitGroup(
+        request: SplitLaunchRequest,
+        remoteTransition: RemoteTransition?,
+        instanceId: InstanceId?,
+    ) =
+        executeWithErrorLog({ "Failed call startSplitGroup" }) {
+            splitScreen?.startSplitGroup(request, remoteTransition, instanceId)
         }
 
     fun startIntentAndTask(
@@ -1226,6 +1281,12 @@ constructor(
             desktopMode?.showDesktopApp(taskId, transition, toFrontReason)
         }
 
+    /** If task with the given id is on the desktop, minimize it */
+    fun minimizeDesktopApp(taskId: Int) =
+        executeWithErrorLog({ "Failed call minimizeDesktopApp" }) {
+            desktopMode?.minimizeDesktopApp(taskId)
+        }
+
     /** Call shell to move to an existing fullscreen task (given by [taskId]) from desktop. */
     @JvmOverloads
     fun moveToFullscreen(
@@ -1255,6 +1316,12 @@ constructor(
             desktopMode?.onSplitSelectAnimationStarted(taskId)
         }
 
+    /** Notify shell that split selection has become active. */
+    fun onSplitSelectionActive(displayId: Int) =
+        executeWithErrorLog({ "Failed call onSplitSelectionActive" }) {
+            desktopMode?.onSplitSelectionActive(displayId)
+        }
+
     /** Call shell to move a task with given `taskId` to desktop */
     fun moveToDesktop(
         taskId: Int,
@@ -1270,6 +1337,26 @@ constructor(
                 object : IMoveToDesktopCallback.Stub() {
                     override fun onTaskMovedToDesktop() {
                         successCallback.run()
+                    }
+                },
+            )
+        }
+
+    /** Call shell to move a task with given `taskId` to specific desk `deskId` */
+    fun moveToDesk(
+        taskId: Int,
+        deskId: Int,
+        transitionSource: DesktopModeTransitionSource?,
+        resultCallback: Consumer<MoveToDeskResult>,
+    ) =
+        executeWithErrorLog({ "Failed call moveToDesk(taskId=$taskId, deskId=$deskId)" }) {
+            desktopMode?.moveToDesk(
+                taskId,
+                deskId,
+                transitionSource,
+                object : IMoveToDeskCallback.Stub() {
+                    override fun onMoveToDeskResult(result: MoveToDeskResult) {
+                        resultCallback.accept(result)
                     }
                 },
             )
@@ -1421,6 +1508,11 @@ constructor(
         QuickStepContract.addInterface(unfoldAnimation, out)
         QuickStepContract.addInterface(dragAndDrop, out)
     }
+
+    fun notifyDoubleTapToSleep(x: Int, y: Int) =
+        executeWithErrorLog({ "Failed call notifyDoubleTapToSleep" }) {
+            systemUiProxy?.notifyDoubleTapToSleep(x, y)
+        }
 
     companion object {
         private const val TAG = "SystemUiProxy"

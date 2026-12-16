@@ -16,23 +16,25 @@
 package com.android.launcher3.taskbar
 
 import android.content.Context
+import android.content.Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
 import android.os.UserHandle
 import android.util.Log
 import androidx.annotation.VisibleForTesting
-import com.android.internal.policy.DesktopModeCompatPolicy
 import com.android.launcher3.BubbleTextView.RunningAppState
 import com.android.launcher3.Flags
 import com.android.launcher3.Flags.enableTaskbarUiThread
+import com.android.launcher3.Flags.showTaskDescriptionIconInTaskbar
+import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
+import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT
 import com.android.launcher3.graphics.ThemeManager
 import com.android.launcher3.graphics.ThemeManager.ThemeChangeListener
+import com.android.launcher3.icons.LauncherIcons
 import com.android.launcher3.model.data.AppPairInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.TaskItemInfo
 import com.android.launcher3.model.data.TaskItemInfo.Companion.isSameItem
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.taskbar.TaskbarControllers.LoggableTaskbarController
-import com.android.launcher3.taskbar.TaskbarPopupController.canPinAppWithContextMenu
-import com.android.launcher3.util.CancellableTask
 import com.android.launcher3.util.Executors.getTaskbarUiThread
 import com.android.launcher3.util.Preconditions
 import com.android.launcher3.util.SafeCloseable
@@ -43,8 +45,10 @@ import com.android.quickstep.util.GroupTask
 import com.android.quickstep.util.SingleTask
 import com.android.quickstep.util.SplitTask
 import com.android.quickstep.util.TaskVisualsChangeListener
+import com.android.quickstep.views.TaskViewType.DESKTOP
 import com.android.systemui.shared.Flags.enableRecentsInTaskbar
 import com.android.systemui.shared.recents.model.Task
+import com.android.wm.shell.recents.IRecentTasksListener
 import com.android.wm.shell.shared.desktopmode.DesktopModeStatus
 import java.io.PrintWriter
 
@@ -53,17 +57,21 @@ import java.io.PrintWriter
  * - When in Fullscreen mode: show the N most recent Tasks
  * - When in Desktop mode: show the currently running (open) Tasks
  */
-class TaskbarRecentAppsController(
+class TaskbarRecentAppsController
+@JvmOverloads
+constructor(
     private val context: Context,
     private val recentsModel: RecentsModel,
     private val themeManager: ThemeManager,
-    private val desktopModeCompatPolicy: DesktopModeCompatPolicy,
+    private val runningTasksFilterFactory: TaskbarRunningTasksFilterFactory,
+    iconFactoryProvider: (Context) -> LauncherIcons = { LauncherIcons.obtain(it) },
 ) : LoggableTaskbarController {
 
     var canShowRunningApps = DesktopModeStatus.canEnterDesktopMode(context)
         @VisibleForTesting
         set(isEnabledFromTest) {
             field = isEnabledFromTest
+            runningTasksFilter = createRunningTasksFilter()
             if (!field && !canShowRecentApps) {
                 if (enableTaskbarUiThread()) {
                     recentTasksChangedListenerClosable?.close()
@@ -73,6 +81,11 @@ class TaskbarRecentAppsController(
                 }
             }
         }
+
+    private var runningTasksFilter: TaskbarRunningTasksFilter = createRunningTasksFilter()
+
+    private fun createRunningTasksFilter() =
+        if (canShowRunningApps) runningTasksFilterFactory.getFilter() else EmptyRunningTasksFilter
 
     // TODO(b/343532825): Add a setting to disable Recents even when the flag is on.
     var canShowRecentApps = enableRecentsInTaskbar()
@@ -104,12 +117,15 @@ class TaskbarRecentAppsController(
     var shownHotseatItems: List<ItemInfo> = emptyList()
         private set
 
+    private val shownHotseatApps: List<ItemInfo>
+        get() = shownHotseatItems.filter { it.itemType == ITEM_TYPE_APPLICATION }
+
     private var allRecentTasks: List<GroupTask> = emptyList()
     private var taskbarRunningTasks: List<GroupTask> = emptyList()
     // Keeps track of the order in which running tasks appear.
     private var orderedRunningTaskIds = emptyList<Int>()
     var shownTasks: List<GroupTask> = emptyList()
-        private set
+        @VisibleForTesting set
 
     val shownTaskIds: List<Int>
         get() = shownTasks.flatMap { shownTask -> shownTask.tasks }.map { it.key.id }
@@ -162,8 +178,9 @@ class TaskbarRecentAppsController(
         if (runningTask != null) {
             return TaskState(RunningAppState.RUNNING, runningTask.key.id)
         }
-        val minimizedTask =
-            appTasks.find { getRunningAppState(it.key.id) == RunningAppState.MINIMIZED }
+        val minimizedTask = appTasks.find {
+            getRunningAppState(it.key.id) == RunningAppState.MINIMIZED
+        }
         if (minimizedTask != null) {
             return TaskState(RunningAppState.MINIMIZED, taskId = minimizedTask.key.id)
         }
@@ -178,6 +195,12 @@ class TaskbarRecentAppsController(
             else -> RunningAppState.NOT_RUNNING
         }
     }
+
+    /** Returns all taskIds related to [itemInfo], including multi-instance tasks. */
+    fun getAssociatedTaskIds(itemInfo: ItemInfo?): List<Int> =
+        getRunningTasksForPackage(itemInfo?.targetPackage, itemInfo?.user?.identifier).map {
+            it.key.id
+        }
 
     /** Returns the single task (i.e., fullscreen) represented by the given [itemInfo]. */
     fun getSingleTask(itemInfo: ItemInfo?): SingleTask? {
@@ -239,7 +262,14 @@ class TaskbarRecentAppsController(
         }
 
     private val recentTasksChangedListener =
-        RecentsModel.RecentTasksChangedListener { reloadRecentTasksIfNeeded() }
+        RecentsModel.RecentTasksChangedListener { updatedFlags ->
+            val flagsToCheck =
+                IRecentTasksListener.FLAG_TASK_ORDER or
+                    IRecentTasksListener.FLAG_TASK_DESCRIPTION_CHANGED
+            if ((updatedFlags and flagsToCheck) != 0) {
+                reloadRecentTasksIfNeeded()
+            }
+        }
 
     private val taskVisualsChangeListener =
         object : TaskVisualsChangeListener {
@@ -248,7 +278,12 @@ class TaskbarRecentAppsController(
                     for (groupTask in shownTasks) {
                         for ((i, task) in groupTask.tasks.withIndex()) {
                             if (task.key.packageName == pkg && task.key.userId == user.identifier) {
-                                fetchIconForTask(groupTask, i, forceUpdate = true)
+                                iconCache.fetchIconForTask(groupTask, i, forceUpdate = true) {
+                                    controllers.taskbarViewController.onTaskUpdated(
+                                        groupTask.tasks[i],
+                                        groupTask,
+                                    )
+                                }
                             }
                         }
                     }
@@ -256,11 +291,10 @@ class TaskbarRecentAppsController(
             }
         }
 
-    private val iconLoadRequests: MutableSet<CancellableTask<*>> = HashSet()
+    private val iconCache =
+        TaskbarRecentAppsIconCache(context, recentsModel.iconCache, iconFactoryProvider)
 
     private var recentTasksChangedListenerClosable: SafeCloseable? = null
-
-    // TODO(b/343291428): add TaskVisualsChangListener as well (for calendar/clock?)
 
     // Used to keep track of the last requested task list ID, so that we do not request to load the
     // tasks again if we have already requested it and the task list has not changed
@@ -285,7 +319,12 @@ class TaskbarRecentAppsController(
             return
 
         if (previousShownTasks.isNotEmpty()) {
-            shownTasks = previousShownTasks
+            shownTasks =
+                if (controllers.taskbarDesktopModeController.shouldShowDesktopTasksInTaskbar()) {
+                    previousShownTasks.filterIsInstance<SingleTask>()
+                } else {
+                    previousShownTasks
+                }
             fetchIcons()
         }
         orderedRunningTaskIds =
@@ -294,8 +333,8 @@ class TaskbarRecentAppsController(
             if (enableTaskbarUiThread()) {
                 recentTasksChangedListenerClosable?.close()
                 recentTasksChangedListenerClosable =
-                    recentsModel.tasksChanges.forEach(getTaskbarUiThread()) {
-                        reloadRecentTasksIfNeeded()
+                    recentsModel.tasksChanges.forEach(getTaskbarUiThread()) { updatedFlags ->
+                        recentTasksChangedListener.onRecentTasksChanged(updatedFlags)
                     }
             } else {
                 recentsModel.registerRecentTasksChangedListener(recentTasksChangedListener)
@@ -333,14 +372,9 @@ class TaskbarRecentAppsController(
         } else {
             recentsModel.unregisterRecentTasksChangedListener(recentTasksChangedListener)
         }
-        cancelIconLoadRequests()
+        iconCache.cancelIconLoadRequests()
         iconShapeDataCloseable?.close()
         themeChangeListener?.let { themeManager.removeChangeListener(it) }
-    }
-
-    private fun cancelIconLoadRequests() {
-        for (it in iconLoadRequests) it.cancel()
-        iconLoadRequests.clear()
     }
 
     /** Called to update hotseatItems, in order to de-dupe them from Recent/Running tasks later. */
@@ -362,6 +396,21 @@ class TaskbarRecentAppsController(
                 .filter { itemInfo -> itemMarkedForDeletion?.isSameItem(itemInfo) != true }
                 .toMutableList()
 
+        if (Flags.enableTaskbarDroppedPinnedAppsInRecents()) {
+            val ignoreCount =
+                controllers.taskbarViewController?.ignorePinnedIconCountForNonDesktop ?: 0
+            if (ignoreCount > 0) {
+                // Truncate off-screen hotseat items so they are not deduped out of recents. Tasks
+                // for dropped hotseat items should be present in the recents section.
+                val numShownHotseatIcons =
+                    controllers.taskbarActivityContext.taskbarSpecsEvaluator.numShownHotseatIcons -
+                        ignoreCount
+                if (shownHotseatItems.size > numShownHotseatIcons) {
+                    shownHotseatItems = shownHotseatItems.take(numShownHotseatIcons)
+                }
+            }
+        }
+
         val showDesktopTasks =
             controllers.taskbarDesktopModeController.shouldShowDesktopTasksInTaskbar()
         if (showDesktopTasks && canShowRunningApps) {
@@ -379,8 +428,28 @@ class TaskbarRecentAppsController(
         return shownHotseatItems.toTypedArray()
     }
 
+    fun getRunningTasksForPackage(packageName: String?, userId: Int?): List<Task> {
+        if (packageName == null || userId == null) return emptyList()
+        return taskbarRunningTasks
+            .flatMap { it.tasks }
+            .filter { task -> task.key.packageName == packageName && task.key.userId == userId }
+    }
+
     fun getRunningTaskWithId(id: Int): Task? {
         return taskbarRunningTasks.flatMap { it.tasks }.find { it.key.id == id }
+    }
+
+    fun getRunningGroupTaskContainingTask(id: Int): GroupTask? {
+        return allRecentTasks.find { it.containsTask(id) }
+    }
+
+    /** Returns the number of distinct running tasks for the given package and user. */
+    fun getRunningTaskCount(packageName: String?, userId: Int): Int {
+        if (packageName == null) return 0
+        return getRunningTasksForPackage(packageName, userId)
+            .map { task -> task.key.id }
+            .distinct()
+            .count()
     }
 
     private fun getOrderedAndWrappedRunningTasks(): List<SingleTask> {
@@ -408,30 +477,7 @@ class TaskbarRecentAppsController(
                     allRecentTasks = tasks
                     val oldRunningTaskdIds = runningTaskIds
                     val oldMinimizedTaskIds = minimizedTaskIds
-                    taskbarRunningTasks =
-                        allRecentTasks.flatMap { group ->
-                            when (group) {
-                                is DesktopTask -> {
-                                    // Apply current filters: remove transparent overlays and map to
-                                    // individual icons
-                                    group.tasks
-                                        .filterNot { task ->
-                                            desktopModeCompatPolicy.isTransparentOverlay(
-                                                task.key.isActivityStackTransparent,
-                                                task.key.numActivities,
-                                                task.key.windowingMode,
-                                            )
-                                        }
-                                        .map { task -> SingleTask(task) }
-                                }
-
-                                // CURRENTLY IGNORED: Preserve current behavior by returning empty
-                                // lists
-                                is SplitTask -> emptyList()
-                                is SingleTask -> emptyList()
-                                else -> emptyList<GroupTask>()
-                            }
-                        }
+                    taskbarRunningTasks = runningTasksFilter.process(allRecentTasks)
                     val runningTasksChanged = oldRunningTaskdIds != runningTaskIds
                     val minimizedTasksChanged = oldMinimizedTaskIds != minimizedTaskIds
 
@@ -479,36 +525,23 @@ class TaskbarRecentAppsController(
     private fun fetchIcons(forceUpdate: Boolean = false) {
         Preconditions.assertTaskbarUiThread()
         if (enableRecentsInTaskbar()) {
-            cancelIconLoadRequests() // Cancel any previous requests.
+            iconCache.cancelIconLoadRequests() // Cancel any previous requests.
         }
 
         for (groupTask in shownTasks) {
             for (i in groupTask.tasks.indices) {
-                fetchIconForTask(groupTask, i, forceUpdate)
-            }
-        }
-    }
-
-    private fun fetchIconForTask(groupTask: GroupTask, index: Int, forceUpdate: Boolean = false) {
-        val task = groupTask.tasks[index]
-        val cancellableTask =
-            recentsModel.iconCache.getBitmapInfoInBackground(task, getTaskbarUiThread()) { bi, d, t
-                ->
-                if (
-                    !forceUpdate &&
-                        bi === groupTask.bitmapInfos[index] &&
-                        d == task.titleDescription &&
-                        t == task.title
-                ) {
-                    return@getBitmapInfoInBackground
+                iconCache.fetchIconForTask(groupTask, i, forceUpdate) {
+                    controllers.taskbarViewController.onTaskUpdated(groupTask.tasks[i], groupTask)
                 }
-                groupTask.bitmapInfos[index] = bi
-                task.titleDescription = d
-                task.title = t
-                controllers.taskbarViewController.onTaskUpdated(task, groupTask)
             }
-        if (cancellableTask != null) {
-            iconLoadRequests.add(cancellableTask)
+            if (
+                groupTask is DesktopTask &&
+                    !controllers.taskbarDesktopModeController.shouldShowDesktopTasksInTaskbar()
+            ) {
+                iconCache.fetchDesktopIcon(groupTask, forceUpdate) { dt ->
+                    controllers.taskbarViewController.onDesktopTaskUpdated(dt)
+                }
+            }
         }
     }
 
@@ -534,56 +567,83 @@ class TaskbarRecentAppsController(
         }
 
         val runningTasks = getOrderedAndWrappedRunningTasks()
+        val hotseatApps = shownHotseatApps
 
         val newShownTasks =
             if (Flags.enableMultiInstanceMenuTaskbar()) {
-                val deduplicatedRunningTasks =
-                    runningTasks.distinctBy { Pair(it.task.key.packageName, it.task.key.userId) }
+                val deduplicatedRunningTasks = runningTasks.distinctBy {
+                    Pair(it.task.key.packageName, it.task.key.userId)
+                }
                 val activityContext = controllers.taskbarActivityContext
-
-                shownTasks
-                    .filter {
-                        it is SingleTask &&
-                            it.task.key.id in deduplicatedRunningTasks.map { it.task.key.id } &&
-                            (!canPinAppWithContextMenu(activityContext) ||
-                                shownHotseatItems.none { hotseatItem ->
-                                    it.containsPackage(
-                                        hotseatItem.targetPackage,
-                                        hotseatItem.user.identifier,
-                                    )
-                                })
-                    }
-                    .toMutableList()
-                    .apply {
-                        addAll(
-                            deduplicatedRunningTasks.filter { currentTask ->
-                                val currentTaskKey = currentTask.task.key
-                                currentTaskKey.id !in shownTaskIds &&
-                                    shownHotseatItems.none { hotseatItem ->
+                if (showTaskDescriptionIconInTaskbar()) {
+                    deduplicatedRunningTasks
+                        .filter { currentTask ->
+                            currentTask is SingleTask &&
+                                deduplicatedRunningTasks.any { task ->
+                                    task.containsTask(currentTask.task.key.id)
+                                } &&
+                                (!activityContext.isTaskbarShowingDesktopTasks ||
+                                    hotseatApps.none { hotseatItem ->
                                         currentTask.containsPackage(
                                             hotseatItem.targetPackage,
                                             hotseatItem.user.identifier,
                                         )
-                                    }
-                            }
-                        )
-                    }
+                                    })
+                        }
+                        .toMutableList()
+                } else {
+                    shownTasks
+                        .filter {
+                            it is SingleTask &&
+                                it.task.key.id in deduplicatedRunningTasks.map { it.task.key.id } &&
+                                (!activityContext.isTaskbarShowingDesktopTasks ||
+                                    hotseatApps.none { hotseatItem ->
+                                        it.containsPackage(
+                                            hotseatItem.targetPackage,
+                                            hotseatItem.user.identifier,
+                                        )
+                                    })
+                        }
+                        .toMutableList()
+                        .apply {
+                            addAll(
+                                deduplicatedRunningTasks.filter { currentTask ->
+                                    val currentTaskKey = currentTask.task.key
+                                    currentTaskKey.id !in shownTaskIds &&
+                                        hotseatApps.none { hotseatItem ->
+                                            currentTask.containsPackage(
+                                                hotseatItem.targetPackage,
+                                                hotseatItem.user.identifier,
+                                            )
+                                        }
+                                }
+                            )
+                        }
+                }
             } else {
-                val taskIds = runningTasks.map { it.task.key.id }
                 val shownHotseatItemTaskIds =
                     shownHotseatItems.mapNotNull { it as? TaskItemInfo }.map { it.taskId }
+                if (showTaskDescriptionIconInTaskbar()) {
+                    runningTasks
+                        .filter { it is SingleTask && it.task.key.id !in shownHotseatItemTaskIds }
+                        .toMutableList()
+                } else {
+                    val taskIds = runningTasks.map { it.task.key.id }
 
-                shownTasks
-                    .filter { it is SingleTask && it.task.key.id in taskIds }
-                    .toMutableList()
-                    .apply {
-                        addAll(
-                            runningTasks.filter { runningTask ->
-                                runningTask.task.key.id !in shownTaskIds
+                    shownTasks
+                        .filter { it is SingleTask && it.task.key.id in taskIds }
+                        .toMutableList()
+                        .apply {
+                            addAll(
+                                runningTasks.filter { runningTask ->
+                                    runningTask.task.key.id !in shownTaskIds
+                                }
+                            )
+                            removeAll {
+                                it is SingleTask && it.task.key.id in shownHotseatItemTaskIds
                             }
-                        )
-                        removeAll { it is SingleTask && it.task.key.id in shownHotseatItemTaskIds }
-                    }
+                        }
+                }
             }
 
         return newShownTasks
@@ -593,32 +653,56 @@ class TaskbarRecentAppsController(
         if (!canShowRecentApps || allRecentTasks.isEmpty()) {
             return emptyList()
         }
-        // Remove the current task.
-        val allRecentTasks = allRecentTasks.subList(0, allRecentTasks.size - 1)
-        var nextShownTasks = dedupeHotseatTasks(allRecentTasks, shownHotseatItems)
-        if (nextShownTasks.size > MAX_RECENT_TASKS) {
-            // Remove any tasks older than MAX_RECENT_TASKS.
-            nextShownTasks =
-                nextShownTasks.subList(nextShownTasks.size - MAX_RECENT_TASKS, nextShownTasks.size)
+        val tasksIncludedInRecents = allRecentTasks.filter {
+            it !is SingleTask ||
+                !it.task.key.isTopActivityTransparent ||
+                it.task.key.baseIntent.flags and FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS == 0
         }
+        // Dedupe tasks with multiple instances, keeping the most recent one, in order to avoid the
+        // ambiguity of having the same icon repeated. Apply this filter to the current task too.
+        var nextShownTasks = takeLatestTaskInstances(tasksIncludedInRecents).dropLast(1)
+        nextShownTasks = dedupeHotseatTasks(nextShownTasks, shownHotseatItems)
+
+        // Desktop tasks are always at the beginning of list, so sort to integrate them.
+        nextShownTasks = nextShownTasks.sortedBy { it.lastActiveTime }
+
+        // Take only the most recent desktop task.
+        val desktops = nextShownTasks.filter { it.taskViewType == DESKTOP }
+        if (desktops.size > 1) {
+            val mostRecentDesktop = desktops.last()
+            nextShownTasks = nextShownTasks.filter {
+                it.taskViewType != DESKTOP || it === mostRecentDesktop
+            }
+        }
+
+        nextShownTasks = nextShownTasks.takeLast(MAX_RECENT_TASKS)
 
         // Reuse matching previous GroupTasks, which may already tag a View and/or have BitmapInfo.
         val prevTasksSet = shownTasks.toSet()
         return nextShownTasks.map { n -> prevTasksSet.find { p -> p == n } ?: n }
     }
 
+    /** Keep only the most recent instance of a task if multiple instances are present. */
+    private fun takeLatestTaskInstances(groupTasks: List<GroupTask>): List<GroupTask> {
+        val lastIndexForInstance =
+            groupTasks.withIndex().associate { (index, groupTask) ->
+                groupTask.tasks.map { it.key.packageName to it.key.userId } to index
+            }
+        val lastIndices = lastIndexForInstance.values.toSet()
+        return groupTasks.filterIndexed { index, _ -> index in lastIndices }
+    }
+
     private fun dedupeHotseatTasks(
         groupTasks: List<GroupTask>,
         shownHotseatItems: List<ItemInfo>,
     ): List<GroupTask> {
-        // TODO: b/393476333 - Check the behavior of the Taskbar recents section when empty desks
-        // become supported.
         return if (Flags.enableMultiInstanceMenuTaskbar()) {
+            val hotseatApps = shownHotseatApps
             groupTasks.filter { groupTask ->
                 // Keep tasks that are group tasks or unique package name/user combinations
                 when (groupTask) {
                     is SingleTask ->
-                        shownHotseatItems.none {
+                        hotseatApps.none {
                             groupTask.containsPackage(it.targetPackage, it.user.identifier)
                         }
                     is SplitTask ->
@@ -634,7 +718,7 @@ class TaskbarRecentAppsController(
                 }
             }
         } else {
-            val hotseatPackages = shownHotseatItems.map { it.targetPackage }
+            val hotseatPackages = shownHotseatApps.map { it.targetPackage }
             groupTasks.filter { groupTask ->
                 when (groupTask) {
                     is SingleTask -> hotseatPackages.none { groupTask.containsPackage(it) }
@@ -652,21 +736,20 @@ class TaskbarRecentAppsController(
     private fun updateHotseatItemsFromRunningTasks(
         groupTasks: List<GroupTask>,
         shownHotseatItems: List<ItemInfo>,
-    ): List<ItemInfo> =
-        shownHotseatItems.map { itemInfo ->
-            if (itemInfo is TaskItemInfo) {
-                itemInfo
-            } else {
-                val foundTask =
-                    groupTasks
-                        .flatMap { it.tasks }
-                        .find { task ->
-                            task.key.packageName == itemInfo.targetPackage &&
-                                task.key.userId == itemInfo.user.identifier
-                        } ?: return@map itemInfo
-                TaskItemInfo(foundTask.key.id, itemInfo as WorkspaceItemInfo)
-            }
+    ): List<ItemInfo> = shownHotseatItems.map { itemInfo ->
+        if (itemInfo is TaskItemInfo || itemInfo.itemType == ITEM_TYPE_DEEP_SHORTCUT) {
+            itemInfo
+        } else {
+            val foundTask =
+                groupTasks
+                    .flatMap { it.tasks }
+                    .find { task ->
+                        task.key.packageName == itemInfo.targetPackage &&
+                            task.key.userId == itemInfo.user.identifier
+                    } ?: return@map itemInfo
+            TaskItemInfo(foundTask.key.id, itemInfo as WorkspaceItemInfo)
         }
+    }
 
     override fun dumpLogs(prefix: String, pw: PrintWriter) {
         pw.println("$prefix TaskbarRecentAppsController:")
@@ -683,9 +766,28 @@ class TaskbarRecentAppsController(
     private val GroupTask.packageNames: List<String>
         get() = tasks.map { task -> task.key.packageName }
 
-    private companion object {
+    companion object {
         private val TAG = "TaskbarRecentAppsController"
 
-        const val MAX_RECENT_TASKS = 2
+        private const val MAX_RECENT_TASKS = 2
+
+        /** Returns all tasks to show in a multi-instance menu for the given [targetPackage]. */
+        fun getMultiInstanceTasks(
+            recentTasks: List<GroupTask>,
+            targetPackage: String?,
+            targetUserId: Int?,
+        ): List<Task> {
+            val isTargetPackageTask: (Task) -> Boolean = { task ->
+                task.key?.packageName == targetPackage && task.key.userId == targetUserId
+            }
+            val desktopTask = recentTasks.filterIsInstance<DesktopTask>().firstOrNull()
+            val packageDesktopTasks =
+                (desktopTask?.tasks ?: emptyList()).filter(isTargetPackageTask)
+            val nonDesktopPackageTasks =
+                recentTasks.flatMap { it.tasks }.filter { isTargetPackageTask(it) }
+
+            // Add tasks from the fetched tasks, deduplicating by task ID
+            return (packageDesktopTasks + nonDesktopPackageTasks).distinctBy { it.key.id }
+        }
     }
 }

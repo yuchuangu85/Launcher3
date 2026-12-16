@@ -58,7 +58,11 @@ data class BottomSheetProfile(
                     // For depth to achieve zoom set to maxWallpaperScale * workspaceContentScale:
                     // TODO(b/420688601) We shouldn't use Interpolator to calculate static variables
                     else -> {
-                        val maxWallpaperScale = res.getFloat(R.dimen.config_wallpaperMaxScale)
+                        val maxWallpaperScale = try {
+                            res.getFloat(R.dimen.config_wallpaperMaxScale)
+                        } catch (_: Resources.NotFoundException) {
+                            0f // Standalone on devices with a differently typed framework resource.
+                        }
                         Utilities.mapToRange(
                             maxWallpaperScale * workspaceProfile.workspaceContentScale,
                             maxWallpaperScale,

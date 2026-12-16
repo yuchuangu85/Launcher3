@@ -17,7 +17,6 @@ package com.android.launcher3.ui
 
 import com.android.launcher3.model.BgDataModel.Callbacks
 import com.android.launcher3.model.IModelWriter
-import com.android.launcher3.model.data.ItemInfo
 
 /**
  * Temporary interface for a component that manages and dispatches UI state notifications.
@@ -32,9 +31,6 @@ interface LauncherUiStateNotifier {
     /** Removes a callback from receiving UI state notifications. */
     fun removeCallback(callback: Callbacks)
 
-    /** Notifies the UI that an item has been modified optimistically. */
-    fun notifyItemModifiedOptimistically(item: ItemInfo)
-
     /** Notifies the UI that the model has changed. */
     fun notifyModelChanged(changeLog: IModelWriter.ChangeLog, owner: Callbacks?)
 }
@@ -44,8 +40,6 @@ class NoOpLauncherUiStateNotifier : LauncherUiStateNotifier {
     override fun addCallback(callback: Callbacks) {}
 
     override fun removeCallback(callback: Callbacks) {}
-
-    override fun notifyItemModifiedOptimistically(item: ItemInfo) {}
 
     override fun notifyModelChanged(changeLog: IModelWriter.ChangeLog, owner: Callbacks?) {}
 }

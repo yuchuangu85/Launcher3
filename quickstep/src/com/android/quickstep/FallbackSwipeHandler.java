@@ -64,7 +64,7 @@ import com.android.launcher3.anim.AnimatedFloat;
 import com.android.launcher3.anim.AnimatorPlaybackController;
 import com.android.launcher3.anim.PendingAnimation;
 import com.android.launcher3.anim.SpringAnimationBuilder;
-import com.android.launcher3.display.DisplayController;
+import com.android.launcher3.statehandlers.DesktopVisibilityController;
 import com.android.launcher3.states.StateAnimationConfig;
 import com.android.launcher3.util.MSDLPlayerWrapper;
 import com.android.launcher3.util.ObjectWrapper;
@@ -120,7 +120,9 @@ public class FallbackSwipeHandler extends
             boolean continuingLastGesture,
             InputConsumerController inputConsumer,
             MSDLPlayerWrapper msdlPlayerWrapper,
-            int displayId) {
+            int displayId,
+            DesktopVisibilityController desktopVisibilityController,
+            TaskViewUtils taskViewUtils) {
         super(context,
                 taskAnimationManager,
                 deviceState,
@@ -129,7 +131,9 @@ public class FallbackSwipeHandler extends
                 continuingLastGesture,
                 inputConsumer,
                 msdlPlayerWrapper,
-                displayId);
+                displayId,
+                desktopVisibilityController,
+                taskViewUtils);
 
         mRunningOverHome = mGestureState.getRunningTask() != null
                 && mGestureState.getRunningTask().isHomeTask();
@@ -296,9 +300,10 @@ public class FallbackSwipeHandler extends
             super.notifyGestureAnimationStartToRecents();
             return;
         }
-        if ((DisplayController.getNavigationMode(mContext).hasGestures
-                || mGestureState.isTrackpadGesture())
-                && mRecentsView != null) {
+        if (mRecentsView != null
+                && (mDesktopVisibilityController.isInDesktopMode(mGestureState.getDisplayId())
+                || !mGestureState.isHandlingAtomicEvent())
+        ) {
             mRecentsView.onGestureAnimationStartOnHome(
                     mGestureState.getRunningTask().getPlaceholderGroupedTaskInfo(
                             /* splitTaskIds = */ null));

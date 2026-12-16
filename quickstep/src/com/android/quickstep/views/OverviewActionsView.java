@@ -24,7 +24,6 @@ import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.View.OnClickListener;
-import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
@@ -34,18 +33,16 @@ import androidx.annotation.Nullable;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Insettable;
 import com.android.launcher3.R;
-import com.android.launcher3.anim.AnimatedFloat;
 import com.android.launcher3.display.DisplayController;
+import com.android.launcher3.util.MultiPropertyFactory;
 import com.android.launcher3.util.MultiValueAlpha;
 import com.android.launcher3.util.NavigationMode;
 import com.android.quickstep.TaskOverlayFactory.OverlayUICallbacks;
 import com.android.quickstep.util.LayoutUtils;
-import com.android.wm.shell.shared.TypefaceUtils;
-import com.android.wm.shell.shared.TypefaceUtils.FontFamily;
+import com.android.quickstep.util.RecentsOrientedState;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
-import java.util.Arrays;
 
 /**
  * View for showing action buttons in Overview
@@ -122,42 +119,19 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
     private static final int INDEX_SHARE_TARGET_ALPHA = 4;
     private static final int INDEX_SCROLL_ALPHA = 5;
     private static final int INDEX_GROUPED_ALPHA = 6;
-    private static final int INDEX_3P_LAUNCHER = 7;
-    private static final int NUM_ALPHAS = 8;
+    private static final int NUM_ALPHAS = 7;
 
-    public @interface SplitButtonHiddenFlags { }
-    public static final int FLAG_SMALL_SCREEN_HIDE_SPLIT = 1 << 0;
-
-    /**
-     * Holds an AnimatedFloat for each alpha property, used to set or animate alpha values in
-     * {@link #mMultiValueAlphas}.
-     */
-    private final AnimatedFloat[] mAlphaProperties = new AnimatedFloat[NUM_ALPHAS];
-
-    /** Holds MultiValueAlpha values for all actions bars */
-    private final MultiValueAlpha[] mMultiValueAlphas = new MultiValueAlpha[2];
-    /** Index used for single-task actions in the mMultiValueAlphas array */
-    private static final int ACTIONS_ALPHAS = 0;
-    /** Index used for grouped-task actions in the mMultiValueAlphas array */
-    private static final int GROUP_ACTIONS_ALPHAS = 1;
+    /** Holds MultiValueAlpha values */
+    private MultiValueAlpha mMultiValueAlpha;
 
     /** Container for the action buttons below a focused, non-split Overview tile. */
     protected LinearLayout mActionButtons;
-    private Button mSplitButton;
-    /**
-     * The "save app pair" button. Currently this is the only button that is not contained in
-     * mActionButtons, since it is the sole button that appears for a grouped task.
-     */
-    private Button mSaveAppPairButton;
 
     @ActionsHiddenFlags
     private int mHiddenFlags;
 
     @ActionsDisabledFlags
     protected int mDisabledFlags;
-
-    @SplitButtonHiddenFlags
-    private int mSplitButtonHiddenFlags;
 
     @Nullable
     protected T mCallbacks;
@@ -166,7 +140,6 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
     protected DeviceProfile mDp;
     private final Rect mTaskSize = new Rect();
     private boolean mIsGroupedTask = false;
-    private boolean mCanSaveAppPair = false;
 
     public OverviewActionsView(Context context) {
         this(context, null);
@@ -187,32 +160,15 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         // These will take up the same space on the screen and alternate visibility as needed.
         // Currently, the only grouped task action is "save app pairs".
         mActionButtons = findViewById(R.id.action_buttons);
-        mSaveAppPairButton = findViewById(R.id.action_save_app_pair);
-        TypefaceUtils.setTypeface(mSaveAppPairButton, FontFamily.GSF_LABEL_LARGE);
         // Initialize a list to hold alphas for mActionButtons and any group action buttons.
-        mMultiValueAlphas[ACTIONS_ALPHAS] = new MultiValueAlpha(mActionButtons, NUM_ALPHAS);
-        mMultiValueAlphas[GROUP_ACTIONS_ALPHAS] =
-                new MultiValueAlpha(mSaveAppPairButton, NUM_ALPHAS);
-        Arrays.stream(mMultiValueAlphas).forEach(a -> a.setUpdateVisibility(true));
-        // To control alpha simultaneously on mActionButtons and any group action buttons, we set up
-        // an AnimatedFloat for each alpha property.
-        for (int i = 0; i < NUM_ALPHAS; i++) {
-            final int index = i;
-            mAlphaProperties[index] = new AnimatedFloat(() -> {
-                for (MultiValueAlpha multiValueAlpha : mMultiValueAlphas) {
-                    multiValueAlpha.get(index).setValue(mAlphaProperties[index].value);
-                }
-            }, 1f /* initialValue */);
-        }
+        mMultiValueAlpha = new MultiValueAlpha(mActionButtons, NUM_ALPHAS);
+        mMultiValueAlpha.setUpdateVisibility(true);
 
         // The screenshot button is implemented as a Button in launcher3 and NexusLauncher, but is
         // an ImageButton in go launcher (does not share a common class with Button). Take care when
         // casting this.
         View screenshotButton = findViewById(R.id.action_screenshot);
         screenshotButton.setOnClickListener(this);
-        mSplitButton = findViewById(R.id.action_split);
-        mSplitButton.setOnClickListener(this);
-        mSaveAppPairButton.setOnClickListener(this);
     }
 
     /**
@@ -232,10 +188,6 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         int id = view.getId();
         if (id == R.id.action_screenshot) {
             mCallbacks.onScreenshot();
-        } else if (id == R.id.action_split) {
-            mCallbacks.onSplit();
-        } else if (id == R.id.action_save_app_pair) {
-            mCallbacks.onSaveAppPair();
         }
     }
 
@@ -259,7 +211,7 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
             mHiddenFlags &= ~visibilityFlags;
         }
         boolean isHidden = mHiddenFlags != 0;
-        mAlphaProperties[INDEX_HIDDEN_FLAGS_ALPHA].updateValue(isHidden ? 0 : 1);
+        mMultiValueAlpha.get(INDEX_HIDDEN_FLAGS_ALPHA).setValue(isHidden ? 0 : 1);
     }
 
     /**
@@ -284,103 +236,40 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
      * Updates a batch of flags to hide and show actions buttons when a grouped task (split screen)
      * is focused.
      * @param isGroupedTask True if the focused task is a grouped task.
-     * @param canSaveAppPair True if the focused task is a grouped task and can be saved as an app
-     *                      pair.
      */
-    public void updateForGroupedTask(boolean isGroupedTask, boolean canSaveAppPair) {
-        Log.d(TAG, "updateForGroupedTask() called with: isGroupedTask = [" + isGroupedTask
-                + "], canSaveAppPair = [" + canSaveAppPair + "]");
+    public void updateForGroupedTask(boolean isGroupedTask) {
+        Log.d(TAG, "updateForGroupedTask() called with: isGroupedTask = [" + isGroupedTask + "]");
         mIsGroupedTask = isGroupedTask;
-        mCanSaveAppPair = canSaveAppPair;
-        updateActionButtonsVisibility();
+        boolean showActions = !mIsGroupedTask;
+        Log.d(TAG, "updateActionButtonsVisibility() called: showActions = [" + showActions + "]");
+        mMultiValueAlpha.get(INDEX_GROUPED_ALPHA).setValue(showActions ? 1 : 0);
     }
 
-    /**
-     * Updates a batch of flags to hide and show actions buttons for tablet/non tablet case.
-     */
-    private void updateForIsTablet() {
-        assert mDp != null;
-        // Update flags to see if split button should be hidden.
-        updateSplitButtonHiddenFlags(FLAG_SMALL_SCREEN_HIDE_SPLIT,
-                !mDp.getDeviceProperties().isLargeScreen());
-        updateActionButtonsVisibility();
+    public MultiPropertyFactory<View>.MultiProperty getContentAlpha() {
+        return mMultiValueAlpha.get(INDEX_CONTENT_ALPHA);
     }
 
-    private void updateActionButtonsVisibility() {
-        if (mDp == null) {
-            return;
-        }
-        boolean showSingleTaskActions = !mIsGroupedTask;
-        boolean showGroupActions = mIsGroupedTask && mDp.getDeviceProperties().isLargeScreen()
-                && mCanSaveAppPair;
-        Log.d(TAG, "updateActionButtonsVisibility() called: showSingleTaskActions = ["
-                + showSingleTaskActions + "], showGroupActions = [" + showGroupActions + "]");
-        getActionsAlphas().get(INDEX_GROUPED_ALPHA).setValue(showSingleTaskActions ? 1 : 0);
-        getGroupActionsAlphas().get(INDEX_GROUPED_ALPHA).setValue(showGroupActions ? 1 : 0);
+    public MultiPropertyFactory<View>.MultiProperty getVisibilityAlpha() {
+        return mMultiValueAlpha.get(INDEX_VISIBILITY_ALPHA);
     }
 
-    /**
-     * Updates flags to hide and show actions buttons for 1p/3p launchers.
-     */
-    public void updateFor3pLauncher(boolean is3pLauncher) {
-        getGroupActionsAlphas().get(INDEX_3P_LAUNCHER).setValue(is3pLauncher ? 0 : 1);
+    public MultiPropertyFactory<View>.MultiProperty getFullscreenAlpha() {
+        return mMultiValueAlpha.get(INDEX_FULLSCREEN_ALPHA);
     }
 
-    private MultiValueAlpha getActionsAlphas() {
-        return mMultiValueAlphas[ACTIONS_ALPHAS];
+    public MultiPropertyFactory<View>.MultiProperty getShareTargetAlpha() {
+        return mMultiValueAlpha.get(INDEX_SHARE_TARGET_ALPHA);
     }
 
-    private MultiValueAlpha getGroupActionsAlphas() {
-        return mMultiValueAlphas[GROUP_ACTIONS_ALPHAS];
-    }
-
-    /**
-     * Updates the proper flags to indicate whether the "Split screen" button should be hidden.
-     *
-     * @param flag   The flag to update.
-     * @param enable Whether to enable the hidden flag: True will cause view to be hidden.
-     */
-    void updateSplitButtonHiddenFlags(@SplitButtonHiddenFlags int flag,
-            boolean enable) {
-        if (mSplitButton == null) return;
-        if (enable) {
-            mSplitButtonHiddenFlags |= flag;
-        } else {
-            mSplitButtonHiddenFlags &= ~flag;
-        }
-        int desiredVisibility = mSplitButtonHiddenFlags == 0 ? VISIBLE : GONE;
-        if (mSplitButton.getVisibility() != desiredVisibility) {
-            mSplitButton.setVisibility(desiredVisibility);
-            mActionButtons.requestLayout();
-        }
-    }
-
-    public AnimatedFloat getContentAlpha() {
-        return mAlphaProperties[INDEX_CONTENT_ALPHA];
-    }
-
-    public AnimatedFloat getVisibilityAlpha() {
-        return mAlphaProperties[INDEX_VISIBILITY_ALPHA];
-    }
-
-    public AnimatedFloat getFullscreenAlpha() {
-        return mAlphaProperties[INDEX_FULLSCREEN_ALPHA];
-    }
-
-    public AnimatedFloat getShareTargetAlpha() {
-        return mAlphaProperties[INDEX_SHARE_TARGET_ALPHA];
-    }
-
-    public AnimatedFloat getIndexScrollAlpha() {
-        return mAlphaProperties[INDEX_SCROLL_ALPHA];
+    public MultiPropertyFactory<View>.MultiProperty getIndexScrollAlpha() {
+        return mMultiValueAlpha.get(INDEX_SCROLL_ALPHA);
     }
 
     /**
      * Returns the visibility of the overview actions buttons.
      */
     public boolean areActionsButtonsVisible() {
-        return mActionButtons.getVisibility() == View.VISIBLE
-                || mSaveAppPairButton.getVisibility() == View.VISIBLE;
+        return mActionButtons.getVisibility() == View.VISIBLE;
     }
 
     /**
@@ -394,7 +283,6 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
     /** Updates vertical margins for different navigation mode or configuration changes. */
     public void updateVerticalMargin(NavigationMode mode) {
         updateActionBarPosition(mActionButtons);
-        updateActionBarPosition(mSaveAppPairButton);
     }
 
     /** Positions actions buttons according to device settings and insets. */
@@ -407,6 +295,10 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         actionParams.setMargins(
                 actionParams.leftMargin, mDp.getOverviewProfile().getActionsTopMarginPx(),
                 actionParams.rightMargin, getBottomMargin());
+    }
+
+    public void updateOrientationState(RecentsOrientedState orientedState) {
+        // Implemented in Launcher Go
     }
 
     private int getBottomMargin() {
@@ -435,19 +327,6 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         mDp = dp;
         mTaskSize.set(taskSize);
         updateVerticalMargin(DisplayController.getNavigationMode(getContext()));
-        updateForIsTablet();
-
         requestLayout();
-
-        int splitIconRes = dp.getSysuiProfile().isLeftRightSplit()
-                ? R.drawable.ic_split_horizontal
-                : R.drawable.ic_split_vertical;
-        mSplitButton.setCompoundDrawablesRelativeWithIntrinsicBounds(splitIconRes, 0, 0, 0);
-
-        int appPairIconRes = dp.getSysuiProfile().isLeftRightSplit()
-                ? R.drawable.ic_save_app_pair_left_right
-                : R.drawable.ic_save_app_pair_up_down;
-        mSaveAppPairButton.setCompoundDrawablesRelativeWithIntrinsicBounds(
-                appPairIconRes, 0, 0, 0);
     }
 }

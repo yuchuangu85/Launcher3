@@ -72,6 +72,8 @@ interface TaskbarManager {
 
     fun toggleTaskbarStash()
 
+    fun closeSystemDialogs(displayId: Int)
+
     fun getStashedHandleViewController(): StashedHandleViewControllerProxy?
 
     fun getPrimaryDisplayUiControllerStream(): ListenableStream<TaskbarUIController>
@@ -81,6 +83,8 @@ interface TaskbarManager {
     fun getTaskbarInteractor(displayId: Int): TaskbarInteractor?
 
     fun getTaskbarForDisplay(displayId: Int): TaskbarActivityContext?
+
+    fun getWeakTaskbarProvider(): TaskbarIconPositionLocator.TaskbarProvider?
 
     fun updateStashControllerLauncherStateFlag(displayId: Int, isVisible: Boolean)
 
@@ -101,6 +105,8 @@ interface TaskbarManager {
     @VisibleForTesting fun removeAllBubbles()
 
     @VisibleForTesting fun unstashTaskbarIfStashed(): Boolean
+
+    @VisibleForTesting fun unstashTaskbarIfStashed(displayId: Int): Boolean
 
     @VisibleForTesting fun enableBlockingTimeoutDuringTests(enableBlockingTimeout: Boolean)
 

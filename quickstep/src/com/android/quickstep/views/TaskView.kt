@@ -50,7 +50,7 @@ import com.android.app.animation.Interpolators
 import com.android.app.tracing.traceSection
 import com.android.internal.jank.Cuj.CUJ_LAUNCHER_APP_LAUNCH_FROM_RECENTS
 import com.android.launcher3.AbstractFloatingView
-import com.android.launcher3.Flags.enableRefactorDigitalWellbeingToast
+import com.android.launcher3.Flags.enableImprovedRecentsLifecycle
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
 import com.android.launcher3.Utilities.getTrimmedStackTrace
@@ -62,6 +62,7 @@ import com.android.launcher3.logging.StatsLogManager.LauncherEvent
 import com.android.launcher3.model.data.TaskViewItemInfo
 import com.android.launcher3.testing.TestLogging
 import com.android.launcher3.testing.shared.TestProtocol
+import com.android.launcher3.touch.TransformingTouchDelegate
 import com.android.launcher3.util.Executors
 import com.android.launcher3.util.KFloatProperty
 import com.android.launcher3.util.MultiPropertyDelegate
@@ -72,7 +73,6 @@ import com.android.launcher3.util.SplitConfigurationOptions
 import com.android.launcher3.util.SplitConfigurationOptions.STAGE_POSITION_UNDEFINED
 import com.android.launcher3.util.SplitConfigurationOptions.StagePosition
 import com.android.launcher3.util.TraceHelper
-import com.android.launcher3.util.TransformingTouchDelegate
 import com.android.launcher3.util.ViewPool
 import com.android.launcher3.util.rects.set
 import com.android.quickstep.FullscreenDrawParams
@@ -80,6 +80,7 @@ import com.android.quickstep.RemoteAnimationTargets
 import com.android.quickstep.RemoteTargetGluer.RemoteTargetHandle
 import com.android.quickstep.TaskOverlayFactory
 import com.android.quickstep.TaskViewUtils
+import com.android.quickstep.orientation.PortraitPagedViewHandler
 import com.android.quickstep.orientation.RecentsPagedOrientationHandler
 import com.android.quickstep.recents.domain.usecase.ThumbnailPosition
 import com.android.quickstep.recents.ui.mapper.TaskUiStateMapper
@@ -110,6 +111,7 @@ import com.android.quickstep.views.RecentsView.UNBOUND_TASK_VIEW_ID
 import com.android.systemui.shared.recents.model.Task
 import com.android.systemui.shared.system.ActivityManagerWrapper
 import com.android.systemui.shared.system.InteractionJankMonitorWrapper
+import com.android.window.flags.Flags.enableRectMaximizedWindows
 import com.android.wm.shell.shared.split.SplitScreenConstants
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
@@ -130,9 +132,12 @@ constructor(
     focusBorderAnimator: BorderAnimator? = null,
     hoverBorderAnimator: BorderAnimator? = null,
     val type: TaskViewType = TaskViewType.SINGLE,
-    protected val thumbnailFullscreenParams: FullscreenDrawParams = FullscreenDrawParams(context),
-) : FrameLayout(context, attrs), ViewPool.Reusable {
-    var groupTask: GroupTask? = null
+    thumbnailFullscreenParams: FullscreenDrawParams = FullscreenDrawParams(context),
+) : FrameLayout(context, attrs), TaskViewLifecycle, ViewPool.Reusable {
+    protected var boundGroupTask: GroupTask? = null
+    /** Returns the current state of Task representing this [TaskView]. */
+    open val groupTask: GroupTask?
+        get() = boundGroupTask
 
     val taskIds: IntArray
         /** Returns a copy of integer array containing taskIds of all tasks in the TaskView. */
@@ -170,8 +175,21 @@ constructor(
     val recentsView: RecentsView<*, *>?
         get() = parent as? RecentsView<*, *>
 
-    val pagedOrientationHandler: RecentsPagedOrientationHandler
-        get() = orientedState.orientationHandler
+    private var _pagedOrientationHandler: RecentsPagedOrientationHandler =
+        PortraitPagedViewHandler()
+    var pagedOrientationHandler: RecentsPagedOrientationHandler
+        get() =
+            if (enableImprovedRecentsLifecycle()) {
+                _pagedOrientationHandler
+            } else {
+                orientedState.orientationHandler
+            }
+        set(value) {
+            if (!enableImprovedRecentsLifecycle() || _pagedOrientationHandler != value) {
+                _pagedOrientationHandler = value
+                onPagedOrientationHandlerChanged(value)
+            }
+        }
 
     val firstTaskContainer: TaskContainer?
         get() = taskContainers.firstOrNull()
@@ -182,6 +200,15 @@ constructor(
 
     val isOnGridBottomRow: Boolean
         get() = recentsView?.isOnGridBottomRow(this) == true
+
+    private val _thumbnailFullscreenParams = thumbnailFullscreenParams
+    protected val thumbnailFullscreenParams: FullscreenDrawParams
+        get() {
+            check(!enableRectMaximizedWindows()) {
+                "thumbnailFullscreenParams shouldn't be used with enableRectMaximizedWindows on."
+            }
+            return _thumbnailFullscreenParams
+        }
 
     /**
      * A [TaskViewItemInfo] of this TaskView. The [firstTaskContainer] will be used to get some
@@ -312,7 +339,7 @@ constructor(
     lateinit var taskContainers: List<TaskContainer>
         protected set
 
-    lateinit var orientedState: RecentsOrientedState
+    @Deprecated("Use pagedOrientationHandler") lateinit var orientedState: RecentsOrientedState
     lateinit var taskOverlayFactory: TaskOverlayFactory
 
     var taskViewId = UNBOUND_TASK_VIEW_ID
@@ -492,6 +519,13 @@ constructor(
             applyTranslationY()
         }
 
+    // Dynamic scale offset computed during scrolling or flinging in overview
+    var curveScale = 1f
+        set(value) {
+            field = value
+            applyScale()
+        }
+
     private val taskViewAlpha = MultiValueAlpha(this, Alpha.entries.size)
     protected var stableAlpha by MultiPropertyDelegate(taskViewAlpha, Alpha.Stable)
     var attachAlpha by MultiPropertyDelegate(taskViewAlpha, Alpha.Attach)
@@ -516,24 +550,24 @@ constructor(
             field = value
             // Set the animation correctly in case it misses the hover/focus event during state
             // transition
-            hoverBorderAnimator.setBorderVisibility(visible = field && isHovered, animated = true)
-            focusBorderAnimator.setBorderVisibility(visible = field && isFocused, animated = true)
+            hoverBorderAnimator.setBorderVisibility(visible = field && isHovered, animated = false)
+            focusBorderAnimator.setBorderVisibility(visible = field && isFocused, animated = false)
+            setTaskDismissButtonVisibility(visible = field && isHovered)
+
+            taskContentViews.forEach { taskContentView -> taskContentView.borderEnabled = value }
         }
 
     /**
      * Used to cache the hover border state so we don't repeatedly call the border animator with
      * every hover event when the user hasn't crossed the threshold of the [thumbnailBounds].
      */
-    private var hoverBorderVisible = false
+    protected var hoverBorderVisible = false
         set(value) {
             if (field == value) {
                 return
             }
             field = value
-            Log.d(
-                TAG,
-                "${taskIds.contentToString()} - setting border animator visibility to: $field",
-            )
+            Log.d(TAG, "setting border animator visibility to: $field - $groupTask")
             hoverBorderAnimator.setBorderVisibility(visible = field, animated = true)
         }
 
@@ -561,18 +595,19 @@ constructor(
         )
     private var settledProgressFullscreen by
         MultiPropertyDelegate(settledProgressPropertyFactory, SettledProgress.Fullscreen)
-    private var settledProgressGesture by
+    internal var settledProgressGesture by
         MultiPropertyDelegate(settledProgressPropertyFactory, SettledProgress.Gesture)
     private var settledProgressDismiss by
         MultiPropertyDelegate(settledProgressPropertyFactory, SettledProgress.Dismiss)
 
     @Inject lateinit var viewModel: TaskViewModel
+    @Inject lateinit var taskViewUtils: TaskViewUtils
     @Inject
     @LightweightBackground(LightweightBackgroundPriority.UI)
     lateinit var lightweightBackgroundDispatcher: CoroutineDispatcher
     @Inject @Ui lateinit var mainDispatcher: CoroutineDispatcher
     @Inject lateinit var coroutineScope: CoroutineScope
-    private val coroutineJobs = mutableListOf<Job>()
+    protected val coroutineJobs = mutableListOf<Job>()
     private var taskDismissButton: FrameLayout? = null
     private var taskDismissButtonAnimator: ObjectAnimator? = null
     private var taskDismissButtonEnabled: Boolean = false
@@ -595,7 +630,11 @@ constructor(
 
     override fun onConfigurationChanged(p0: Configuration?) {
         super.onConfigurationChanged(p0)
-        thumbnailFullscreenParams.updateCornerRadius(context)
+        if (enableRectMaximizedWindows()) {
+            taskContainers.forEach { it.fullscreenDrawParams.updateCornerRadius(context) }
+        } else {
+            thumbnailFullscreenParams.updateCornerRadius(context)
+        }
     }
 
     @VisibleForTesting(otherwise = VisibleForTesting.PROTECTED)
@@ -616,14 +655,14 @@ constructor(
                 MotionEvent.ACTION_HOVER_ENTER -> {
                     getThumbnailBounds(thumbnailBounds)
                     hoverBorderVisible = event.isWithinThumbnailBounds()
-                    showTaskDismissButton()
+                    setTaskDismissButtonVisibility(true)
                 }
                 MotionEvent.ACTION_HOVER_MOVE ->
                     hoverBorderVisible = event.isWithinThumbnailBounds()
                 MotionEvent.ACTION_HOVER_EXIT -> {
                     hoverBorderVisible = false
                     if (taskDismissButton?.isHovered == false) {
-                        hideTaskDismissButton()
+                        setTaskDismissButtonVisibility(false)
                     }
                 }
                 else -> {}
@@ -634,6 +673,10 @@ constructor(
 
     open fun initialiseInjectables(component: ActivityContextComponent) {
         component.inject(this)
+    }
+
+    private fun setTaskDismissButtonVisibility(visible: Boolean) {
+        if (visible) showTaskDismissButton() else hideTaskDismissButton()
     }
 
     private fun showTaskDismissButton() {
@@ -740,27 +783,7 @@ constructor(
     }
 
     override fun onRecycle() {
-        isBeingDraggedForDismissal = false
-        isBeingDismissed = false
-        resetPersistentViewTransforms()
-
-        groupTask = null
-        viewModel.unbind()
-        attachAlpha = 1f
-        splitAlpha = 1f
-        splitSplashAlpha = 0f
-        modalAlpha = 1f
-        modalScale = 1f
-        modalPivot = null
-        taskThumbnailSplashAlpha = 0f
-        borderEnabled = false
-        hoverBorderVisible = false
-        taskViewId = UNBOUND_TASK_VIEW_ID
-        // TODO(b/390583187): Clean the components UI State when TaskView is recycled.
-        taskContainers.forEach { it.destroy() }
-
-        getTaskIcons().forEach { (icon, _) -> icon.reset() }
-        recycleTaskDismissButton()
+        onUnbind()
     }
 
     private fun recycleTaskDismissButton() {
@@ -796,11 +819,7 @@ constructor(
 
                 // Add DWB accessibility action at the end of the list
                 taskContainers.forEach {
-                    if (enableRefactorDigitalWellbeingToast()) {
-                        it.taskContentView.getSupportedAccessibilityActions().forEach(::addAction)
-                    } else {
-                        it.digitalWellBeingToast?.getDWBAccessibilityAction()?.let(::addAction)
-                    }
+                    it.taskContentView.getSupportedAccessibilityActions().forEach(::addAction)
                 }
             }
 
@@ -822,16 +841,9 @@ constructor(
     override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
         // TODO(b/343708271): Add support for multiple tasks per action.
         taskContainers.forEach {
-            if (enableRefactorDigitalWellbeingToast()) {
-                if (it.taskContentView.handleAccessibilityAction(action)) {
-                    return true
-                }
-            } else {
-                if (it.digitalWellBeingToast?.handleAccessibilityAction(action) == true) {
-                    return true
-                }
+            if (it.taskContentView.handleAccessibilityAction(action)) {
+                return true
             }
-
             taskOverlayFactory.getEnabledShortcuts(this, it).forEach { shortcut ->
                 if (shortcut.hasHandlerForAction(action)) {
                     shortcut.onClick(this)
@@ -861,27 +873,9 @@ constructor(
                 layoutResource = R.layout.task_content_view
             }
             ?.inflate()
-
-        if (!enableRefactorDigitalWellbeingToast()) {
-            findViewById<ViewStub>(R.id.digital_wellbeing_toast)
-                ?.apply { layoutResource = R.layout.digital_wellbeing_toast }
-                ?.inflate()
-        }
     }
 
-    override fun onAttachedToWindow() =
-        traceSection("TaskView.onAttachedToWindow") {
-            super.onAttachedToWindow()
-            // TaskView binds the ViewModel during onBind, and unbinds it in onRecycle. So it
-            // should start listening here.
-            // TV Lifecycle: onBind -> onAttachedToWindow -> onDetachFromWindow -> onRecycle
-            coroutineJobs +=
-                coroutineScope.launch(mainDispatcher) {
-                    viewModel.state.collectLatest(::updateTaskViewState)
-                }
-        }
-
-    private fun updateTaskViewState(state: TaskTileUiState) =
+    protected open fun updateTaskViewState(state: TaskTileUiState) =
         traceSection("TaskView.updateTaskViewState") {
             sysUiStatusNavFlags = state.sysUiStatusNavFlags
 
@@ -897,7 +891,7 @@ constructor(
                     state = containerState,
                     hasHeader = shouldHaveHeader,
                     canShowAppTimer = shouldShowAppTimer,
-                    clickCloseListener =
+                    onClickClose =
                         if (shouldHaveHeader) {
                             {
                                 // Update the layout UI to remove this task from the layout grid,
@@ -921,39 +915,31 @@ constructor(
                         it.updateDisabledFlags(DISABLED_ROTATED, thumbnailPosition.isRotated)
                         it.updateDisabledFlags(
                             DISABLED_NO_THUMBNAIL,
-                            state.tasks.any { taskData ->
-                                (taskData as? TaskData.Data)?.thumbnailData?.thumbnail == null
+                            state.tasks.any {
+                                it !is TaskData.Data || it.shouldDisableActionsForNoThumbnail
                             },
                         )
                     }
                 }
 
                 setIconState(container, containerState)
-                if (
-                    containerState is TaskData &&
-                        container.digitalWellBeingToast?.isDestroyed == false &&
-                        container.task.titleDescription != null
-                ) {
-                    container.digitalWellBeingToast.initialize()
-                }
-
-                val dismissTaskViewOnClick: (View) -> Unit = {
-                    recentsView?.dismissTaskView(container.taskView, /* removeTask= */ true)
-                }
-                setTaskDismissButtonState(
-                    TaskUiStateMapper.toTaskDismissButtonState(
-                        (type == TaskViewType.DESKTOP),
-                        dismissTaskViewOnClick,
-                    )
-                )
             }
+            val dismissTaskViewOnClick: () -> Unit = {
+                recentsView?.dismissTaskView(this, /* removeTask= */ true)
+            }
+            setTaskDismissButtonState(
+                TaskUiStateMapper.toTaskDismissButtonState(
+                    canDimissTask = state.canDismissTask,
+                    onClickClose = dismissTaskViewOnClick,
+                )
+            )
         }
 
     private fun setTaskDismissButtonState(state: TaskDismissButtonState) {
         when (state) {
             is TaskDismissButtonState.Enabled -> {
                 taskDismissButtonEnabled = true
-                taskDismissButton?.setOnClickListener(state.clickCloseListener)
+                taskDismissButton?.setOnClickListener { state.onClickClose() }
             }
             is TaskDismissButtonState.Disabled -> {
                 taskDismissButtonEnabled = false
@@ -1014,11 +1000,33 @@ constructor(
             return thumbnailPosition
         }
 
-    override fun onDetachedFromWindow() =
-        traceSection("TaskView.onDetachedFromWindow") {
-            super.onDetachedFromWindow()
-            cancelJobs()
+    override fun onAttachedToWindow() {
+        if (enableImprovedRecentsLifecycle()) {
+            super.onAttachedToWindow()
+        } else {
+            traceSection("TaskView.onAttachedToWindow") {
+                super.onAttachedToWindow()
+                // TaskView binds the ViewModel during onBind, and unbinds it in onRecycle. So it
+                // should start listening here.
+                // TV Lifecycle: onBind -> onAttachedToWindow -> onDetachFromWindow -> onRecycle
+                coroutineJobs +=
+                    coroutineScope.launch(mainDispatcher) {
+                        viewModel.state.collectLatest(::updateTaskViewState)
+                    }
+            }
         }
+    }
+
+    override fun onDetachedFromWindow() {
+        if (enableImprovedRecentsLifecycle()) {
+            super.onDetachedFromWindow()
+        } else {
+            traceSection("TaskView.onDetachedFromWindow") {
+                super.onDetachedFromWindow()
+                cancelJobs()
+            }
+        }
+    }
 
     fun cancelJobs() {
         // The jobs are being cancelled in the background thread. So we make a copy of the
@@ -1035,7 +1043,7 @@ constructor(
                 state = null,
                 hasHeader = false,
                 canShowAppTimer = false,
-                clickCloseListener = null,
+                onClickClose = null,
             )
             // Do not set icon to null if we are actively in split selection. The task
             // appears to have been offloaded as we remove it during split, but we still
@@ -1053,12 +1061,12 @@ constructor(
     }
 
     /** Updates this task view to the given {@param task}. */
-    open fun bind(
+    fun bind(
         singleTask: SingleTask,
         orientedState: RecentsOrientedState,
         taskOverlayFactory: TaskOverlayFactory,
     ) {
-        this.groupTask = singleTask
+        this.boundGroupTask = singleTask
         taskContainers =
             listOf(
                 createTaskContainer(
@@ -1066,41 +1074,77 @@ constructor(
                     R.id.task_content_view,
                     R.id.snapshot,
                     R.id.icon,
-                    R.id.digital_wellbeing_toast,
                     STAGE_POSITION_UNDEFINED,
                     taskOverlayFactory,
+                    FullscreenDrawParams(context),
                 )
             )
         onBind(orientedState, taskOverlayFactory)
     }
 
-    protected open fun onBind(
+    override fun onBind(
         orientedState: RecentsOrientedState,
         taskOverlayFactory: TaskOverlayFactory,
     ) =
         traceSection("TaskView.onBind") {
-            this.orientedState = orientedState // Needed for dependencies
+            this.orientedState = orientedState
             this.taskOverlayFactory = taskOverlayFactory
 
             traceSection("TaskView.onBind.bindViewModel") {
                 Log.d(TAG, "onBind $context ${orientedState.containerInterface}")
-                viewModel.bind(type, *taskIds)
-            }
-
-            taskContainers.forEach { container ->
-                container.bind()
-                container.taskContentView.apply {
-                    cornerRadius = thumbnailFullscreenParams.currentCornerRadius
-                    taskCornerRadius = thumbnailFullscreenParams.taskCornerRadius
-                    doOnSizeChange { width, height ->
-                        updateThumbnailValidity(container)
-                        val thumbnailPosition = updateThumbnailMatrix(container, width, height)
-                        container.refreshOverlay(thumbnailPosition)
-                    }
+                viewModel.onBind(type, *taskIds)
+                if (enableImprovedRecentsLifecycle()) {
+                    coroutineJobs +=
+                        coroutineScope.launch(mainDispatcher) {
+                            viewModel.state.collectLatest(::updateTaskViewState)
+                        }
                 }
             }
-            setOrientationState(orientedState)
+
+            taskContainers.forEach { bindTaskContainer(it) }
+            pagedOrientationHandler = orientedState.orientationHandler
         }
+
+    protected fun bindTaskContainer(container: TaskContainer) {
+        container.onBind()
+        container.taskContentView.apply {
+            if (!enableRectMaximizedWindows()) {
+                cornerRadius = thumbnailFullscreenParams.currentCornerRadius
+                taskCornerRadius = thumbnailFullscreenParams.taskCornerRadius
+            }
+            doOnSizeChange { width, height ->
+                updateThumbnailValidity(container)
+                val thumbnailPosition = updateThumbnailMatrix(container, width, height)
+                container.refreshOverlay(thumbnailPosition)
+            }
+        }
+    }
+
+    override fun onUnbind() {
+        if (enableImprovedRecentsLifecycle()) {
+            cancelJobs()
+        }
+        isBeingDraggedForDismissal = false
+        isBeingDismissed = false
+        resetPersistentViewTransforms()
+
+        boundGroupTask = null
+        viewModel.onUnbind()
+        attachAlpha = 1f
+        splitAlpha = 1f
+        splitSplashAlpha = 0f
+        modalAlpha = 1f
+        modalScale = 1f
+        modalPivot = null
+        taskThumbnailSplashAlpha = 0f
+        borderEnabled = false
+        hoverBorderVisible = false
+        taskViewId = UNBOUND_TASK_VIEW_ID
+        taskContainers.forEach { it.onUnbind() }
+
+        getTaskIcons().forEach { (icon, _) -> icon.reset() }
+        recycleTaskDismissButton()
+    }
 
     private fun applyThumbnailSplashAlpha() {
         val alpha = getSplashAlphaProgress()
@@ -1121,21 +1165,15 @@ constructor(
         @IdRes taskContentViewId: Int,
         @IdRes thumbnailViewId: Int,
         @IdRes iconViewId: Int,
-        @IdRes digitalWellbeingBannerId: Int,
         @StagePosition stagePosition: Int,
         taskOverlayFactory: TaskOverlayFactory,
+        fullscreenDrawParams: FullscreenDrawParams,
     ): TaskContainer =
         traceSection("TaskView.createTaskContainer") {
             val iconView = findViewById<IconAppChipView>(iconViewId)
             val taskContentView = findViewById<TaskContentView>(taskContentViewId)
             val snapshotView = taskContentView.findViewById<TaskThumbnailView>(thumbnailViewId)!!
 
-            val digitalWellBeingToast: DigitalWellBeingToast? =
-                if (enableRefactorDigitalWellbeingToast()) {
-                    null
-                } else {
-                    findViewById(digitalWellbeingBannerId)!!
-                }
             return TaskContainer(
                 this,
                 task,
@@ -1144,8 +1182,8 @@ constructor(
                 iconView,
                 TransformingTouchDelegate(iconView),
                 stagePosition,
-                digitalWellBeingToast,
                 taskOverlayFactory,
+                fullscreenDrawParams,
             )
         }
 
@@ -1160,18 +1198,12 @@ constructor(
     /** Check if given `taskId` is tracked in this view */
     fun containsTaskId(taskId: Int) = getTaskContainerById(taskId) != null
 
-    open fun setOrientationState(orientationState: RecentsOrientedState) =
-        traceSection("TaskView.setOrientationState") {
-            this.orientedState = orientationState
-            getTaskIcons().forEach { (icon, _) -> icon.setIconOrientation(orientationState) }
-            setThumbnailOrientation(orientationState)
-        }
-
-    protected open fun setThumbnailOrientation(orientationState: RecentsOrientedState) {
-        taskContainers.forEach {
-            it.overlay.updateOrientationState(orientationState)
-            it.digitalWellBeingToast?.initialize()
-            it.onTaskViewDisplayConfigChanged()
+    open fun onPagedOrientationHandlerChanged(orientationHandler: RecentsPagedOrientationHandler) {
+        traceSection("TaskView.onPagedOrientationHandlerChanged") {
+            getTaskIcons().forEach { (icon, _) ->
+                icon.setIconOrientationHandler(orientationHandler)
+            }
+            taskContainers.forEach { it.onTaskViewDisplayConfigChanged() }
         }
     }
 
@@ -1222,11 +1254,6 @@ constructor(
             width = expectedWidth
             height = expectedHeight
         }
-        updateThumbnailSize()
-    }
-
-    protected open fun updateThumbnailSize() {
-        taskContainers.forEach { it.digitalWellBeingToast?.setupLayout() }
     }
 
     /** Returns the thumbnail's bounds, optionally relative to the screen. */
@@ -1250,18 +1277,22 @@ constructor(
     protected open fun setIconState(container: TaskContainer, state: TaskData?) =
         traceSection("TaskView.setIconState") {
             if (state is TaskData.Data) {
-                setIcon(container.iconView, state.icon)
+                setAppChipIcon(container.iconView, state.icon)
+                setAppChipClickEnabled(container.iconView, true)
                 container.iconView.setText(state.title)
             } else {
-                setIcon(container.iconView, null)
+                setAppChipIcon(container.iconView, null)
+                setAppChipClickEnabled(container.iconView, false)
                 container.iconView.setText(null)
             }
         }
 
-    protected fun setIcon(iconView: IconAppChipView, icon: Drawable?) {
+    protected fun setAppChipIcon(iconView: IconAppChipView, icon: Drawable?) =
+        iconView.setDrawable(icon)
+
+    protected fun setAppChipClickEnabled(iconView: IconAppChipView, enabled: Boolean) {
         with(iconView) {
-            if (icon != null) {
-                setDrawable(icon)
+            if (enabled) {
                 setOnClickListener {
                     if (!confirmSecondSplitSelectApp()) {
                         showTaskMenu(this)
@@ -1272,9 +1303,8 @@ constructor(
                     showTaskMenu(this)
                 }
             } else {
-                setDrawable(null)
                 setOnClickListener(null)
-                setOnLongClickListener(null)
+                onLongClickListener = null
             }
         }
     }
@@ -1283,17 +1313,12 @@ constructor(
         if (confirmSecondSplitSelectApp()) {
             Log.d(
                 TAG,
-                "${taskIds.contentToString()} - onClick - ignoring click: " +
-                    "this task click selected the second app in split selection",
+                "onClick - ignoring click: this task click selected the second app in split selection: $groupTask",
             )
             return
         }
-        if (recentsView?.stateManager?.state?.isTaskViewInteractive != true) {
-            Log.d(
-                TAG,
-                "${taskIds.contentToString()} - onClick - ignoring click: the state manager is " +
-                    "not in an interactive state (state=${recentsView?.stateManager?.state})",
-            )
+        if (recentsView?.isInteractive != true) {
+            Log.d(TAG, "onClick - ignoring click: RecentsView is not interactive: $groupTask")
             return
         }
         launchWithAnimation()
@@ -1303,11 +1328,19 @@ constructor(
             .log(LauncherEvent.LAUNCHER_TASK_LAUNCH_TAP)
     }
 
+    protected fun recordLaunchTaskEvent() {
+        TestLogging.recordEvent(
+            TestProtocol.SEQUENCE_MAIN,
+            "launchTasksFromRecents",
+            taskIds.contentToString(),
+        )
+    }
+
     /** Launch of the current task (both live and inactive tasks) with an animation. */
     fun launchWithAnimation(): RunnableList? {
         Log.d(
             TAG,
-            "${taskIds.contentToString()} - launchWithAnimation - initiating launch, " +
+            "launchWithAnimation - initiating launch: $groupTask, " +
                 "partial trace: ${getTrimmedStackTrace("TaskView.launchWithAnimation")}",
         )
         return if (isRunningTask && recentsView?.remoteTargetHandles != null) {
@@ -1320,12 +1353,11 @@ constructor(
                     /* v = */ this,
                     CUJ_LAUNCHER_APP_LAUNCH_FROM_RECENTS,
                 )
+                recentsView?.setLaunchingTaskView(this)
                 it.add {
                     InteractionJankMonitorWrapper.end(CUJ_LAUNCHER_APP_LAUNCH_FROM_RECENTS)
-                    Log.d(
-                        TAG,
-                        "${taskIds.contentToString()} - launchWithAnimation - launchCompleted",
-                    )
+                    Log.d(TAG, "launchWithAnimation - launchCompleted: $groupTask")
+                    recentsView?.setLaunchingTaskView(null)
                 }
             }
     }
@@ -1335,7 +1367,7 @@ constructor(
         if (!isClickableAsLiveTile) {
             Log.e(
                 TAG,
-                "launchAsLiveTile - TaskView is not clickable as a live tile; returning to home: ${taskIds.contentToString()}",
+                "launchAsLiveTile - TaskView is not clickable as a live tile; returning to home: $groupTask",
             )
             return null
         }
@@ -1345,14 +1377,12 @@ constructor(
                 if (remoteTargetHandles.size == 1) {
                     remoteTargetHandles[0].transformParams.targetSet
                 } else {
-                    val apps =
-                        remoteTargetHandles.flatMap {
-                            it.transformParams.targetSet.apps.asIterable()
-                        }
-                    val wallpapers =
-                        remoteTargetHandles.flatMap {
-                            it.transformParams.targetSet.wallpapers.asIterable()
-                        }
+                    val apps = remoteTargetHandles.flatMap {
+                        it.transformParams.targetSet.apps.asIterable()
+                    }
+                    val wallpapers = remoteTargetHandles.flatMap {
+                        it.transformParams.targetSet.wallpapers.asIterable()
+                    }
                     RemoteAnimationTargets(
                         apps.toTypedArray(),
                         wallpapers.toTypedArray(),
@@ -1370,20 +1400,16 @@ constructor(
             if (runnableList == null) {
                 Log.e(
                     TAG,
-                    "launchAsLiveTile - Recents animation cancelled and cannot launch task as non-live tile; returning to home: ${taskIds.contentToString()}",
+                    "launchAsLiveTile - Recents animation cancelled and cannot launch task as non-live tile; returning to home: $groupTask}",
                 )
             }
             isClickableAsLiveTile = true
             return runnableList
         }
-        TestLogging.recordEvent(
-            TestProtocol.SEQUENCE_MAIN,
-            "composeRecentsLaunchAnimator",
-            taskIds.contentToString(),
-        )
+        recordLaunchTaskEvent()
         val runnableList = RunnableList()
         with(AnimatorSet()) {
-            TaskViewUtils.composeRecentsLaunchAnimator(
+            taskViewUtils.composeRecentsLaunchAnimator(
                 this,
                 this@TaskView,
                 targets.apps,
@@ -1417,8 +1443,8 @@ constructor(
             )
             start()
         }
-        Log.d(TAG, "launchAsLiveTile - composeRecentsLaunchAnimator: ${taskIds.contentToString()}")
-        recentsView.onTaskLaunchedInLiveTileMode()
+        Log.d(TAG, "launchAsLiveTile - composeRecentsLaunchAnimator: $groupTask}")
+        recentsView.onTaskLaunchedInLiveTileMode(groupTask)
         return runnableList
     }
 
@@ -1429,26 +1455,17 @@ constructor(
      */
     open fun launchAsStaticTile(): RunnableList? {
         val firstTaskContainer = firstTaskContainer ?: return null
-        TestLogging.recordEvent(
-            TestProtocol.SEQUENCE_MAIN,
-            "startActivityFromRecentsAsync",
-            taskIds.contentToString(),
-        )
+        recordLaunchTaskEvent()
         val opts =
             container.getActivityLaunchOptions(this, null).apply {
                 options.launchDisplayId = displayId
-                // On external displays the default windowing mode is not fullscreen. To make
-                // sure fullscreen apps remain fullscreen we set the windowing mode explicitly.
                 options.launchWindowingMode = WINDOWING_MODE_FULLSCREEN
             }
         if (
             ActivityManagerWrapper.getInstance()
                 .startActivityFromRecents(firstTaskContainer.task.key, opts.options)
         ) {
-            Log.d(
-                TAG,
-                "launchAsStaticTile - startActivityFromRecents: ${taskIds.contentToString()}",
-            )
+            Log.d(TAG, "launchAsStaticTile - startActivityFromRecents: $groupTask}")
             ActiveGestureLog.INSTANCE.trackEvent(
                 ActiveGestureErrorDetector.GestureEvent.EXPECTING_TASK_APPEARED
             )
@@ -1457,7 +1474,7 @@ constructor(
                 recentsView.runningTaskViewId != -1 &&
                     recentsView.mRecentsAnimationController != null
             ) {
-                recentsView.onTaskLaunchedInLiveTileMode()
+                recentsView.onTaskLaunchedInLiveTileMode(groupTask)
 
                 // Return a fresh callback in the live tile case, so that it's not accidentally
                 // triggered by QuickstepTransitionManager.AppLaunchAnimationRunner.
@@ -1487,11 +1504,7 @@ constructor(
             callback(launchSuccess)
         }
         val firstTaskContainer = firstTaskContainer ?: return
-        TestLogging.recordEvent(
-            TestProtocol.SEQUENCE_MAIN,
-            "startActivityFromRecentsAsync",
-            taskIds.contentToString(),
-        )
+        recordLaunchTaskEvent()
         val failureListener = TaskRemovedDuringLaunchListener(context.applicationContext)
         if (isQuickSwitch) {
             // We only listen for failures to launch in quickswitch because the during this
@@ -1524,9 +1537,11 @@ constructor(
                 ) {
                     Log.d(TAG, "launchWithoutAnimation: launch animation finished")
                     failureListener.onTransitionFinished()
+                    recentsView?.setLaunchingTaskView(null)
                 }
                 .apply {
-                    launchDisplayId = display?.displayId ?: Display.DEFAULT_DISPLAY
+                    launchDisplayId = displayId
+                    launchWindowingMode = WINDOWING_MODE_FULLSCREEN
                     if (isQuickSwitch) {
                         setFreezeRecentTasksReordering()
                     }
@@ -1534,15 +1549,17 @@ constructor(
                     disableStartingWindow = firstTaskContainer.shouldShowSplashView
                 }
         Executors.UI_HELPER_EXECUTOR.execute {
-            Log.d(
-                TAG,
-                "launchWithoutAnimation(isQuickSwitch: $isQuickSwitch) - " +
-                    "startActivityFromRecents: ${taskIds.contentToString()}",
-            )
             if (
-                !ActivityManagerWrapper.getInstance()
+                ActivityManagerWrapper.getInstance()
                     .startActivityFromRecents(firstTaskContainer.task.key, opts)
             ) {
+                Log.d(
+                    TAG,
+                    "launchWithoutAnimation(isQuickSwitch: $isQuickSwitch) - " +
+                        "startActivityFromRecents: $groupTask}",
+                )
+                recentsView?.setLaunchingTaskView(this)
+            } else {
                 Log.d(TAG, "launchWithoutAnimation - task launch failed")
                 // If the call to start activity failed, then post the result immediately,
                 // otherwise, wait for the animation start callback from the activity options
@@ -1556,8 +1573,7 @@ constructor(
     }
 
     private fun notifyTaskLaunchFailed(launchMethod: String) {
-        val sb =
-            StringBuilder("$launchMethod - Failed to launch task: ${taskIds.contentToString()}\n")
+        val sb = StringBuilder("$launchMethod - Failed to launch task: $groupTask}\n")
         taskContainers.forEach {
             sb.append("(task=${it.task.key.baseIntent} userId=${it.task.key.userId})\n")
         }
@@ -1696,16 +1712,13 @@ constructor(
      */
     private fun onSettledProgressUpdated(settledProgress: Float) {
         getTaskIcons().forEach { (icon, _) -> icon.settledProgressAlpha = settledProgress }
-        taskContainers.forEach {
-            if (enableRefactorDigitalWellbeingToast()) {
-                it.taskContentView.onParentAnimationProgress(settledProgress)
-            } else {
-                it.digitalWellBeingToast?.bannerOffsetPercentage = 1f - settledProgress
-            }
-        }
+        taskContainers.forEach { it.taskContentView.onParentAnimationProgress(settledProgress) }
     }
 
     fun startIconFadeInOnGestureComplete() {
+        if (settledProgressGesture == 1f) {
+            return
+        }
         iconFadeInOnGestureCompleteAnimator?.cancel()
         iconFadeInOnGestureCompleteAnimator =
             ObjectAnimator.ofFloat(this, SETTLED_PROGRESS_GESTURE, 1f).apply {
@@ -1727,17 +1740,6 @@ constructor(
         settledProgressGesture = if (isVisible) 1f else 0f
     }
 
-    /** Set a color tint on the snapshot and supporting views. */
-    open fun setColorTint(amount: Float, tintColor: Int) {
-        // RecentsView's COLOR_TINT animates between 0 and 0.5f, we want to hide the app chip menu.
-        val colorTintAlpha = Utilities.mapToRange(amount, 0f, 0.5f, 1f, 0f, Interpolators.LINEAR)
-        getTaskIcons().forEach { (icon, _) -> icon.colorTintAlpha = colorTintAlpha }
-        taskContainers.forEach {
-            it.updateTintAmount(amount)
-            it.digitalWellBeingToast?.setColorTint(tintColor, amount)
-        }
-    }
-
     /**
      * Sets visibility for the thumbnail and associated elements (DWB banners and action chips).
      * IconView is unaffected.
@@ -1748,11 +1750,7 @@ constructor(
         taskContainers
             .filter { isVisible || it.task.key.id == taskId }
             .forEach { taskContainer ->
-                sequenceOf(
-                        taskContainer.taskContentView,
-                        taskContainer.digitalWellBeingToast,
-                        taskContainer.overlay.suggestView,
-                    )
+                sequenceOf(taskContainer.taskContentView, taskContainer.overlay.suggestView)
                     .filterNotNull()
                     .forEach {
                         // Prevent setting to INVISIBLE when already GONE to avoid onLayout pass.
@@ -1777,7 +1775,8 @@ constructor(
             persistentScale *
                 dismissScale *
                 animateToIconScale *
-                Utilities.mapRange(modalness, 1f, modalScale)
+                Utilities.mapRange(modalness, 1f, modalScale) *
+                curveScale
         scaleX = scale
         scaleY = scale
         updateFullscreenParams()
@@ -1821,11 +1820,19 @@ constructor(
             SETTLED_PROGRESS_FAST_OUT_INTERPOLATOR.getInterpolation(1 - fullscreenProgress)
     }
 
-    protected open fun updateFullscreenParams() {
-        updateFullscreenParams(thumbnailFullscreenParams)
+    open fun updateFullscreenParams() {
+        if (!enableRectMaximizedWindows()) {
+            updateFullscreenParams(thumbnailFullscreenParams)
+        }
         taskContainers.forEach {
-            it.taskContentView.cornerRadius = thumbnailFullscreenParams.currentCornerRadius
-            it.overlay.setFullscreenParams(thumbnailFullscreenParams)
+            if (enableRectMaximizedWindows()) {
+                updateFullscreenParams(it.fullscreenDrawParams)
+                it.taskContentView.cornerRadius = it.fullscreenDrawParams.currentCornerRadius
+                it.overlay.setFullscreenParams(it.fullscreenDrawParams)
+            } else {
+                it.taskContentView.cornerRadius = thumbnailFullscreenParams.currentCornerRadius
+                it.overlay.setFullscreenParams(thumbnailFullscreenParams)
+            }
         }
     }
 
@@ -1835,13 +1842,7 @@ constructor(
 
     private fun onModalnessUpdated(modalness: Float) {
         getTaskIcons().forEach { (icon, _) -> icon.modalAlpha = 1f - modalness }
-        taskContainers.forEach {
-            if (enableRefactorDigitalWellbeingToast()) {
-                it.taskContentView.onParentAnimationProgress(1f - modalness)
-            } else {
-                it.digitalWellBeingToast?.bannerOffsetPercentage = modalness
-            }
-        }
+        taskContainers.forEach { it.taskContentView.onParentAnimationProgress(1f - modalness) }
         modalAlpha = if (isSelectedTask) 1f else (1f - modalness)
         applyScale()
     }
@@ -1880,11 +1881,11 @@ constructor(
         translationZ = 0f
         setIconVisibleForGesture(true)
         settledProgressDismiss = 1f
-        setColorTint(0f, 0)
         animateToIconAlpha = 1f
         animateToIconScale = 1f
         animateToIconTranslationX = 0f
         animateToIconTranslationY = 0f
+        curveScale = 1f
     }
 
     private fun getGridTrans(endTranslation: Float) =
@@ -1904,7 +1905,9 @@ constructor(
     }
 
     protected open fun getContainerForIconView(appChip: IconAppChipView) =
-        taskContainers.firstOrNull { it.iconView === appChip }
+        taskContainers.firstOrNull {
+            it.iconView === appChip
+        }
 
     override fun setAlpha(alpha: Float) {
         super.setAlpha(alpha)

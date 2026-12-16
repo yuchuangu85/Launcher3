@@ -81,10 +81,20 @@ class OverflownAppsViewController(
             }
 
             overflownAppsContainerView.show()
+
+            // Update the state description to semantically announce that the panel has opened.
+            // Since the container is configured as a live region, TalkBack will speak this change.
+            overflownAppsContainerView.setStateDescription(
+                activityContext.getString(R.string.hotseat_overflow_opened)
+            )
         }
     }
 
-    fun close(animate: Boolean) = overflownAppsContainerView.close(animate)
+    fun close(animate: Boolean) {
+        // Reset the state description to null when closing to restore default semantics.
+        overflownAppsContainerView.setStateDescription(null)
+        overflownAppsContainerView.close(animate)
+    }
 
     private fun updateRunningAppState() {
         for (btv in overflownApps) {

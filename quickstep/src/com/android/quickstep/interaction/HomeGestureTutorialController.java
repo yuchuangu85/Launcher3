@@ -29,19 +29,13 @@ final class HomeGestureTutorialController extends SwipeUpGestureTutorialControll
 
     HomeGestureTutorialController(HomeGestureTutorialFragment fragment, TutorialType tutorialType) {
         super(fragment, tutorialType);
-
-        // Set the Lottie animation colors specifically for the Home gesture
-        LottieAnimationColorUtils.updateToArgbColors(
-                mAnimatedGestureDemonstration,
-                Map.of(".primaryContainer", fragment.mRootView.mColorContainerHome,
-                        ".onPrimaryContainer", fragment.mRootView.mColorOnContainerHome));
-
         mAnimatedGestureDemonstration.setBackgroundColor(fragment.mRootView.mColorContainerHome);
 
+        // Set the Lottie animation colors to match the Home tutorial colors
         LottieAnimationColorUtils.updateToArgbColors(
                 mCheckmarkAnimation,
-                Map.of(".onCheckmarkContainer", fragment.mRootView.mColorContainerHome,
-                        ".checkmarkContainer", fragment.mRootView.mColorOnContainerHome));
+                Map.of(".onCheckmarkContainer", fragment.mRootView.mColorOnPrimaryHome,
+                        ".checkmarkContainer", fragment.mRootView.mColorPrimaryHome));
     }
 
     @Override
@@ -93,7 +87,7 @@ final class HomeGestureTutorialController extends SwipeUpGestureTutorialControll
 
     @Override
     public int getDoneButtonColor() {
-        return mTutorialFragment.mRootView.mColorOnContainerHome;
+        return mTutorialFragment.mRootView.mColorPrimaryHome;
     }
 
     @Override
@@ -129,7 +123,7 @@ final class HomeGestureTutorialController extends SwipeUpGestureTutorialControll
 
     @Override
     protected int getHotseatIconColor() {
-        return getExitingAppColor();
+        return mTutorialFragment.mRootView.mColorPrimaryContainerHome;
     }
 
     @Override

@@ -20,6 +20,7 @@ import android.animation.Animator
 import android.animation.AnimatorSet
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.PointF
 import android.graphics.Rect
 import android.util.Log
 import android.view.Choreographer
@@ -38,8 +39,10 @@ import com.android.launcher3.R
 import com.android.launcher3.desktop.DesktopAppLaunchTransition.AppLaunchType
 import com.android.launcher3.desktop.DesktopAppLaunchTransition.Companion.LAUNCH_CHANGE_MODES
 import com.android.launcher3.display.DisplayController
+import com.android.window.flags.Flags
 import com.android.wm.shell.shared.animation.MinimizeAnimator
 import com.android.wm.shell.shared.animation.WindowAnimator
+import java.time.Duration
 
 /**
  * Helper class responsible for creating and managing animators for desktop app launch and related
@@ -56,14 +59,18 @@ import com.android.wm.shell.shared.animation.WindowAnimator
 class DesktopAppLaunchAnimatorHelper(
     private val context: Context,
     private val displayController: DisplayController,
-    private val launchType: AppLaunchType,
     @Cuj.CujType private val cujType: Int,
     private val transactionSupplier: Supplier<Transaction>,
 ) {
 
     private val interactionJankMonitor = InteractionJankMonitor.getInstance()
 
-    fun createAnimators(info: TransitionInfo, finishCallback: (Animator) -> Unit): List<Animator> {
+    fun createAnimators(
+        info: TransitionInfo,
+        finishCallback: (Animator) -> Unit,
+        launchType: AppLaunchType,
+        launchIconPos: PointF?,
+    ): List<Animator> {
         val launchChange = getLaunchChange(info)
         if (launchChange == null) {
             val tasksInfo =
@@ -75,7 +82,6 @@ class DesktopAppLaunchAnimatorHelper(
         }
 
         val transaction = transactionSupplier.get()
-
         val minimizeChange = getMinimizeChange(info)
         val trampolineCloseChange = getTrampolineCloseChange(info)
 
@@ -85,6 +91,8 @@ class DesktopAppLaunchAnimatorHelper(
                 transaction,
                 finishCallback,
                 isTrampoline = trampolineCloseChange != null,
+                launchIconPos,
+                launchType,
             )
         val animatorsList = mutableListOf(launchAnimator)
         if (minimizeChange != null) {
@@ -136,40 +144,50 @@ class DesktopAppLaunchAnimatorHelper(
         transaction: Transaction,
         onAnimFinish: (Animator) -> Unit,
         isTrampoline: Boolean,
+        launchIconPos: PointF?,
+        launchType: AppLaunchType,
     ): Animator {
         val boundsAnimator =
             WindowAnimator.createBoundsAnimator(
                 context.resources.displayMetrics,
-                launchType.boundsAnimationParams,
+                launchType.boundsAnimationParams, // launchType.boundsAnimationParams,
                 change,
                 transaction,
+                targetBottomPosition = launchIconPos,
+                // Override alpha to full opacity if there's no alpha animation.
+                alphaOverride = if (launchType.alphaDuration == null) 1f else null,
             )
-        val alphaAnimator =
-            ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = launchType.alphaDurationMs
-                interpolator = Interpolators.LINEAR
-                addUpdateListener { animation ->
-                    transaction
-                        .setAlpha(change.leash, animation.animatedValue as Float)
-                        .setFrameTimeline(Choreographer.getInstance().vsyncId)
-                        .apply()
-                }
-            }
         val clipRect = Rect(change.endAbsBounds).apply { offsetTo(0, 0) }
         transaction.setCrop(change.leash, clipRect)
-        val displayContext = displayController.getInfoForDisplay(change.endDisplayId)?.context
-        val animatorContext = displayContext ?: context
-        val taskCornerRadiusInPx =
-            animatorContext.resources.getDimension(
-                R.dimen.desktop_windowing_freeform_task_rounded_corner_radius
-            )
-        transaction.setCornerRadius(change.leash, taskCornerRadiusInPx)
+        // Launcher3 doesn't have enough information to correctly set the corner radii of task
+        // layers after we enable rectangular maximized windows on task launches. Window decorations
+        // in WM shell are responsible for setting it for freeform task launches.
+        if (!Flags.enableRectMaximizedWindows()) {
+            val displayContext = displayController.getInfoForDisplay(change.endDisplayId)?.context
+            val animatorContext = displayContext ?: context
+            val taskCornerRadiusInPx =
+                animatorContext.resources.getDimension(
+                    R.dimen.desktop_windowing_freeform_task_rounded_corner_radius
+                )
+            transaction.setCornerRadius(change.leash, taskCornerRadiusInPx)
+        }
         return AnimatorSet().apply {
-            interactionJankMonitor.begin(change.leash, context, context.mainThreadHandler, cujType)
+            interactionJankMonitor.begin(
+                change.leash,
+                context,
+                context.mainThreadHandler,
+                cujType,
+                getCujTag(isTrampoline, launchType),
+            )
             if (isTrampoline) {
-                play(alphaAnimator)
+                play(createAlphaShowAnimator(change, transaction, trampolineAlphaDuration))
+            } else if (launchType.alphaDuration == null) {
+                play(boundsAnimator)
             } else {
-                playTogether(boundsAnimator, alphaAnimator)
+                playTogether(
+                    boundsAnimator,
+                    createAlphaShowAnimator(change, transaction, launchType.alphaDuration),
+                )
             }
             addListener(
                 onEnd = { animation ->
@@ -195,13 +213,29 @@ class DesktopAppLaunchAnimatorHelper(
         )
     }
 
+    private fun createAlphaShowAnimator(
+        change: Change,
+        transaction: Transaction,
+        alphaDuration: Duration,
+    ) =
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = alphaDuration.toMillis()
+            interpolator = Interpolators.LINEAR
+            addUpdateListener { animation ->
+                transaction
+                    .setAlpha(change.leash, animation.animatedValue as Float)
+                    .setFrameTimeline(Choreographer.getInstance().vsyncId)
+                    .apply()
+            }
+        }
+
     private fun createTrampolineCloseAnimator(
         change: Change,
         transaction: Transaction,
         onAnimFinish: (Animator) -> Unit,
     ): Animator {
         return ValueAnimator.ofFloat(1f, 0f).apply {
-            duration = 100L
+            duration = trampolineAlphaDuration.toMillis()
             interpolator = Interpolators.LINEAR
             addUpdateListener { animation ->
                 transaction.setAlpha(change.leash, animation.animatedValue as Float).apply()
@@ -210,7 +244,31 @@ class DesktopAppLaunchAnimatorHelper(
         }
     }
 
-    private companion object {
-        const val TAG = "DesktopAppLaunchAnimatorHelper"
+    companion object {
+        private const val TAG = "DesktopAppLaunchAnimatorHelper"
+
+        val trampolineAlphaDuration = Duration.ofMillis(100)
+
+        private fun getCujTag(isTrampoline: Boolean, appLaunchType: AppLaunchType): String {
+            if (!Flags.newAppWindowAnimationsFullOpacity()) {
+                return ""
+            }
+            if (isTrampoline) return TRAMPOLINE_TAG
+            return when (appLaunchType) {
+                AppLaunchType.FULL_OPACITY_UNMINIMIZE -> {
+                    UNMINIMIZE_TAG
+                }
+                AppLaunchType.FULL_OPACITY_LAUNCH -> {
+                    LAUNCH_TAG
+                }
+                else -> {
+                    ""
+                }
+            }
+        }
+
+        private const val UNMINIMIZE_TAG = "unminimize"
+        private const val LAUNCH_TAG = "launch"
+        private const val TRAMPOLINE_TAG = "trampoline"
     }
 }

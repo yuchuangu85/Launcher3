@@ -34,8 +34,6 @@ import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import android.os.UserHandle
-import android.platform.test.annotations.EnableFlags
-import android.platform.test.flag.junit.SetFlagsRule
 import android.platform.test.rule.LimitDevicesRule
 import android.platform.test.rule.SkipOnDeviceless
 import android.widget.RemoteViews
@@ -43,7 +41,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import androidx.test.platform.app.InstrumentationRegistry.getInstrumentation
 import com.android.launcher3.AppFilter
-import com.android.launcher3.Flags
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.R
 import com.android.launcher3.icons.IconCache
@@ -52,6 +49,7 @@ import com.android.launcher3.icons.cache.IconLoadRequest
 import com.android.launcher3.model.WidgetsModel
 import com.android.launcher3.model.data.PackageItemInfo
 import com.android.launcher3.pm.ShortcutConfigActivityInfo
+import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.Executors
 import com.android.launcher3.util.SandboxApplication
 import com.android.launcher3.util.TestActivityContext
@@ -65,6 +63,9 @@ import com.android.launcher3.widgetpicker.data.repository.WidgetsRepository
 import com.android.launcher3.widgetpicker.data.repository.WidgetsRepository.InitializationOptions
 import com.android.launcher3.widgetpicker.datasource.FeaturedWidgetsDataSource
 import com.android.launcher3.widgetpicker.datasource.InMemoryWidgetSearchAlgorithm
+import com.android.launcher3.widgetpicker.datasource.WidgetCreatorAppPackageProvider
+import com.android.launcher3.widgetpicker.datasource.WidgetCreatorAppPackageProviderImpl
+import com.android.launcher3.widgetpicker.datasource.WidgetCreatorAppPackageProviderImpl.Companion.WIDGET_CREATE_ACTION
 import com.android.launcher3.widgetpicker.shared.model.PickableWidget
 import com.android.launcher3.widgetpicker.shared.model.WidgetApp
 import com.android.launcher3.widgetpicker.shared.model.WidgetAppId
@@ -99,11 +100,9 @@ import org.mockito.kotlin.whenever
 @RunWith(AndroidJUnit4::class)
 @MockUser(userType = UserType.MAIN)
 @OptIn(ExperimentalCoroutinesApi::class)
-@EnableFlags(Flags.FLAG_SHOW_CREATE_WIDGET_BTN_IN_PICKER)
 @SkipOnDeviceless // Can't mock PinItemRequest in robolectric.
 class WidgetsRepositoryImplTest {
     @get:Rule val limitDevicesRule = LimitDevicesRule()
-    @get:Rule val setFlagsRule = SetFlagsRule()
     @get:Rule val mockitoRule: MockitoRule = MockitoJUnit.rule()
 
     @get:Rule val context = SandboxApplication()
@@ -115,6 +114,7 @@ class WidgetsRepositoryImplTest {
     private val testDispatcher = UnconfinedTestDispatcher()
     private val testScope = TestScope(testDispatcher)
 
+    @Mock private lateinit var lifecycle: DaggerSingletonTracker
     @Mock private lateinit var iconCacheMock: IconCache
     @Mock private lateinit var iconLoadRequest: IconLoadRequest<Any>
 
@@ -134,11 +134,14 @@ class WidgetsRepositoryImplTest {
     private lateinit var launcherApps: LauncherApps
     private lateinit var generatedPreview: RemoteViews
 
+    private lateinit var mWidgetCreatorAppPackageProvider: WidgetCreatorAppPackageProvider
+
     private lateinit var underTest: WidgetsRepository
 
     @Before
     fun setup() {
         idp = InvariantDeviceProfile.INSTANCE[uiContext]
+        mWidgetCreatorAppPackageProvider = WidgetCreatorAppPackageProviderImpl(context, lifecycle)
 
         underTest =
             WidgetsRepositoryImpl(
@@ -148,6 +151,7 @@ class WidgetsRepositoryImplTest {
                 featuredWidgetsDataSource = FakeFeaturedDataSource,
                 searchAlgorithm = InMemoryWidgetSearchAlgorithm(testDispatcher),
                 backgroundContext = testDispatcher,
+                widgetCreatorAppPackageProvider = mWidgetCreatorAppPackageProvider,
                 databaseWidgetPreviewLoader =
                     DatabaseWidgetPreviewLoader(context, idp, iconCacheMock),
             )
@@ -398,6 +402,53 @@ class WidgetsRepositoryImplTest {
         }
 
     @Test
+    fun getCustomWidget_returnsPickableWidget() =
+        testScope.runTest {
+            context.packageManager.mockWidgetCreatorActivity(pkg = APP_1_PACKAGE_NAME)
+            underTest.initialize()
+            TestUtil.runOnExecutorSync(Executors.MODEL_EXECUTOR) {}
+
+            val result = underTest.getCustomWidget()
+
+            assertThat(result).isNotNull()
+            assertThat(result?.id).isEqualTo(WidgetId(App1Widget1ProviderName, user))
+        }
+
+    @Test
+    fun getCustomWidget_noWidgetInCreatorApp_returnsNull() =
+        testScope.runTest {
+            context.packageManager.mockWidgetCreatorActivity(pkg = "com.unknown")
+            underTest.initialize()
+            TestUtil.runOnExecutorSync(Executors.MODEL_EXECUTOR) {}
+
+            val result = underTest.getCustomWidget()
+
+            assertThat(result).isNull()
+        }
+
+    @Test
+    fun getCustomWidget_noMatchingActivity_returnsNull() =
+        testScope.runTest {
+            context.packageManager.mockWidgetCreatorActivity(pkg = null)
+            underTest.initialize()
+            TestUtil.runOnExecutorSync(Executors.MODEL_EXECUTOR) {}
+
+            val result = underTest.getCustomWidget()
+
+            assertThat(result).isNull()
+        }
+
+    @Test
+    fun getCustomWidget_noWidgetsInitialized_returnsNull() =
+        testScope.runTest {
+            TestUtil.runOnExecutorSync(Executors.MODEL_EXECUTOR) {}
+
+            val result = underTest.getCustomWidget()
+
+            assertThat(result).isNull()
+        }
+
+    @Test
     fun getWidgetPreview_widgetInfoNotAvailable_returnsPlaceholder() =
         testScope.runTest {
             underTest.initialize()
@@ -557,5 +608,32 @@ class WidgetsRepositoryImplTest {
                     eligibleApps = emptyList()
                 }
             }
+    }
+
+    private fun PackageManager.mockWidgetCreatorActivity(pkg: String?) {
+        val resolveInfo =
+            pkg?.let {
+                ResolveInfo().apply {
+                    activityInfo =
+                        ActivityInfo().apply {
+                            packageName = pkg
+                            name = "ConfigActivity"
+                        }
+                }
+            }
+
+        doReturn(if (resolveInfo != null) listOf(resolveInfo) else emptyList<ResolveInfo>())
+            .whenever(this)
+            .queryIntentActivities(
+                argThat<Intent> { action == WIDGET_CREATE_ACTION },
+                ArgumentMatchers.eq(PackageManager.MATCH_SYSTEM_ONLY),
+            )
+        if (::mWidgetCreatorAppPackageProvider.isInitialized) {
+            TestUtil.runOnExecutorSync(Executors.UI_HELPER_EXECUTOR) {
+                (mWidgetCreatorAppPackageProvider as? WidgetCreatorAppPackageProviderImpl)
+                    ?.receiver
+                    ?.onReceive(context, Intent(Intent.ACTION_PACKAGE_CHANGED))
+            }
+        }
     }
 }

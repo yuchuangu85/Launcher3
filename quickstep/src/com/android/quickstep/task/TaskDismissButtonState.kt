@@ -16,10 +16,8 @@
 
 package com.android.quickstep.task
 
-import android.view.View
-
 sealed class TaskDismissButtonState {
-    data class Enabled(val clickCloseListener: View.OnClickListener) : TaskDismissButtonState()
+    data class Enabled(val onClickClose: () -> Unit) : TaskDismissButtonState()
 
     data object Disabled : TaskDismissButtonState()
 }

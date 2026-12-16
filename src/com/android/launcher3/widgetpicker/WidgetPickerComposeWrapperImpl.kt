@@ -33,7 +33,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalView
 import com.android.launcher3.BaseActivity
-import com.android.launcher3.Flags
 import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.R
@@ -63,6 +62,7 @@ import com.android.launcher3.widgetpicker.shared.model.WidgetId
 import com.android.launcher3.widgetpicker.shared.model.WidgetPreview
 import com.android.launcher3.widgetpicker.shared.model.isAppWidget
 import com.android.launcher3.widgetpicker.theme.LauncherWidgetPickerTheme
+import com.android.launcher3.widgetpicker.ui.CreateButtonProvider
 import com.android.launcher3.widgetpicker.ui.WidgetInteractionInfo
 import com.android.launcher3.widgetpicker.ui.WidgetInteractionSource
 import com.android.launcher3.widgetpicker.ui.WidgetPickerEventListeners
@@ -87,6 +87,7 @@ constructor(
     private val widgetAppIconsRepository: WidgetAppIconsRepository,
     @BackgroundContext private val backgroundContext: CoroutineContext,
     @ApplicationContext private val appContext: Context,
+    @LauncherAppSingleton private val createButtonProvider: CreateButtonProvider,
     private val apiWrapper: ApiWrapper,
 ) : WidgetPickerComposeWrapper {
 
@@ -210,11 +211,10 @@ constructor(
         val composeView = ComposeView(activity.asContext())
 
         val supportsBlurTokens =
-            Flags.enableWidgetPickerBlur() &&
-                activity
-                    .asContext()
-                    .resources
-                    .getBoolean(R.bool.config_widgetPickerSupportsBlurTokens)
+            activity
+                .asContext()
+                .resources
+                .getBoolean(R.bool.config_widgetPickerSupportsBlurTokens)
         val isBlurEnabled =
             !shouldReduceWorkspaceBlurUsage(activity) &&
                 WindowBlurState.getInstance(activity.asContext()).value
@@ -268,8 +268,10 @@ constructor(
                             if (widgetPickerConfig.enableCursorDrivenWorkflows)
                                 SheetStyle.FLOATING_SHEET
                             else SheetStyle.BOTTOM_SHEET,
+                        supportsDragAndDrop = widgetPickerConfig.supportsDragAndDrop,
                     ),
                 backgroundContext = backgroundContext,
+                createButtonProvider = createButtonProvider,
             )
     }
 
@@ -311,24 +313,24 @@ constructor(
                 val listeners: MutableList<(Boolean) -> Unit> = mutableListOf()
                 var activityObserver: Runnable? = null
 
-                override fun observeIsTopResumed(listener: (Boolean) -> Unit) {
+                override fun observeHasWindowFocus(listener: (Boolean) -> Unit) {
                     if (activityObserver == null) {
                         activityObserver =
                             object : Runnable {
                                 override fun run() {
-                                    listeners.forEach { it(isTopResumedActivity()) }
+                                    listeners.forEach { it(hasWindowFocus()) }
                                 }
                             }
-                        addTopResumedChangedCallback(activityObserver)
+                        addWindowFocusChangedCallback(activityObserver)
                     }
                     listeners.add(listener)
                 }
 
-                override fun stopObservingIsTopResumed(listener: (Boolean) -> Unit) {
+                override fun stopObservingHasWindowFocus(listener: (Boolean) -> Unit) {
                     listeners.remove(listener)
 
                     if (listeners.isEmpty() && activityObserver != null) {
-                        removeTopResumedChangedCallback(activityObserver)
+                        removeWindowFocusChangedCallback(activityObserver)
                         activityObserver = null
                     }
                 }
@@ -368,7 +370,10 @@ constructor(
                             pinItemRequest,
                         )
                     } else {
-                        handleWidgetInteractionForExternalHost(widgetInteractionInfo)
+                        handleWidgetInteractionForExternalHost(
+                            widgetInteractionInfo,
+                            widgetPickerConfig,
+                        )
                     }
                 }
             }
@@ -399,6 +404,7 @@ constructor(
                                 /*previewBitmapWidth=*/ interactionInfo.widthPx,
                                 /*previewViewWidth=*/ interactionInfo.widthPx,
                                 /*mimeType=*/ interactionInfo.mimeType,
+                                /*isMouseDrag=*/ interactionInfo.isMouseDrag,
                             )
                         } else {
                             WidgetPickerDragItemListener(
@@ -408,6 +414,7 @@ constructor(
                                 widgetPreview = interactionInfo.previewInfo,
                                 previewRect = interactionInfo.bounds,
                                 previewWidth = interactionInfo.widthPx,
+                                isMouseDrag = interactionInfo.isMouseDrag,
                             )
                         }
 
@@ -426,9 +433,10 @@ constructor(
                     .addCategory(Intent.CATEGORY_HOME)
                     .setPackage(packageName)
                     .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                /*options=*/ apiWrapper.createFadeOutAnimOptions().toBundle(),
+                /*options=*/ null,
             )
             finish()
+            overridePendingTransition(0, 0)
         }
 
         /**
@@ -441,7 +449,8 @@ constructor(
          *   the widget being added (namely [Intent.EXTRA_COMPONENT_NAME] and [Intent.EXTRA_USER].
          */
         private fun Activity.handleWidgetInteractionForExternalHost(
-            widgetInteractionInfo: WidgetInteractionInfo
+            widgetInteractionInfo: WidgetInteractionInfo,
+            widgetPickerConfig: WidgetPickerConfig,
         ) {
             when (widgetInteractionInfo) {
                 is WidgetInteractionInfo.WidgetDragInfo ->
@@ -451,13 +460,37 @@ constructor(
                     val widgetInfo = widgetInteractionInfo.widgetInfo
                     if (widgetInfo.isAppWidget()) {
                         val providerInfo = widgetInfo.appWidgetProviderInfo
-                        setResult(
-                            RESULT_OK,
-                            Intent().apply {
-                                putExtra(Intent.EXTRA_COMPONENT_NAME, providerInfo.provider)
-                                putExtra(Intent.EXTRA_USER, providerInfo.profile)
-                            },
-                        )
+                        var resultIntent = Intent().apply {
+                            putExtra(Intent.EXTRA_COMPONENT_NAME, providerInfo.provider)
+                            putExtra(Intent.EXTRA_USER, providerInfo.profile)
+                        }
+
+                        var result = Activity.RESULT_OK
+
+                        val appWidgetToBind = widgetPickerConfig.appWidgetToBind
+                        if (appWidgetToBind != null) {
+                            if (appWidgetToBind.appWidgetId !=
+                                AppWidgetManager.INVALID_APPWIDGET_ID
+                            ) {
+                                val appWidgetManager = AppWidgetManager.getInstance(this)
+                                try {
+                                    appWidgetManager.bindAppWidgetIdIfAllowed(
+                                        appWidgetToBind.appWidgetId,
+                                        providerInfo.profile,
+                                        providerInfo.provider,
+                                        appWidgetToBind.appWidgetOptions
+                                    )
+                                } catch (e: IllegalArgumentException) {
+                                    result = Activity.RESULT_CANCELED
+                                    resultIntent = Intent()
+                                }
+                            }
+                            resultIntent.putExtra(
+                                AppWidgetManager.EXTRA_APPWIDGET_ID,
+                                appWidgetToBind.appWidgetId
+                            )
+                        }
+                        setResult(result, resultIntent)
                     } else {
                         throw IllegalStateException(
                             "AppWidgetInfo not provided for external host drag"
@@ -491,6 +524,7 @@ constructor(
             when (this) {
                 WidgetInteractionSource.FEATURED -> Favorites.CONTAINER_WIDGETS_PREDICTION
                 WidgetInteractionSource.SEARCH,
+                WidgetInteractionSource.CREATE_BUTTON,
                 WidgetInteractionSource.BROWSE -> Favorites.CONTAINER_WIDGETS_TRAY
 
                 WidgetInteractionSource.APP_SPECIFIC_PICKER ->

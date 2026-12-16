@@ -16,6 +16,7 @@
 
 package com.android.quickstep
 
+import com.android.launcher3.R
 import com.android.quickstep.util.DeviceConfigHelper
 import com.android.quickstep.util.DeviceConfigHelper.PropReader
 import java.io.PrintWriter
@@ -135,6 +136,13 @@ class DeviceConfigWrapper private constructor(propReader: PropReader) {
             "Controls extra dp on the nav bar sides to trigger LPNH. Can be negative for a smaller touch region."
         )
 
+    val overlayScrollExclusionHeightLimitDp = propReader.get(
+        "OVERLAY_MAX_GESTURE_BLOCK_HEIGHT_DP",
+        android.app.ActivityThread.currentApplication().resources
+                .getInteger(R.integer.overlay_max_gesture_block_height_dp),
+        "-1 page gesture exclusion region max height in dp"
+    )
+
     /** Dump config values. */
     fun dump(prefix: String, writer: PrintWriter) {
         writer.println("$prefix DeviceConfigWrapper:")
@@ -157,6 +165,7 @@ class DeviceConfigWrapper private constructor(propReader: PropReader) {
         writer.println("$prefix\tenableLpnhDeepPress=$enableLpnhDeepPress")
         writer.println("$prefix\tlpnhHapticHintDelay=$lpnhHapticHintDelay")
         writer.println("$prefix\tlpnhExtraTouchWidthDp=$lpnhExtraTouchWidthDp")
+        writer.println("$prefix\toverlayScrollExclusionHeightLimitDp=$overlayScrollExclusionHeightLimitDp")
     }
 
     companion object {

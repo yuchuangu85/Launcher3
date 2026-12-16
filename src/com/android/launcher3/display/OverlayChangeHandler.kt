@@ -18,6 +18,7 @@ package com.android.launcher3.display
 
 import android.content.Context
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import com.android.launcher3.concurrent.annotations.Ui
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppSingleton
@@ -26,6 +27,7 @@ import com.android.launcher3.util.LooperExecutor
 import com.android.launcher3.util.SafeCloseable
 import com.android.launcher3.util.SimpleBroadcastReceiver
 import com.android.launcher3.util.SimpleBroadcastReceiver.Companion.packageFilter
+import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
 
 /** Class to track overlay change events */
@@ -38,7 +40,7 @@ constructor(
     lifecycle: DaggerSingletonTracker,
 ) {
 
-    private val callbacks = mutableListOf<Runnable>()
+    private val callbacks = CopyOnWriteArrayList<Runnable>()
 
     /**
      * Initialize navigation mode change listener. We will register broadcast receiver on main
@@ -48,13 +50,18 @@ constructor(
         var destroyed = false
         SimpleBroadcastReceiver(context, uiExecutor) {
                 Log.d(TAG, "Overlay changed, destroyed=$destroyed")
-                if (!destroyed) callbacks.forEach { it.run() }
+                if (!destroyed) onOverlayChanged()
             }
             .let {
                 it.register(packageFilter(TARGET_OVERLAY_PACKAGE, ACTION_OVERLAY_CHANGED))
                 lifecycle.addCloseable(it)
                 lifecycle.addCloseable { destroyed = true }
             }
+    }
+
+    @VisibleForTesting
+    fun onOverlayChanged() {
+        callbacks.forEach { it.run() }
     }
 
     /**

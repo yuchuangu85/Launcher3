@@ -51,16 +51,16 @@ class ReorderPreviewAnimation<T>(
     spanY: Int,
     reorderMagnitude: Float,
     cellLayout: CellLayout,
-    private val shakeAnimators: ArrayMap<Reorderable, ReorderPreviewAnimation<T>>
+    private val shakeAnimators: ArrayMap<Reorderable, ReorderPreviewAnimation<T>>,
 ) : ValueAnimator.AnimatorUpdateListener where T : View, T : Reorderable {
 
     private var finalDeltaX = 0f
     private var finalDeltaY = 0f
     private var initDeltaX =
-        child.getTranslateDelegate().getTranslationX(INDEX_REORDER_BOUNCE_OFFSET).value
+        child.translateDelegate.getTranslationX(INDEX_REORDER_BOUNCE_OFFSET).value
     private var initDeltaY =
-        child.getTranslateDelegate().getTranslationY(INDEX_REORDER_BOUNCE_OFFSET).value
-    private var initScale = child.getReorderBounceScale()
+        child.translateDelegate.getTranslationY(INDEX_REORDER_BOUNCE_OFFSET).value
+    private var initScale = child.reorderBounceScale
     private val finalScale = CellLayout.DEFAULT_SCALE - CHILD_DIVIDEND / child.width * initScale
 
     private val dir = if (mode == MODE_HINT) -1 else 1
@@ -130,14 +130,12 @@ class ReorderPreviewAnimation<T>(
 
     override fun onAnimationUpdate(updatedAnimation: ValueAnimator) {
         val progress = updatedAnimation.animatedValue as Float
-        child
-            .getTranslateDelegate()
-            .setTranslation(
-                INDEX_REORDER_BOUNCE_OFFSET,
-                /* x = */ progress * finalDeltaX + (1 - progress) * initDeltaX,
-                /* y = */ progress * finalDeltaY + (1 - progress) * initDeltaY
-            )
-        child.setReorderBounceScale(progress * finalScale + (1 - progress) * initScale)
+        child.translateDelegate.setTranslation(
+            INDEX_REORDER_BOUNCE_OFFSET,
+            /* x = */ progress * finalDeltaX + (1 - progress) * initDeltaX,
+            /* y = */ progress * finalDeltaY + (1 - progress) * initDeltaY,
+        )
+        child.reorderBounceScale = progress * finalScale + (1 - progress) * initScale
     }
 
     private fun cancel() {

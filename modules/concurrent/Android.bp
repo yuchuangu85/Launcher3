@@ -19,17 +19,7 @@ package {
 
 java_library {
     name: "launcher-executor-qualifiers",
-    srcs: [
-        "src/com/android/launcher3/concurrent/annotations/Background.kt",
-        "src/com/android/launcher3/concurrent/annotations/LightweightBackground.kt",
-        "src/com/android/launcher3/concurrent/annotations/ThreadPool.kt",
-        "src/com/android/launcher3/concurrent/annotations/Ui.kt",
-        "src/com/android/launcher3/concurrent/annotations/TaskbarUi.kt",
-        "src/com/android/launcher3/concurrent/annotations/UiContext.kt",
-        "src/com/android/launcher3/concurrent/annotations/BackgroundContext.kt",
-        "src/com/android/launcher3/concurrent/annotations/LightweightBackgroundContext.kt",
-        "src/com/android/launcher3/concurrent/annotations/ThreadPoolContext.kt",
-    ],
+    srcs: ["src/**/*.kt"],
     sdk_version: "current",
     min_sdk_version: min_launcher3_sdk_version,
     target_sdk_version: "current",
@@ -41,13 +31,12 @@ java_library {
 
 java_library {
     name: "launcher-executors-module",
-    srcs: [
-        "src/com/android/launcher3/concurrent/ExecutorsModule.kt",
-    ],
+    srcs: ["src_executor/**/*.kt"],
     sdk_version: "current",
     min_sdk_version: min_launcher3_sdk_version,
     target_sdk_version: "current",
     plugins: ["dagger2-compiler"],
+    enable_ksp: true,
     static_libs: [
         "androidx.annotation_annotation",
         "dagger2",

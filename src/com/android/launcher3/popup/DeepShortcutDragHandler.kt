@@ -16,9 +16,69 @@
 package com.android.launcher3.popup
 
 import android.graphics.PointF
+import android.view.View
+import com.android.launcher3.BubbleTextView
+import com.android.launcher3.dragndrop.DragOptions
+import com.android.launcher3.graphics.DragPreviewProvider
 import com.android.launcher3.model.data.ItemInfoWithIcon
+import com.android.launcher3.model.data.WorkspaceItemInfo
+import com.android.launcher3.popup.ui.DeepShortcutPressEvent
+import com.android.launcher3.util.DefaultsValueProvider
+import com.android.launcher3.views.ActivityContext
 
 /** Interface for handling drag operations on deep shortcuts. */
-interface DeepShortcutDragHandler {
-    fun onDeepShortcutLongPress(itemInfo: ItemInfoWithIcon, touchPoint: PointF)
+abstract class DeepShortcutDragHandler(val activity: ActivityContext) {
+
+    protected abstract fun canStartDrag(): Boolean
+
+    protected abstract fun getIconSize(): Int
+
+    protected abstract fun startDrag(
+        view: View,
+        itemInfo: ItemInfoWithIcon,
+        previewProvider: DragPreviewProvider,
+        options: DragOptions,
+    )
+
+    fun onDeepShortcutLongPress(itemInfo: ItemInfoWithIcon, event: DeepShortcutPressEvent) {
+        if (DefaultsValueProvider.get(activity.asContext()).isOnDesktop) return
+        if (!canStartDrag()) return
+
+        if ((itemInfo.runtimeStatusFlags and (ItemInfoWithIcon.FLAG_NOT_PINNABLE)) != 0) {
+            return
+        }
+
+        PopupContainer.getOpen(activity) ?: return
+
+        val dragLayerPositionInWindow = IntArray(2)
+        activity.dragLayer.getLocationInWindow(dragLayerPositionInWindow)
+
+        val iconSize = getIconSize()
+
+        // Create a dummy BubbleTextView to use the existing drag logic in TaskbarDragController.
+        val shortcutView = BubbleTextView(activity.asContext())
+        shortcutView.applyFromWorkspaceItem(itemInfo as WorkspaceItemInfo)
+        shortcutView.visibility = View.INVISIBLE
+
+        startDrag(
+            shortcutView,
+            itemInfo,
+            FixedPositionDragPreviewProvider(
+                shortcutView,
+                iconSize,
+                intArrayOf(
+                    event.iconPosition.x.toInt() - dragLayerPositionInWindow[0],
+                    event.iconPosition.y.toInt() - dragLayerPositionInWindow[1],
+                ),
+            ),
+            DragOptions().apply {
+                isMouseDrag = event.isMouseDrag
+                startDragOffset =
+                    PointF(
+                        event.touchPosition.x - dragLayerPositionInWindow[0] - iconSize / 2,
+                        event.touchPosition.y - dragLayerPositionInWindow[1] - iconSize,
+                    )
+            },
+        )
+    }
 }

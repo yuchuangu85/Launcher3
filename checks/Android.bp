@@ -20,6 +20,18 @@ package {
 java_library_host {
     name: "Launcher3LintChecker",
     srcs: ["src/**/*.kt"],
+    exclude_srcs: ["src/com/android/internal/launcher3/lint/test/**/*.kt"],
+    plugins: ["auto_service_plugin"],
+    libs: [
+        "auto_service_annotations",
+        "lint_api",
+    ],
+    kotlincflags: ["-Xjvm-default=all"],
+}
+
+java_library_host {
+    name: "NexusLauncherTestsLintChecker",
+    srcs: ["src/com/android/internal/launcher3/lint/test/**/*.kt"],
     plugins: ["auto_service_plugin"],
     libs: [
         "auto_service_annotations",
@@ -42,5 +54,6 @@ java_test_host {
     ],
     static_libs: [
         "Launcher3LintChecker",
+        "NexusLauncherTestsLintChecker",
     ],
 }

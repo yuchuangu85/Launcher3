@@ -19,9 +19,17 @@ package com.android.launcher3.touch
 import android.view.MotionEvent
 
 interface CustomTouchDelegate {
+    /** Returns the handler that implements the actual logic. */
+    val customTouchHandler: CustomEventsTouchHandler
+
     /** Handles touch events delegated from the View. Returns true if the event was consumed. */
-    fun onDelegateTouchEvent(event: MotionEvent): Boolean
+    fun onDelegateTouchEvent(event: MotionEvent): Boolean =
+        customTouchHandler.onDelegateTouchEvent(event)
 
     /** Listener for handling custom actions triggered by touch events. */
     var customActionsListener: CustomActionsListener?
+        get() = customTouchHandler.customActionsListener
+        set(value) {
+            customTouchHandler.customActionsListener = value
+        }
 }

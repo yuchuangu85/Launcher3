@@ -21,9 +21,9 @@
     android:viewportWidth="52">
     <group>
         <path
-            android:fillColor="@color/taskbar_divider_background"
+            android:fillColor="@color/materialColorOutline"
             android:pathData="M26,14L26,38"
-            android:strokeColor="@color/taskbar_divider_background"
+            android:strokeColor="@color/materialColorOutline"
             android:strokeLineCap="round"
             android:strokeWidth="3" />
     </group>

@@ -18,7 +18,6 @@ package com.android.launcher3.celllayout
 
 import android.content.Context
 import android.graphics.Point
-import android.platform.test.annotations.EnableFlags
 import android.platform.test.flag.junit.SetFlagsRule
 import android.platform.uiautomatorhelpers.DeviceHelpers.context
 import android.util.Log
@@ -26,7 +25,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry.getInstrumentation
 import com.android.launcher3.AppWidgetResizeFrameBase
-import com.android.launcher3.Flags
+import com.android.launcher3.CellLayout
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherAppState
@@ -63,7 +62,6 @@ import org.junit.runner.RunWith
 
 @LargeTest
 @RunWith(AndroidJUnit4::class)
-@EnableFlags(Flags.FLAG_HOME_SCREEN_EDIT_IMPROVEMENTS)
 class IntegrationReorderWidgetsTest {
 
     var targetContext: Context = getInstrumentation().targetContext
@@ -95,6 +93,36 @@ class IntegrationReorderWidgetsTest {
         for (i in testBoards.indices) {
             if (testBoards[i].compareTo(workspaceBoards[i]) != 0) {
                 return false
+            }
+        }
+        launcherActivity.executeOnLauncher { launcher ->
+            for (i in testBoards.indices) {
+                val cellLayout = launcher.workspace.getScreenWithId(
+                    launcher.workspace.getScreenIdForPageIndex(i)
+                ) as CellLayout
+
+                val expectedOccupancy = Array(cellLayout.countX) { BooleanArray(cellLayout.countY) }
+                for (j in 0 until cellLayout.shortcutsAndWidgets.childCount) {
+                    val view = cellLayout.shortcutsAndWidgets.getChildAt(j)
+                    val lp = view.layoutParams as CellLayoutLayoutParams
+                    for (ix in lp.cellX until lp.cellX + lp.cellHSpan) {
+                        for (iy in lp.cellY until lp.cellY + lp.cellVSpan) {
+                            if (ix in 0 until cellLayout.countX && iy in 0 until cellLayout.countY) {
+                                expectedOccupancy[ix][iy] = true
+                            }
+                        }
+                    }
+                }
+
+                for (x in 0 until cellLayout.countX) {
+                    for (y in 0 until cellLayout.countY) {
+                        Assert.assertEquals(
+                            "Cell ($x, $y) occupancy mismatch on screen $i",
+                            expectedOccupancy[x][y],
+                            cellLayout.isOccupied(x, y)
+                        )
+                    }
+                }
             }
         }
         return true
@@ -312,6 +340,7 @@ class IntegrationReorderWidgetsTest {
                 "move_out_reorder_case",
             )
         }
+
 
     private fun addTestCase(
         sections: Iterator<TestSection>,

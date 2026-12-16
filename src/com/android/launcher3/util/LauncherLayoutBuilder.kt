@@ -17,12 +17,14 @@ package com.android.launcher3.util
 
 import android.util.Xml
 import androidx.annotation.VisibleForTesting
+import com.android.launcher3.AutoInstallsLayout.ATTR_ALL_APPS_VERTICAL_GESTURE_EDU_REQUIRED
 import com.android.launcher3.AutoInstallsLayout.ATTR_CLASS_NAME
 import com.android.launcher3.AutoInstallsLayout.ATTR_CONTAINER
 import com.android.launcher3.AutoInstallsLayout.ATTR_PACKAGE_NAME
 import com.android.launcher3.AutoInstallsLayout.ATTR_RANK
 import com.android.launcher3.AutoInstallsLayout.ATTR_SCREEN
 import com.android.launcher3.AutoInstallsLayout.ATTR_SHORTCUT_ID
+import com.android.launcher3.AutoInstallsLayout.ATTR_SOURCE_DEVICE
 import com.android.launcher3.AutoInstallsLayout.ATTR_SPAN_X
 import com.android.launcher3.AutoInstallsLayout.ATTR_SPAN_Y
 import com.android.launcher3.AutoInstallsLayout.ATTR_TITLE
@@ -47,7 +49,12 @@ import java.io.Writer
 import org.xmlpull.v1.XmlSerializer
 
 /** Helper class to build xml for Launcher Layout */
-class LauncherLayoutBuilder(private val rows: Int? = null, private val columns: Int? = null) {
+class LauncherLayoutBuilder(
+    private val rows: Int? = null,
+    private val columns: Int? = null,
+    private val sourceDevice: String? = null,
+    private val allAppsVerticalGestureEduRequired: Boolean = false,
+) {
     private val nodes = ArrayList<Node>()
 
     fun atHotseat(rank: Int) =
@@ -83,6 +90,10 @@ class LauncherLayoutBuilder(private val rows: Int? = null, private val columns: 
             startTag(null, TAG_WORKSPACE)
             rows?.let { attribute(null, ROW_ATTR, it.toString()) }
             columns?.let { attribute(null, COLUMN_ATTR, it.toString()) }
+            sourceDevice?.let { attribute(null, ATTR_SOURCE_DEVICE, it) }
+            if (allAppsVerticalGestureEduRequired) {
+                attribute(null, ATTR_ALL_APPS_VERTICAL_GESTURE_EDU_REQUIRED, "true")
+            }
             writeNodes(nodes)
             endTag(null, TAG_WORKSPACE)
             endDocument()
@@ -232,4 +243,5 @@ class LauncherLayoutBuilder(private val rows: Int? = null, private val columns: 
         val attrs: Map<String, String>,
         val children: List<Node>? = null,
     )
+
 }

@@ -45,8 +45,6 @@
             <cellSize launcher:fixedSize="104dp" />
         </workspaceSpec>
 
-        <!--  TODO(b/241386436): other specs here for height ...  -->
-
         <!-- Width spec is always the same -->
         <workspaceSpec
             launcher:dimensionType="width"

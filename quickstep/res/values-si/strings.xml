@@ -26,6 +26,7 @@
     <string name="recent_task_option_external_display" msgid="4533840664313389484">"බාහිර සංදර්ශකය වෙත ගෙන යන්න"</string>
     <string name="recent_task_option_remove_task" msgid="803559928027541555">"පැහැදිලි"</string>
     <string name="recent_task_desktop" msgid="8081113562549637334">"ඩෙස්ක්ටොපය"</string>
+    <string name="desktop_move_task_failed" msgid="3604872113388427313">"කාර්යය ගෙන යාමට අසමත් විය"</string>
     <string name="recents_empty_message" msgid="7040467240571714191">"මෑත අයිතම නැත"</string>
     <string name="accessibility_app_usage_settings" msgid="6312864233673544149">"යෙදුම් භාවිත සැකසීම්"</string>
     <string name="recents_clear_all" msgid="5328176793634888831">"සියල්ල හිස් කරන්න"</string>
@@ -98,6 +99,7 @@
     <string name="allset_hint_expressive" msgid="756856423510976261">"ඉහළට ස්වයිප් කරන්න"</string>
     <string name="allset_button_hint_expressive" msgid="667643693410494225">"මුල් බොත්තම තට්ටු කරන්න"</string>
     <string name="allset_device_type_tablet" msgid="2173392009787325894">"ටැබ්ලටය"</string>
+    <string name="allset_device_type_other" msgid="4056566500902646563">"උපාංගය"</string>
     <string name="allset_device_type_phone" msgid="6842334562074507337">"දුරකථනය"</string>
     <string name="action_share" msgid="2648470652637092375">"බෙදා ගන්න"</string>
     <string name="action_screenshot" msgid="8171125848358142917">"තිර රුව"</string>
@@ -109,6 +111,8 @@
     <string name="toast_split_select_cont_desc" msgid="2119685056059607602">"බෙදීම් තිර තේරීමෙන් පිටවන්න"</string>
     <string name="toast_split_app_unsupported" msgid="2360229567007828914">"බෙදීම් තිරය භාවිතා කිරීමට වෙනත් යෙදුමක් තෝරා ගන්න"</string>
     <string name="blocked_by_policy" msgid="2071401072261365546">"මෙම ක්‍රියාව යෙදුම හෝ ඔබේ සංවිධානය මගින් ඉඩ නොදේ"</string>
+    <string name="blocked_by_app_lock" msgid="8123990905378474461">"යෙදුම් අගුල මගින් අබල කර ඇත"</string>
+    <string name="app_screenshot_unavailable" msgid="8508161790303378800">"යෙදුම් තිර රුව නොමැත"</string>
     <string name="split_widgets_not_supported" msgid="1355743038053053866">"විජට් දැනට සහාය නොදක්වයි, වෙනත් යෙදුමක් තෝරන්න"</string>
     <string name="action_image_copy" msgid="6877540054727709339">"පිටපත් කරන්න"</string>
     <string name="action_image_save" msgid="6205538612408306742">"සුරකින්න"</string>
@@ -117,13 +121,13 @@
     <string name="taskbar_edu_pinning_animation_description" msgid="8148601093590683880">"තිරයේ පහළින් කාර්ය තීරුව ස්ථිරවම දෘශ්‍යමානව පවතින පරිදි, ටොගලයක් භාවිතයෙන් ඔබේ කාර්ය තීරුව ඇමිණෙන ආකාරය පෙන්වන සජීවීකරණය"</string>
     <string name="taskbar_edu_bubbles_animation_description" msgid="421866726938396813">"අදින්න ඉංගිතය භාවිතයෙන් කාර්ය තීරුවෙන් බුබුලක් සාදන ආකාරය පෙන්වන සජීවිකරණය"</string>
     <string name="taskbar_edu_split_screen_animation_description" msgid="371796444988899166">"විවෘත යෙදුමකට ඉහළින් ඇති කාර්ය තීරුවෙන් යෙදුමක් ඇදගෙන යාමෙන්, බෙදීම් තිරයක් නිර්මාණය කරන ආකාරය පෙන්වන සජීවීකරණය"</string>
-    <string name="taskbar_edu_suggested_app_animation_description" msgid="3443453246478079085">"ඔබේ උපාංගයේ යෝජිත යෙදුම් වෙත ප්‍රවේශ වන ආකාරය පෙන්වන සජීවීකරණය"</string>
+    <string name="taskbar_edu_recent_apps_animation_description" msgid="2013985270979564024">"ඔබේ උපාංගයේ මෑතකාලීන යෙදුම් වෙත ප්‍රවේශ වන ආකාරය පෙන්වන සජීවීකරණය"</string>
     <string name="taskbar_edu_suggested_search_animation_description" msgid="1874284242557104818">"ක්‍රියා යතුර ස්පර්ශ කරගෙන අයිතමය ඇති ප්‍රදේශය තේරීමෙන් තිරය මත අයිතමයක් සොයන ආකාරය පෙන්වන සජීවීකරණය"</string>
     <string name="taskbar_edu_a11y_title" msgid="5417986057866415355">"කාර්ය තීරු අධ්‍යාපනය"</string>
     <string name="taskbar_edu_splitscreen" msgid="5605512479258053350">"එකවර යෙදුම් 2ක් භාවිතා කිරීමට යෙදුමක් පැත්තට අදින්න"</string>
     <string name="taskbar_edu_bubbles" msgid="5179266214319135127">"පාවෙන පරිදි පහළ කෙළවරට අදින්න"</string>
     <string name="taskbar_edu_stashing" msgid="911857479758694381">"කාර්ය තීරුව පෙන්වීමට සෙමින් ඉහළට ස්වයිප් කරන්න"</string>
-    <string name="taskbar_edu_suggestions" msgid="8215044496435527982">"ඔබේ දිනචරියාව මත පදනම්ව යෙදුම් යෝජනා ලබා ගන්න"</string>
+    <string name="taskbar_edu_recents" msgid="273999183482480932">"මෑතක දී භාවිතා කළ යෙදුම් ඉක්මනින් විවෘත කරන්න"</string>
     <string name="taskbar_edu_pinning" msgid="6708550858580071558">"කාර්ය තීරුව ඇමිණීමට බෙදනය මත දිගු වේලාවක් ඔබන්න"</string>
     <string name="taskbar_edu_features" msgid="3320337287472848162">"කාර්ය තීරුව සමග තවත් කරන්න"</string>
     <string name="taskbar_edu_pinning_title" msgid="210102174154211712">"සෑම විටම කාර්ය තීරුව පෙන්වන්න"</string>
@@ -145,12 +149,12 @@
     <string name="taskbar_a11y_title" msgid="6432169809852243110">"කාර්ය තීරුව"</string>
     <string name="bubble_bar_a11y_title" msgid="7743340801055597168">"බුබුළු තීරුව"</string>
     <string name="taskbar_phone_a11y_title" msgid="4933360237131229395">"සංචලන තීරුව"</string>
-    <string name="always_show_taskbar" msgid="3608801276107751229">"සෑම විටම කාර්ය තීරුව පෙන්වන්න"</string>
     <string name="change_navigation_mode" msgid="9088393078736808968">"සංචාලන ප්‍රකාරය වෙනස් කරන්න"</string>
     <string name="taskbar_divider_a11y_title" msgid="6608690309720242080">"කාර්ය තීරු බෙදනය"</string>
     <string name="taskbar_recents_overflow_a11y_title" msgid="8005941062446304304">"අනෙකුත් මෑත යෙදුම්"</string>
     <string name="taskbar_pinned_overflow_a11y_title" msgid="2314810718333302626">"වෙනත් යෙදුම්"</string>
     <string name="taskbar_drag_to_unpin_title" msgid="7652941692376783721">"ඉවත් කරන්න"</string>
+    <string name="taskbar_app_pair_split_selection_error_toast" msgid="4798342802006531737">"යෙදුම් යුගලයක් සමග බෙදිය නොහැක. වෙනත් යෙදුමක් තෝරන්න."</string>
     <string name="move_drop_target_top_or_left" msgid="2988702185049595807">"ඉහළ/වම වෙත ගෙන යන්න"</string>
     <string name="move_drop_target_bottom_or_right" msgid="5431393418797620162">"පහළ/දකුණ වෙත ගෙන යන්න"</string>
     <string name="open_app_as_a_bubble" msgid="6642626287247807473">"යෙදුම බුබුලක් ලෙස විවෘත කරන්න"</string>
@@ -158,8 +162,6 @@
     <string name="action_move_item_right" msgid="682950193875586183">"අයිතමය දකුණට ගෙන යන්න"</string>
     <string name="quick_switch_pane_title" msgid="4677158207760585812">"මෑත යෙදුම්"</string>
     <string name="quick_switch_content_description" msgid="2851244536728720005">"මෑත යෙදුම් ලැයිස්තුව"</string>
-    <string name="quick_switch_overflow" msgid="3679780650881041632">"{count,plural, =1{තව යෙදුම}one{තවත් යෙදුම්}other{තවත් යෙදුම්}}"</string>
-    <string name="quick_switch_desktop" msgid="8393802056024499749">"ඩෙස්ක්ටොපය"</string>
     <string name="quick_switch_split_task" msgid="5598194724255333896">"<xliff:g id="APP_NAME_1">%1$s</xliff:g> සහ <xliff:g id="APP_NAME_2">%2$s</xliff:g>"</string>
     <string name="quick_switch_task_with_position_in_parent" msgid="9082434281522648105">"<xliff:g id="TASK_DESCRIPTION">%1$s</xliff:g>, <xliff:g id="TOTAL_TASKS">%3$d</xliff:g>න් <xliff:g id="INDEX_IN_PARENT">%2$d</xliff:g> වැනි අයිතමය, තේරීමට මුදා හරින යතුරු බැඳීම්"</string>
     <string name="quick_switch_scroll_arrow_left" msgid="6527033155534184309">"වමට අනුචලනය කරන්න"</string>
@@ -171,7 +173,10 @@
     <string name="bubble_bar_action_move_left" msgid="3306922475737714758">"වමට ගෙන යන්න"</string>
     <string name="bubble_bar_action_move_right" msgid="3455099638571411251">"දකුණට ගෙන යන්න"</string>
     <string name="bubble_bar_action_dismiss_all" msgid="3290722022983403060">"සියල්ල ඉවතලන්න"</string>
+    <string name="bubble_bar_action_move_to_fullscreen" msgid="8399608430372421663">"පූර්ණ තිරය වෙත ගෙන යන්න"</string>
     <string name="search_gesture_feature_title" msgid="1294044108313175306">"සෙවීමට කවයසෙවීමට කවය අදින්න"</string>
+    <string name="ose_pkg_suspended_toast_hint" msgid="4025972702179287797">"<xliff:g id="APP_NAME">%1$s</xliff:g> යෙදුම විරාම කර ඇත"</string>
+    <string name="scroll_to_minus_one_action" msgid="5747889343646649247">"<xliff:g id="APP_NAME">%1$s</xliff:g> යෙදුම පෙන්වීමට අනුචලනය කරන්න"</string>
     <string name="header_app_icon_description" msgid="2184625881433608027">"යෙදුම් නිරූපකය"</string>
     <string name="header_default_app_title" msgid="8308052350689531566">"යෙදුම් මාතෘකාව"</string>
     <string name="header_close_icon_description" msgid="9216416109255777643">"වසන්න"</string>
@@ -179,12 +184,4 @@
     <string name="nudge_a11y_close" msgid="4513937143817625570">"වසන්න"</string>
     <string name="nudge_a11y_image" msgid="117910310515857252">"රූපය සෙමින් පෙළඹවීම"</string>
     <string name="running_app_description" msgid="1309281047289078871">"<xliff:g id="APP_TITLE">%1$s</xliff:g> <xliff:g id="RUNNING_STATE">%2$s</xliff:g>⁠"</string>
-    <string name="ambientcue_first_time_edu_icon_description" msgid="899917821554299010">"නිරූපකය"</string>
-    <string name="ambientcue_first_time_edu_title" msgid="2018548669156363447">"ප්‍රයෝජනවත් යෝජනා ලබා ගන්න"</string>
-    <string name="ambientcue_first_time_edu_text" msgid="4645551981871066999">"ඔබ තිරය මත කරන දෙයට අදාළ තතු සහ ක්‍රියාමාර්ග කල්තියා යෝජනා කිරීමට අපි AI භාවිතා කරමු"</string>
-    <string name="underlay_close_button_content_description" msgid="5386282762373529057">"වසන්න"</string>
-    <string name="ambient_cue_expand_action" msgid="3718141784327417087">"දිග හරින්න"</string>
-    <string name="ambient_cue_icon_content_description" msgid="6470228671884918485">"ස්ථානික යෝජනා නිරූපකය"</string>
-    <string name="ambientcue_long_press_edu_text" msgid="2399090372677751105">"යෝජනා ජනනය වන ආකාරය බැලීමට ස්පර්ශ කර අල්ලා ගන්න"</string>
-    <string name="ambient_cue_autofill_action" msgid="5880997492149716614">"ස්වයං පිරවුම"</string>
 </resources>

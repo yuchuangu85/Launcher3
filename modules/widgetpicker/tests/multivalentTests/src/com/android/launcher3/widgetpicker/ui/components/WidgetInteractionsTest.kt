@@ -24,11 +24,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.android.launcher3.widgetpicker.ui.components.accessibility.AccessibilityState
+import com.android.launcher3.widgetpicker.ui.components.accessibility.LocalAccessibilityState
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -42,9 +45,11 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabelMatching
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.launcher3.widgetpicker.TestUtils
 import com.android.launcher3.widgetpicker.TestUtils.PERSONAL_TEST_APPS
@@ -137,6 +142,56 @@ class WidgetInteractionsTest {
         composeTestRule
             .onNodeWithText(widgetInfo.appWidgetProviderInfo.provider.toString())
             .assertExists()
+    }
+
+    @Test
+    fun widgetDetails_doubleTapWithTalkBack_addsWidgetDirectly() {
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalAccessibilityState provides AccessibilityState(isEnabled = true)
+            ) {
+                TapToAddTestComposable()
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // perform click (which executes SemanticsActions.OnClick) representing TalkBack double tap
+        composeTestRule
+            .onAllNodesWithTag(DETAILS_TEST_TAG)
+            .assertCountEquals(2)
+            .onFirst()
+            .assert(isFocusable())
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        val widgetInfo = WIDGET_ONE.widgetInfo
+        check(widgetInfo.isAppWidget())
+        // widget interaction callback invoked and correct provider info returned.
+        composeTestRule
+            .onNodeWithText(widgetInfo.appWidgetProviderInfo.provider.toString())
+            .assertExists()
+    }
+
+    @Test
+    fun widgetDetails_manualTouchClick_doesNotAddWidgetDirectly() {
+        composeTestRule.setContent { TapToAddTestComposable() }
+        composeTestRule.waitForIdle()
+
+        // perform physical touch click representing touch user click
+        composeTestRule
+            .onAllNodesWithTag(DETAILS_TEST_TAG)
+            .assertCountEquals(2)
+            .onFirst()
+            .assert(isFocusable())
+            .performTouchInput { click() }
+        composeTestRule.waitForIdle()
+
+        val widgetInfo = WIDGET_ONE.widgetInfo
+        check(widgetInfo.isAppWidget())
+        // widget interaction callback NOT invoked (provider info does NOT exist).
+        composeTestRule
+            .onNodeWithText(widgetInfo.appWidgetProviderInfo.provider.toString())
+            .assertDoesNotExist()
     }
 
     @Test

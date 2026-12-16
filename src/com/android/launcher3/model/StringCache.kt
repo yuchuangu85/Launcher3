@@ -19,13 +19,17 @@ import android.annotation.SuppressLint
 import android.app.admin.DevicePolicyManager
 import android.app.admin.ManagedSubscriptionsPolicy
 import android.content.Context
+import androidx.annotation.VisibleForTesting
+import com.android.launcher3.Flags
+import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
 import java.util.function.Supplier
 
 /** Cache for the device policy strings used in Launcher. */
 data class StringCache
-private constructor(
+@VisibleForTesting
+constructor(
     /** User on-boarding title for work profile apps. */
     @JvmField val workProfileEdu: String? = null,
 
@@ -61,6 +65,9 @@ private constructor(
 
     /** Message shown when a feature is disabled by the admin (e.g. changing wallpaper). */
     @JvmField val disabledByAdminMessage: String? = null,
+
+    /** Subtext for desktop work profile education card. */
+    @JvmField val workProfileEduSubtext: String? = null,
 ) {
 
     companion object {
@@ -74,7 +81,15 @@ private constructor(
                 workProfileEdu =
                     context.getEnterpriseString(
                         WORK_PROFILE_EDU,
-                        R.string.work_profile_edu_work_apps,
+                        if (
+                            Flags.enableDesktopWorkProfileEducationCard() &&
+                                InvariantDeviceProfile.INSTANCE.get(context).deviceType ==
+                                    InvariantDeviceProfile.TYPE_DESKTOP
+                        ) {
+                            R.string.work_profile_edu_desktop_title
+                        } else {
+                            R.string.work_profile_edu_work_apps
+                        },
                     ),
                 workProfilePausedTitle =
                     context.getEnterpriseString(
@@ -135,6 +150,19 @@ private constructor(
                         DISABLED_BY_ADMIN_MESSAGE,
                         R.string.msg_disabled_by_admin,
                     ),
+                workProfileEduSubtext =
+                    if (
+                        Flags.enableDesktopWorkProfileEducationCard() &&
+                            InvariantDeviceProfile.INSTANCE.get(context).deviceType ==
+                                InvariantDeviceProfile.TYPE_DESKTOP
+                    ) {
+                        context.getEnterpriseString(
+                            WORK_PROFILE_EDU_SUBTEXT,
+                            R.string.work_profile_edu_subtext,
+                        )
+                    } else {
+                        null
+                    },
             )
 
         @SuppressLint("NewApi")
@@ -157,6 +185,8 @@ private constructor(
 
         /** User on-boarding title for work profile apps. */
         private const val WORK_PROFILE_EDU = PREFIX + "WORK_PROFILE_EDU"
+
+        private const val WORK_PROFILE_EDU_SUBTEXT = PREFIX + "WORK_PROFILE_EDU_SUBTEXT"
 
         /** Title shown when user opens work apps tab while work profile is paused. */
         private const val WORK_PROFILE_PAUSED_TITLE = PREFIX + "WORK_PROFILE_PAUSED_TITLE"

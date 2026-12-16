@@ -17,7 +17,6 @@ package com.android.launcher3.views;
 
 import static android.window.SplashScreen.SPLASH_SCREEN_STYLE_SOLID_COLOR;
 
-import static com.android.launcher3.BuildConfig.WIDGETS_ENABLED;
 import static com.android.launcher3.LauncherModel.useModelRepositoryBinding;
 import static com.android.launcher3.LauncherSettings.Animation.DEFAULT_NO_ICON;
 import static com.android.launcher3.Utilities.allowBGLaunch;
@@ -53,6 +52,7 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.lifecycle.DefaultLifecycleObserver;
+import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleOwner;
 import androidx.savedstate.SavedStateRegistryOwner;
 
@@ -61,7 +61,6 @@ import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.CellLayout;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.DeviceProfile.OnDeviceProfileChangeListener;
-import com.android.launcher3.DropTargetHandler;
 import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.LauncherSettings;
 import com.android.launcher3.R;
@@ -72,6 +71,7 @@ import com.android.launcher3.celllayout.CellPosMapper;
 import com.android.launcher3.dagger.ActivityContextComponent;
 import com.android.launcher3.dot.DotInfo;
 import com.android.launcher3.dragndrop.DragController;
+import com.android.launcher3.dragndrop.DragOnLongClickListener;
 import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.logger.LauncherAtom;
 import com.android.launcher3.logging.InstanceId;
@@ -82,6 +82,7 @@ import com.android.launcher3.model.StringCache;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.model.repository.StringCacheRepository;
+import com.android.launcher3.popup.PopupContainer;
 import com.android.launcher3.popup.SystemShortcut;
 import com.android.launcher3.statehandlers.BaseDepthController;
 import com.android.launcher3.touch.CustomActionsListener;
@@ -96,6 +97,7 @@ import com.android.launcher3.util.Preconditions;
 import com.android.launcher3.util.RunnableList;
 import com.android.launcher3.util.SafeCloseable;
 import com.android.launcher3.util.SplitConfigurationOptions;
+import com.android.launcher3.util.SplitConfigurationOptions.SplitPositionOption;
 import com.android.launcher3.util.SystemUiController;
 import com.android.launcher3.util.ViewCache;
 import com.android.launcher3.util.WeakCleanupSet;
@@ -104,6 +106,7 @@ import com.android.launcher3.widget.LauncherWidgetHolder;
 import com.android.launcher3.widget.picker.model.WidgetPickerDataProvider;
 
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 /**
@@ -122,6 +125,13 @@ public interface ActivityContext extends SavedStateRegistryOwner {
     }
 
     default boolean finishAutoCancelActionMode() {
+        return false;
+    }
+
+    /**
+     * Returns true if this context supports adding shortcuts to the workspace.
+     */
+    default boolean canAddWorkspaceShortcut() {
         return false;
     }
 
@@ -147,6 +157,13 @@ public interface ActivityContext extends SavedStateRegistryOwner {
     }
 
     /**
+     * @return true when home screen should be shown behind desktop mode.
+     */
+    default boolean shouldShowHomeBehindDesktop() {
+        return false;
+    }
+
+    /**
      * Returns a LayoutInflater that is cloned in this Context, so that Views inflated by it will
      * have the same Context. (i.e. {@link #lookupContext(Context)} will find this ActivityContext.)
      */
@@ -162,6 +179,11 @@ public interface ActivityContext extends SavedStateRegistryOwner {
     default void startSplitSelection(
             SplitConfigurationOptions.SplitSelectSource splitSelectSource) {
         // Overridden, intentionally empty
+    }
+
+    @Nullable
+    default SplitPositionOption getSupportedSplitPosition() {
+        return null;
     }
 
     /**
@@ -221,10 +243,14 @@ public interface ActivityContext extends SavedStateRegistryOwner {
         return op -> null;
     }
 
+    default Object getTaskbarInteractor() {
+        return null;
+    }
+
     /**
      * The all apps container, if it exists in this context.
      */
-    default ActivityAllAppsContainerView<?> getAppsView() {
+    default @Nullable ActivityAllAppsContainerView<?> getAppsView() {
         return null;
     }
 
@@ -302,13 +328,6 @@ public interface ActivityContext extends SavedStateRegistryOwner {
     }
 
     /**
-     * Handler for actions taken on drop targets that require launcher
-     */
-    default DropTargetHandler getDropTargetHandler() {
-        return null;
-    }
-
-    /**
      * Returns the FolderIcon with the given item id, if it exists.
      */
     default @Nullable FolderIcon findFolderIcon(final int folderIconId) {
@@ -338,8 +357,8 @@ public interface ActivityContext extends SavedStateRegistryOwner {
     }
 
     /** Long-click callback used for All Apps items. */
-    default View.OnLongClickListener getAllAppsItemLongClickListener() {
-        return v -> false;
+    default DragOnLongClickListener getAllAppsItemLongClickListener() {
+        return (v, o) -> false;
     }
 
     /** Custom actions listener used for All Apps items. */
@@ -402,17 +421,18 @@ public interface ActivityContext extends SavedStateRegistryOwner {
     }
 
     /**
-     * Sends a pending intent animating from a view.
+     * Sends a pending intent animating from a view, or using default options if view is null.
      *
-     * @param v View to animate.
+     * @param v View to animate, or null for default options without element association.
      * @param intent The pending intent being launched.
      * @param item Item associated with the view.
      * @return RunnableList for listening for animation finish if the activity was properly
-     *         or started, {@code null} if the launch finished
+     *         started, {@code null} if the launch finished
      */
+    @Nullable
     default RunnableList sendPendingIntentWithAnimation(
-            @NonNull View v, PendingIntent intent, @Nullable ItemInfo item) {
-        ActivityOptionsWrapper options = getActivityLaunchOptions(v, item);
+            @Nullable View v, @NonNull PendingIntent intent, @Nullable ItemInfo item) {
+        ActivityOptionsWrapper options = getActivityLaunchOptionsOrDefault(v, item);
         try {
             intent.send(null, 0, null, null, null, null, options.toBundle());
             if (item != null) {
@@ -422,8 +442,9 @@ public interface ActivityContext extends SavedStateRegistryOwner {
             }
             return options.onEndCallback;
         } catch (PendingIntent.CanceledException e) {
-            Toast.makeText(v.getContext(),
-                    v.getContext().getResources().getText(R.string.shortcut_not_available),
+            Context context = v != null ? v.getContext() : asContext();
+            Toast.makeText(context,
+                    context.getResources().getText(R.string.shortcut_not_available),
                     Toast.LENGTH_SHORT).show();
         }
         return null;
@@ -433,7 +454,8 @@ public interface ActivityContext extends SavedStateRegistryOwner {
      * Safely starts an activity.
      *
      * @param v View starting the activity.
-     * @param intent Base intent being launched.
+     * @param intent Base intent being launched. Note that this can be different from what the
+     * item defines (e.g. secondary actions launched from a shortcut).
      * @param item Item associated with the view.
      * @return RunnableList for listening for animation finish if the activity was properly
      *         or started, {@code null} if the launch finished
@@ -448,15 +470,11 @@ public interface ActivityContext extends SavedStateRegistryOwner {
             return null;
         }
 
-        boolean isShortcut = (item instanceof WorkspaceItemInfo)
+        boolean isShortcutLaunch = (item instanceof WorkspaceItemInfo)
                 && item.itemType == LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT
-                && !((WorkspaceItemInfo) item).isPromise();
-        if (isShortcut && !WIDGETS_ENABLED) {
-            return null;
-        }
-        ActivityOptionsWrapper options = v != null ? getActivityLaunchOptions(v, item)
-                : makeDefaultActivityOptions(item != null && item.animationType == DEFAULT_NO_ICON
-                        ? SPLASH_SCREEN_STYLE_SOLID_COLOR : -1 /* SPLASH_SCREEN_STYLE_UNDEFINED */);
+                && !((WorkspaceItemInfo) item).isPromise()
+                && item.getIntent().filterEquals(intent);
+        ActivityOptionsWrapper options = getActivityLaunchOptionsOrDefault(v, item);
         UserHandle user = item == null ? null : item.user;
         Bundle optsBundle = options.toBundle();
         // Prepare intent
@@ -465,7 +483,7 @@ public interface ActivityContext extends SavedStateRegistryOwner {
             intent.setSourceBounds(Utilities.getViewBounds(v));
         }
         try {
-            if (isShortcut && intent.getPackage() != null) {
+            if (isShortcutLaunch && intent.getPackage() != null) {
                 String id = ((WorkspaceItemInfo) item).getDeepShortcutId();
                 String packageName = intent.getPackage();
                 ((Context) this).getSystemService(LauncherApps.class).startShortcut(
@@ -496,6 +514,21 @@ public interface ActivityContext extends SavedStateRegistryOwner {
             InstanceId instanceId) {
         statsLogManager.logger().withItemInfo(info).withInstanceId(instanceId)
                 .log(LAUNCHER_APP_LAUNCH_TAP);
+    }
+
+    /**
+     * Returns launch options for an Activity using the given view, or default options if the view
+     * is null.
+     *
+     * @param v View initiating a launch, or null for default options without element association.
+     * @param item Item associated with the view.
+     */
+    @NonNull
+    default ActivityOptionsWrapper getActivityLaunchOptionsOrDefault(
+            @Nullable View v, @Nullable ItemInfo item) {
+        return v != null ? getActivityLaunchOptions(v, item)
+                : makeDefaultActivityOptions(item != null && item.animationType == DEFAULT_NO_ICON
+                        ? SPLASH_SCREEN_STYLE_SOLID_COLOR : -1 /* SPLASH_SCREEN_STYLE_UNDEFINED */);
     }
 
     /**
@@ -551,6 +584,9 @@ public interface ActivityContext extends SavedStateRegistryOwner {
                 false, this, null);
     }
 
+    /** Configures a popup before it is shown on this surface */
+    default void configurePopupContainer(PopupContainer<?> popup, ItemInfo itemInfo) { }
+
     /**
      * Returns the controller for managing undo delete operations.
      */
@@ -573,18 +609,22 @@ public interface ActivityContext extends SavedStateRegistryOwner {
     }
 
     /** Returns the current ActivityContext as context */
-    default Context asContext() {
-        return (Context) this;
-    }
+    Context asContext();
 
     /** Closes the closeable when this context is destroyed */
     default void closeOnDestroy(SafeCloseable closeable) {
-        getUiExecutor().execute(() -> getLifecycle().addObserver(new DefaultLifecycleObserver() {
-            @Override
-            public void onDestroy(@NonNull LifecycleOwner owner) {
+        getUiExecutor().execute(() -> {
+            if (getLifecycle().getCurrentState() == Lifecycle.State.DESTROYED) {
                 closeable.close();
+            } else {
+                getLifecycle().addObserver(new DefaultLifecycleObserver() {
+                    @Override
+                    public void onDestroy(@NonNull LifecycleOwner owner) {
+                        closeable.close();
+                    }
+                });
             }
-        }));
+        });
     }
 
     /** Returns permissions obtained from the specified drag event. */
@@ -622,4 +662,17 @@ public interface ActivityContext extends SavedStateRegistryOwner {
             return null;
         }
     }
+
+    /**
+     * Adds the given item to the home screen workspace.
+     */
+    default void addToWorkspace(ItemInfo item, @Nullable Consumer<Boolean> callback) {
+        addToWorkspace(item, false, callback);
+    }
+
+    /**
+     * Adds the given item to the home screen workspace with accessibility option.
+     */
+    default void addToWorkspace(
+            ItemInfo item, boolean accessibility, @Nullable Consumer<Boolean> callback) {}
 }

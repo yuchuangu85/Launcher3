@@ -26,6 +26,7 @@
     <string name="recent_task_option_external_display" msgid="4533840664313389484">"انتقال به نمایشگر خارجی"</string>
     <string name="recent_task_option_remove_task" msgid="803559928027541555">"پاک کردن"</string>
     <string name="recent_task_desktop" msgid="8081113562549637334">"رایانه"</string>
+    <string name="desktop_move_task_failed" msgid="3604872113388427313">"انتقال «تکلیف» ناموفق بود"</string>
     <string name="recents_empty_message" msgid="7040467240571714191">"چیز جدیدی اینجا نیست"</string>
     <string name="accessibility_app_usage_settings" msgid="6312864233673544149">"تنظیمات استفاده از برنامه"</string>
     <string name="recents_clear_all" msgid="5328176793634888831">"پاک کردن همه"</string>
@@ -98,6 +99,7 @@
     <string name="allset_hint_expressive" msgid="756856423510976261">"تند کشیدن به بالا"</string>
     <string name="allset_button_hint_expressive" msgid="667643693410494225">"تک‌ضرب زدن روی دکمه صفحه اصلی"</string>
     <string name="allset_device_type_tablet" msgid="2173392009787325894">"رایانه لوحی"</string>
+    <string name="allset_device_type_other" msgid="4056566500902646563">"دستگاه"</string>
     <string name="allset_device_type_phone" msgid="6842334562074507337">"تلفن"</string>
     <string name="action_share" msgid="2648470652637092375">"هم‌رسانی"</string>
     <string name="action_screenshot" msgid="8171125848358142917">"نماگرفت"</string>
@@ -109,24 +111,26 @@
     <string name="toast_split_select_cont_desc" msgid="2119685056059607602">"خروج از انتخاب صفحهٔ دونیمه"</string>
     <string name="toast_split_app_unsupported" msgid="2360229567007828914">"انتخاب برنامه‌ای دیگر برای استفاده از صفحه دونیمه"</string>
     <string name="blocked_by_policy" msgid="2071401072261365546">"برنامه یا سازمان شما اجازه نمی‌دهد این کنش انجام شود."</string>
+    <string name="blocked_by_app_lock" msgid="8123990905378474461">"به‌دلیل قفل برنامه غیرفعال شد"</string>
+    <string name="app_screenshot_unavailable" msgid="8508161790303378800">"نماگرفت برنامه دردسترس نیست"</string>
     <string name="split_widgets_not_supported" msgid="1355743038053053866">"درحال‌حاضر از ابزاره‌ها پشتیبانی نمی‌شود، لطفاً برنامه دیگری را انتخاب کنید"</string>
     <string name="action_image_copy" msgid="6877540054727709339">"کپی کردن"</string>
-    <string name="action_image_save" msgid="6205538612408306742">"ذخیره کردن"</string>
+    <string name="action_image_save" msgid="6205538612408306742">"ذخیره"</string>
     <string name="accessibility_rotate_button" msgid="4771825231336502943">"چرخاندن صفحه"</string>
     <string name="taskbar_edu_swipe_animation_description" msgid="1690727240826006218">"پویانمایی‌ای که نحوه نمایان شدن نوار وظیفه از پایین صفحه و پنهان شدن خودکار آن را وقتی استفاده نمی‌شود نشان می‌دهد"</string>
     <string name="taskbar_edu_pinning_animation_description" msgid="8148601093590683880">"پویانمایی‌ای که نحوه سنجاق کردن نوار وظیفه را بااستفاده از کلید نشان می‌دهد تا نوار وظیفه همیشه در پایین صفحه نمایان باشد"</string>
     <string name="taskbar_edu_bubbles_animation_description" msgid="421866726938396813">"پویانمایی‌ای که نحوه ایجاد حبابک از نوار وظیفه بااستفاده از اشاره کشیدن را نشان می‌دهد"</string>
     <string name="taskbar_edu_split_screen_animation_description" msgid="371796444988899166">"پویانمایی‌ای که نحوه ایجاد صفحه دونیمه را ازطریق کشیدن و رها کردن برنامه از نوار وظیفه بالای یک برنامه باز نشان می‌دهد"</string>
-    <string name="taskbar_edu_suggested_app_animation_description" msgid="3443453246478079085">"پویانمایی‌ای که نحوه دسترسی به برنامه‌های پیشنهادی در دستگاه را نشان می‌دهد"</string>
+    <string name="taskbar_edu_recent_apps_animation_description" msgid="2013985270979564024">"پویانمایی‌ای که نحوه دست یافتن به برنامه‌های اخیر را در دستگاهتان نشان می‌دهد"</string>
     <string name="taskbar_edu_suggested_search_animation_description" msgid="1874284242557104818">"پویانمایی‌ای که نحوه جستجو کردن یک مورد در صفحه را بااستفاده از لمس کردن و نگه داشتن کلید کنش و انتخاب کردن ناحیه‌ای که مورد در آن است نشان می‌دهد"</string>
     <string name="taskbar_edu_a11y_title" msgid="5417986057866415355">"آموزش نوار وظیفه"</string>
     <string name="taskbar_edu_splitscreen" msgid="5605512479258053350">"برای استفاده هم‌زمان از ۲ برنامه، یک برنامه را به‌کنار بکشید"</string>
     <string name="taskbar_edu_bubbles" msgid="5179266214319135127">"با کشیدن به گوشه پایین، آن را شناور کنید"</string>
     <string name="taskbar_edu_stashing" msgid="911857479758694381">"برای نشان دادن «نوار وظیفه»، انگشتتان را آهسته به‌بالا بکشید"</string>
-    <string name="taskbar_edu_suggestions" msgid="8215044496435527982">"براساس روال‌هایتان، پیشنهاد برنامه دریافت کنید"</string>
+    <string name="taskbar_edu_recents" msgid="273999183482480932">"برنامه‌های اخیراً استفاده‌شده را به‌سرعت باز کنید"</string>
     <string name="taskbar_edu_pinning" msgid="6708550858580071558">"جداکننده را چند ثانیه فشار دهید تا «نوار وظیفه» سنجاق شود"</string>
     <string name="taskbar_edu_features" msgid="3320337287472848162">"با «نوار وظیفه» می‌توانید کارهای بیشتر انجام دهید"</string>
-    <string name="taskbar_edu_pinning_title" msgid="210102174154211712">"همیشه نشان داده شدن «نوار وظیفه»"</string>
+    <string name="taskbar_edu_pinning_title" msgid="210102174154211712">"همیشه نشان دادن «نوار وظیفه»"</string>
     <string name="taskbar_edu_pinning_standalone" msgid="2636919474366410467">"برای اینکه «نوار وظیفه» همیشه در پایین صفحه نشان داده شود، تقسیم‌کننده را لمس کنید و نگه دارید"</string>
     <string name="taskbar_edu_bubbles_standalone" msgid="4182824636656528043">"برای شناور کردن برنامه، آن را به گوشه بکشید"</string>
     <string name="taskbar_search_edu_title" msgid="5569194922234364530">"برای جستجوی محتوای صفحه‌نمایش، کلید کنش را لمس کنید و نگه دارید"</string>
@@ -145,12 +149,12 @@
     <string name="taskbar_a11y_title" msgid="6432169809852243110">"نوار وظیفه"</string>
     <string name="bubble_bar_a11y_title" msgid="7743340801055597168">"نوار حبابک"</string>
     <string name="taskbar_phone_a11y_title" msgid="4933360237131229395">"نوار پیمایش"</string>
-    <string name="always_show_taskbar" msgid="3608801276107751229">"نوار وظیفه همیشه نشان داده شود"</string>
     <string name="change_navigation_mode" msgid="9088393078736808968">"تغییر حالت پیمایش"</string>
     <string name="taskbar_divider_a11y_title" msgid="6608690309720242080">"جداکننده نوار وظیفه"</string>
     <string name="taskbar_recents_overflow_a11y_title" msgid="8005941062446304304">"سایر برنامه‌های اخیر"</string>
     <string name="taskbar_pinned_overflow_a11y_title" msgid="2314810718333302626">"سایر برنامه‌ها"</string>
     <string name="taskbar_drag_to_unpin_title" msgid="7652941692376783721">"برداشتن"</string>
+    <string name="taskbar_app_pair_split_selection_error_toast" msgid="4798342802006531737">"با جفت برنامه تقسیم نشد. برنامه دیگری انتخاب کنید."</string>
     <string name="move_drop_target_top_or_left" msgid="2988702185049595807">"انتقال به بالا/ چپ"</string>
     <string name="move_drop_target_bottom_or_right" msgid="5431393418797620162">"انتقال به پایین/ راست"</string>
     <string name="open_app_as_a_bubble" msgid="6642626287247807473">"باز کردن برنامه به‌صورت حبابک"</string>
@@ -158,8 +162,6 @@
     <string name="action_move_item_right" msgid="682950193875586183">"انتقال مورد به راست"</string>
     <string name="quick_switch_pane_title" msgid="4677158207760585812">"برنامه‌های اخیر"</string>
     <string name="quick_switch_content_description" msgid="2851244536728720005">"فهرست برنامه‌های اخیر"</string>
-    <string name="quick_switch_overflow" msgid="3679780650881041632">"{count,plural, =1{برنامه دیگر}one{برنامه دیگر}other{برنامه دیگر}}"</string>
-    <string name="quick_switch_desktop" msgid="8393802056024499749">"رایانه"</string>
     <string name="quick_switch_split_task" msgid="5598194724255333896">"<xliff:g id="APP_NAME_1">%1$s</xliff:g> و <xliff:g id="APP_NAME_2">%2$s</xliff:g>"</string>
     <string name="quick_switch_task_with_position_in_parent" msgid="9082434281522648105">"‫<xliff:g id="TASK_DESCRIPTION">%1$s</xliff:g>، مورد <xliff:g id="INDEX_IN_PARENT">%2$d</xliff:g> از <xliff:g id="TOTAL_TASKS">%3$d</xliff:g>، برای انتخاب، کلیدهای تخصیص‌داده‌شده را رها کنید"</string>
     <string name="quick_switch_scroll_arrow_left" msgid="6527033155534184309">"پیمایش به چپ"</string>
@@ -171,7 +173,10 @@
     <string name="bubble_bar_action_move_left" msgid="3306922475737714758">"انتقال به چپ"</string>
     <string name="bubble_bar_action_move_right" msgid="3455099638571411251">"انتقال به راست"</string>
     <string name="bubble_bar_action_dismiss_all" msgid="3290722022983403060">"بستن همه"</string>
+    <string name="bubble_bar_action_move_to_fullscreen" msgid="8399608430372421663">"انتقال به تمام‌صفحه"</string>
     <string name="search_gesture_feature_title" msgid="1294044108313175306">"حلقه جستجو"</string>
+    <string name="ose_pkg_suspended_toast_hint" msgid="4025972702179287797">"برنامه <xliff:g id="APP_NAME">%1$s</xliff:g> موقتاً متوقف شده است"</string>
+    <string name="scroll_to_minus_one_action" msgid="5747889343646649247">"برای نشان دادن برنامه <xliff:g id="APP_NAME">%1$s</xliff:g> پیمایش کنید"</string>
     <string name="header_app_icon_description" msgid="2184625881433608027">"نماد برنامه"</string>
     <string name="header_default_app_title" msgid="8308052350689531566">"عنوان برنامه"</string>
     <string name="header_close_icon_description" msgid="9216416109255777643">"بستن"</string>
@@ -179,12 +184,4 @@
     <string name="nudge_a11y_close" msgid="4513937143817625570">"بستن"</string>
     <string name="nudge_a11y_image" msgid="117910310515857252">"جابه‌جایی جزئی تصویر"</string>
     <string name="running_app_description" msgid="1309281047289078871">"‫<xliff:g id="APP_TITLE">%1$s</xliff:g> <xliff:g id="RUNNING_STATE">%2$s</xliff:g>⁠"</string>
-    <string name="ambientcue_first_time_edu_icon_description" msgid="899917821554299010">"نماد"</string>
-    <string name="ambientcue_first_time_edu_title" msgid="2018548669156363447">"دریافت کردن پیشنهادهای مفید"</string>
-    <string name="ambientcue_first_time_edu_text" msgid="4645551981871066999">"ما از هوش مصنوعی استفاده می‌کنیم تا به‌طور پیش‌نگرانه اطلاعات و کنش‌هایی مربوط به کاری که در صفحه‌نمایش انجام می‌دهید پیشنهاد دهیم"</string>
-    <string name="underlay_close_button_content_description" msgid="5386282762373529057">"بستن"</string>
-    <string name="ambient_cue_expand_action" msgid="3718141784327417087">"ازهم باز کردن"</string>
-    <string name="ambient_cue_icon_content_description" msgid="6470228671884918485">"نماد پیشنهادهای محیطی"</string>
-    <string name="ambientcue_long_press_edu_text" msgid="2399090372677751105">"لمس کنید و نگه دارید تا نحوه تولید پیشنهادها را ببینید"</string>
-    <string name="ambient_cue_autofill_action" msgid="5880997492149716614">"تکمیل خودکار"</string>
 </resources>

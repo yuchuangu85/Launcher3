@@ -45,8 +45,8 @@ class WorkspaceItemInfoWorkspaceTranslator @Inject constructor() :
         return WorkspaceItemSpec(
             x = item.cellX,
             y = item.cellY,
-            packageName = item.intent?.component?.packageName ?: item.intent?.`package`,
-            className = item.intent?.component?.className,
+            packageName = item.targetPackage,
+            className = item.targetComponent?.className,
             label = item.title?.toString(),
             shortcutId = item.intent?.getStringExtra("shortcut_id"),
         )
@@ -59,8 +59,8 @@ class WorkspaceItemInfoHotseatTranslator @Inject constructor() :
     override fun toSpec(obj: ItemContext<WorkspaceItemInfo>): HotseatItemSpec {
         val item = obj.item
         return HotseatItemSpec(
-            packageName = item.intent?.component?.packageName ?: item.intent?.`package`,
-            className = item.intent?.component?.className,
+            packageName = item.targetPackage,
+            className = item.targetComponent?.className,
             label = item.title?.toString(),
         )
     }
@@ -71,8 +71,8 @@ class WorkspaceItemInfoAppInFolderTranslator @Inject constructor() :
     AppInFolderTranslator<WorkspaceItemInfo> {
     override fun toSpec(obj: WorkspaceItemInfo): AppInFolderSpec {
         return AppInFolderSpec(
-            packageName = obj.intent?.component?.packageName ?: obj.intent?.`package` ?: "",
-            className = obj.intent?.component?.className ?: "",
+            packageName = obj.targetPackage ?: "",
+            className = obj.targetComponent?.className ?: "",
             label = obj.title?.toString(),
         )
     }
@@ -104,10 +104,7 @@ constructor(private val translators: TranslatorRegistry) : WorkspaceItemTranslat
             x = item.cellX,
             y = item.cellY,
             title = item.title?.toString(),
-            items =
-                obj.folderContentsMap[item.id]?.map {
-                    translators.translate(it)
-                },
+            items = obj.folderContentsMap[item.id]?.map { translators.translate(it) },
         )
     }
 }
@@ -119,10 +116,7 @@ class FolderInfoHotseatTranslator @Inject constructor(private val translators: T
         val item = obj.item
         return HotseatItemSpec(
             title = item.title?.toString(),
-            items =
-                obj.folderContentsMap[item.id]?.map {
-                    translators.translate(it)
-                },
+            items = obj.folderContentsMap[item.id]?.map { translators.translate(it) },
         )
     }
 }

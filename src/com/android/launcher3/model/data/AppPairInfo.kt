@@ -33,7 +33,7 @@ class AppPairInfo() : CollectionInfo() {
 
         @JvmStatic
         fun hasValidItemCount(count: Int): Boolean {
-            if (Flags.enable2x1Split()) {
+            if (Flags.enable2x1Split() && Flags.enableShellModes()) {
                 return count in MIN_ITEMS..MAX_ITEMS
             }
 

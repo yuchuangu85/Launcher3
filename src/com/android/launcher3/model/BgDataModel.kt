@@ -16,6 +16,7 @@
 package com.android.launcher3.model
 
 import android.content.Context
+import android.content.pm.Flags
 import android.content.pm.LauncherApps
 import android.content.pm.LauncherApps.ShortcutQuery
 import android.content.pm.ShortcutInfo
@@ -23,11 +24,8 @@ import android.os.UserHandle
 import android.util.Log
 import android.util.SparseArray
 import androidx.annotation.AnyThread
-import com.android.launcher3.BuildConfig
-import com.android.launcher3.Flags
-import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APP_GROUP
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT
-import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FOLDER
+import com.android.launcher3.R
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.logging.DumpManager
 import com.android.launcher3.logging.DumpManager.LauncherDumpable
@@ -131,52 +129,39 @@ constructor(
 
     @Synchronized
     fun removeItems(context: Context, items: List<ItemInfo>, owner: ModificationSource) {
-        if (BuildConfig.IS_STUDIO_BUILD) {
-            items
-                .asSequence()
-                .filter { it.itemType == ITEM_TYPE_FOLDER || it.itemType == ITEM_TYPE_APP_GROUP }
-                .forEach { item: ItemInfo ->
-
-                    // We are deleting a collection which still contains items that think they are
-                    // contained by that collection.
-                    itemsIdMap
-                        .filter { it.container == item.id && !items.contains(it) }
-                        .forEach { info: ItemInfo ->
-                            Log.e(
-                                TAG,
-                                "deleting a collection ($item) which still contains item ($info)",
-                            )
-                        }
-                }
-        }
-
         mutableWorkspaceData.modifyItems { items.forEach { remove(it.id) } }
 
-        if (Flags.modelRepository()) {
-            repo
-                .get()
-                .dispatchWorkspaceDataChange(
-                    mutableWorkspaceData.copy(),
-                    RemoveEvent(ItemInfoMatcher.ofItems(items), owner),
-                )
-        }
+        repo
+            .get()
+            .dispatchWorkspaceDataChange(
+                mutableWorkspaceData.copy(),
+                RemoveEvent(ItemInfoMatcher.ofItems(items), owner),
+            )
 
-        items
-            .asSequence()
-            .map { it.user }
-            .distinct()
-            .forEach { updateShortcutPinnedState(context, it) }
+        if (Flags.enablePendingRestoreShortcutSyncSuppression()) {
+            items
+                .asSequence()
+                .filter { it.itemType == ITEM_TYPE_DEEP_SHORTCUT }
+                .map { it.user }
+                .distinct()
+                .forEach { updateShortcutPinnedState(context, it) }
+        } else {
+            val hasShortcuts = items.any { it.itemType == ITEM_TYPE_DEEP_SHORTCUT }
+            if (hasShortcuts && owner is ModificationSource.UISurface) {
+                items
+                    .asSequence()
+                    .map { it.user }
+                    .distinct()
+                    .forEach { updateShortcutPinnedState(context, it) }
+            }
+        }
     }
 
     @Synchronized
     fun addItems(context: Context, items: List<ItemInfo>, owner: ModificationSource) {
         mutableWorkspaceData.modifyItems { items.forEach { put(it.id, it) } }
 
-        if (Flags.modelRepository()) {
-            repo
-                .get()
-                .dispatchWorkspaceDataChange(mutableWorkspaceData.copy(), AddEvent(items, owner))
-        }
+        repo.get().dispatchWorkspaceDataChange(mutableWorkspaceData.copy(), AddEvent(items, owner))
         items
             .filter { it.itemType == ITEM_TYPE_DEEP_SHORTCUT }
             .map { it.user }
@@ -187,27 +172,23 @@ constructor(
     @Synchronized
     fun updateAndDispatchItem(item: ItemInfo, owner: ModificationSource) {
         mutableWorkspaceData.modifyItems { put(item.id, item) }
-        if (Flags.modelRepository()) {
-            repo
-                .get()
-                .dispatchWorkspaceDataChange(
-                    mutableWorkspaceData.copy(),
-                    UpdateEvent(setOf(item), owner),
-                )
-        }
+        repo
+            .get()
+            .dispatchWorkspaceDataChange(
+                mutableWorkspaceData.copy(),
+                UpdateEvent(setOf(item), owner),
+            )
     }
 
     @Synchronized
     fun updateItems(items: List<ItemInfo>, owner: ModificationSource) {
         mutableWorkspaceData.modifyItems {}
-        if (Flags.modelRepository()) {
-            repo
-                .get()
-                .dispatchWorkspaceDataChange(
-                    mutableWorkspaceData.copy(),
-                    UpdateEvent(items.toSet(), owner),
-                )
-        }
+        repo
+            .get()
+            .dispatchWorkspaceDataChange(
+                mutableWorkspaceData.copy(),
+                UpdateEvent(items.toSet(), owner),
+            )
     }
 
     @Synchronized
@@ -218,9 +199,7 @@ constructor(
 
     @Synchronized
     fun dispatchRebind(reason: String) {
-        if (Flags.modelRepository()) {
-            repo.get().dispatchWorkspaceDataChange(mutableWorkspaceData.copy(), FullRefresh(reason))
-        }
+        repo.get().dispatchWorkspaceDataChange(mutableWorkspaceData.copy(), FullRefresh(reason))
     }
 
     /**
@@ -239,7 +218,7 @@ constructor(
     }
 
     fun notifyWidgetsUpdate(allWidgets: List<WidgetsListBaseEntry>) {
-        if (Flags.modelRepository()) repo.get().dispatchWidgetsChange(allWidgets)
+        repo.get().dispatchWidgetsChange(allWidgets)
     }
 
     /**
@@ -248,7 +227,7 @@ constructor(
      */
     @Synchronized
     fun updateShortcutPinnedState(context: Context, user: UserHandle) {
-        if (!BuildConfig.WIDGETS_ENABLED) {
+        if (!context.resources.getBoolean(R.bool.config_widgets_enabled)) {
             return
         }
 

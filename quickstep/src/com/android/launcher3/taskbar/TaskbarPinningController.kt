@@ -22,8 +22,9 @@ import androidx.annotation.VisibleForTesting
 import androidx.core.animation.doOnEnd
 import com.android.app.animation.Interpolators
 import com.android.launcher3.LauncherPrefs
-import com.android.launcher3.LauncherPrefs.Companion.TASKBAR_PINNING
+import com.android.launcher3.LauncherPrefs.Companion.TASKBAR_PINNING_IN_DESKTOP_FIRST_FULLSCREEN_MODE
 import com.android.launcher3.LauncherPrefs.Companion.TASKBAR_PINNING_IN_DESKTOP_MODE
+import com.android.launcher3.LauncherPrefs.Companion.TASKBAR_PINNING_IN_TOUCH_FIRST_MODE
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_DESKTOP_MODE_TASKBAR_PINNED
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_DESKTOP_MODE_TASKBAR_UNPINNED
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_TASKBAR_DIVIDER_MENU_CLOSE
@@ -66,8 +67,8 @@ class TaskbarPinningController(private val context: TaskbarActivityContext) :
                         context.displayId
                     )
                 ) {
-                    val shouldPinDesktopTaskbar =
-                        !launcherPrefs.get(TASKBAR_PINNING_IN_DESKTOP_MODE)
+                    val pinningPrefs = context.pinningPrefsForDesktopTaskbar
+                    val shouldPinDesktopTaskbar = !launcherPrefs.get(pinningPrefs)
                     val logEvent =
                         if (shouldPinDesktopTaskbar) {
                             LAUNCHER_DESKTOP_MODE_TASKBAR_PINNED
@@ -75,12 +76,14 @@ class TaskbarPinningController(private val context: TaskbarActivityContext) :
                             LAUNCHER_DESKTOP_MODE_TASKBAR_UNPINNED
                         }
                     statsLogManager.logger().log(logEvent)
-                    launcherPrefs.put(TASKBAR_PINNING_IN_DESKTOP_MODE, shouldPinDesktopTaskbar)
-                    taskbarControllers.taskbarStashController.toggleTaskbarStash()
+                    launcherPrefs.put(pinningPrefs, shouldPinDesktopTaskbar)
+                    taskbarControllers.taskbarStashController.updateStashStateForDesktopTaskbar(
+                        /* applyState= */ true
+                    )
                     return
                 }
 
-                val shouldPinTaskbar = !launcherPrefs.get(TASKBAR_PINNING)
+                val shouldPinTaskbar = !launcherPrefs.get(TASKBAR_PINNING_IN_TOUCH_FIRST_MODE)
 
                 val animateToValue =
                     if (shouldPinTaskbar) {
@@ -169,27 +172,35 @@ class TaskbarPinningController(private val context: TaskbarActivityContext) :
 
     @VisibleForTesting
     fun recreateTaskbarAndUpdatePinningValue() {
-        if (
-            controllers.taskbarDesktopModeController.isInDesktopModeAndNotInOverview(
-                context.displayId
-            )
-        ) {
+        if (context.isTaskbarShowingDesktopTasks()) {
             launcherPrefs.put(
-                TASKBAR_PINNING_IN_DESKTOP_MODE,
-                !launcherPrefs.get(TASKBAR_PINNING_IN_DESKTOP_MODE),
+                context.pinningPrefsForDesktopTaskbar,
+                !launcherPrefs.get(context.pinningPrefsForDesktopTaskbar),
             )
         } else {
-            launcherPrefs.put(TASKBAR_PINNING, !launcherPrefs.get(TASKBAR_PINNING))
+            launcherPrefs.put(
+                TASKBAR_PINNING_IN_TOUCH_FIRST_MODE,
+                !launcherPrefs.get(TASKBAR_PINNING_IN_TOUCH_FIRST_MODE),
+            )
         }
     }
+
+    fun isTaskbarPinningAnimationRunning(): Boolean = isAnimatingTaskbarPinning
 
     override fun dumpLogs(prefix: String, pw: PrintWriter) {
         pw.println(prefix + "TaskbarPinningController:")
         pw.println("$prefix\tisAnimatingTaskbarPinning=$isAnimatingTaskbarPinning")
-        pw.println("$prefix\tTASKBAR_PINNING shared pref =" + launcherPrefs.get(TASKBAR_PINNING))
+        pw.println(
+            "$prefix\tTASKBAR_PINNING shared pref =" +
+                launcherPrefs.get(TASKBAR_PINNING_IN_TOUCH_FIRST_MODE)
+        )
         pw.println(
             "$prefix\tTASKBAR_PINNING_IN_DESKTOP_MODE shared pref in desktop mode =" +
                 launcherPrefs.get(TASKBAR_PINNING_IN_DESKTOP_MODE)
+        )
+        pw.println(
+            "$prefix\tTASKBAR_PINNING_DESKTOP_FULLSCREEN_WINDOW_MODE shared pref in desktop fullscreen mode =" +
+                launcherPrefs.get(TASKBAR_PINNING_IN_DESKTOP_FIRST_FULLSCREEN_MODE)
         )
     }
 

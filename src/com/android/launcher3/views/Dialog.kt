@@ -17,10 +17,7 @@
 package com.android.launcher3.views
 
 import android.app.Dialog
-import android.graphics.Outline
 import android.provider.Settings
-import android.view.View
-import android.view.ViewOutlineProvider
 import android.view.Window.FEATURE_NO_TITLE
 import android.view.WindowManager.LayoutParams
 import androidx.annotation.VisibleForTesting
@@ -33,6 +30,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.R
 import com.android.launcher3.util.Themes
+import com.android.launcher3.util.ViewEx.OutlineProvider
 
 /** Type alias for a simple dialog. */
 typealias SimpleDialog = com.android.launcher3.views.Dialog<SimpleDialogViewModel>
@@ -53,13 +51,11 @@ class Dialog<T : DialogViewModel<T>>(
     /** Returns whether the dialog is currently showing. */
     fun isShowing() = dialog?.isShowing == true
 
-    // TODO(b/489770998): Implement animation.
-    /** Dismisses the dialog with an optional animation. */
-    override fun dismiss(animate: Boolean) {
+    /** Dismisses the dialog. */
+    override fun dismiss() {
         dialog?.dismiss()
     }
 
-    // TODO(b/489770998): Implement animation.
     /** Shows the dialog with an animation. */
     fun show() {
         if (dialog != null) {
@@ -72,13 +68,13 @@ class Dialog<T : DialogViewModel<T>>(
             object : Dialog(context) {
                     override fun onStart() {
                         super.onStart()
-                        window?.setWindowAnimations(0)
+                        window?.setWindowAnimations(R.style.DialogAnimation)
                     }
 
                     override fun onWindowFocusChanged(hasFocus: Boolean) {
                         super.onWindowFocusChanged(hasFocus)
                         if (!hasFocus) {
-                            dismiss(animate = true)
+                            dismiss()
                         }
                     }
                 }
@@ -92,13 +88,9 @@ class Dialog<T : DialogViewModel<T>>(
             with(decorView) {
                 clipToOutline = true
                 elevation = context.resources.getDimension(R.dimen.dialog_elevation)
-                outlineProvider =
-                    object : ViewOutlineProvider() {
-                        override fun getOutline(view: View, outline: Outline) {
-                            val cornerRadius = Themes.getDialogCornerRadius(context)
-                            outline.setRoundRect(0, 0, view.width, view.height, cornerRadius)
-                        }
-                    }
+                outlineProvider = OutlineProvider {
+                    it.setRoundRect(0, 0, width, height, Themes.getDialogCornerRadius(context))
+                }
 
                 setViewTreeLifecycleOwner(activityContext)
                 setViewTreeSavedStateRegistryOwner(activityContext)
@@ -127,10 +119,12 @@ class Dialog<T : DialogViewModel<T>>(
 
         dialog.setOnDismissListener { onDismiss() }
         dialog.setOnShowListener { onShow() }
+        dialog.setTitle(viewModel.title)
         dialog.show()
     }
 
     private fun onDismiss() {
+        viewModel.onDismiss?.invoke()
         listener = listener?.run(activityContext.dragLayer::removeView).let { null }
         content = content?.setViewCompositionStrategy(DestroyNow).let { null }
         dialog = null
@@ -139,7 +133,7 @@ class Dialog<T : DialogViewModel<T>>(
     private fun onShow() {
         listener =
             ListenerView(activityContext.asContext(), AbstractFloatingView.TYPE_DIALOG_LISTENER)
-                .apply { setListener { dismiss(animate = true) } }
+                .apply { setListener(::dismiss) }
                 .also(activityContext.dragLayer::addView)
     }
 }

@@ -15,10 +15,9 @@ sunnygoyal@google.com
 charlander@google.com
 fbaron@google.com
 fengjial@google.com
-fransebas@google.com
-pinyaoting@google.com
 andonian@google.com
 abegovic@google.com
+santie@google.com
 
 # Multitasking eng team
 tracyzhou@google.com
@@ -33,6 +32,7 @@ uwaisashraf@google.com
 jmokut@google.com
 magdi@google.com
 yyalan@google.com
+spychala@google.com
 
 # Context Engine team
 edmundw@google.com
@@ -44,12 +44,31 @@ yulecat@google.com
 # Widget Picker team
 shamalip@google.com
 
+# Widgets team
+agubceac@google.com
+laurentiugh@google.com
+shamalip@google.com
+spreda@google.com
+taso@google.com
+vladnicolaescu@google.com
+
+# Backup & Restore team
+charlander@google.com
+costinbrebu@google.com
+lcepan@google.com
+ppozsonyi@google.com
+taso@google.com
+
 # System Navigation team
 brianji@google.com
 jonmiranda@google.com
 jagrutdesai@google.com
 twickham@google.com
 victortulias@google.com
+
+# AL team
+tbarzic@google.com
+mmourgos@google.com
 
 ## Note: some of the below overlap and also work on other integrations like Circle to Search.
 
@@ -65,9 +84,14 @@ davidct@google.com
 iamiam@google.com
 jiuyu@google.com
 
-# Desktop Experiences team
+# Taskbar team
 gsennton@google.com
 patmanning@google.com
+achalke@google.com
+dakinola@google.com
+eevlachavas@google.com
+brzezinski@google.com
+magdi@google.com
 
 per-file FeatureFlags.java, globs = set noparent
 per-file FeatureFlags.java = sunnygoyal@google.com, winsonc@google.com, adamcohen@google.com, hyunyoungs@google.com, abegovic@google.com

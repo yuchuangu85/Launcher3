@@ -18,6 +18,6 @@ package com.android.launcher3.views
 
 /** Scope for composables within a [Dialog]. */
 interface DialogScope {
-    /** Dismisses the dialog with an optional animation. */
-    fun dismiss(animate: Boolean)
+    /** Dismisses the dialog. */
+    fun dismiss()
 }

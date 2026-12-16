@@ -23,7 +23,6 @@ import android.util.Log
 import android.view.View
 import android.view.ViewStub
 import com.android.internal.jank.Cuj
-import com.android.launcher3.Flags.enableRefactorDigitalWellbeingToast
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
 import com.android.launcher3.dagger.ActivityContextComponent
@@ -31,13 +30,18 @@ import com.android.launcher3.util.RunnableList
 import com.android.launcher3.util.SplitConfigurationOptions.STAGE_POSITION_BOTTOM_OR_RIGHT
 import com.android.launcher3.util.SplitConfigurationOptions.STAGE_POSITION_TOP_OR_LEFT
 import com.android.launcher3.util.SplitConfigurationOptions.STAGE_POSITION_UNDEFINED
+import com.android.quickstep.FullscreenDrawParams
 import com.android.quickstep.TaskOverlayFactory
+import com.android.quickstep.orientation.RecentsPagedOrientationHandler
 import com.android.quickstep.recents.ui.viewmodel.GroupedTaskViewModel
 import com.android.quickstep.split.SplitSelectStateController
 import com.android.quickstep.util.RecentsOrientedState
+import com.android.quickstep.util.SplitCornerRadiusUtil.getGroupedTaskCornerRadii
+import com.android.quickstep.util.SplitCornerRadiusUtil.getSplitCornerRadii
 import com.android.quickstep.util.SplitTask
 import com.android.systemui.shared.system.InteractionJankMonitorWrapper
-import com.android.wm.shell.Flags.enableFlexibleTwoAppSplit
+import com.android.window.flags.Flags.enableRectMaximizedWindows
+import com.android.wm.shell.Flags.splitTighterInnerCornerRadius
 import com.android.wm.shell.shared.split.SplitBounds
 import com.android.wm.shell.shared.split.SplitScreenConstants.PersistentSnapPosition
 import javax.inject.Inject
@@ -101,15 +105,10 @@ class GroupedTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
         findViewById<ViewStub>(R.id.bottomright_task_content_view)
             ?.apply { layoutResource = R.layout.task_content_view }
             ?.inflate()
-        if (!enableRefactorDigitalWellbeingToast()) {
-            findViewById<ViewStub>(R.id.bottomRight_digital_wellbeing_toast)
-                ?.apply { layoutResource = R.layout.digital_wellbeing_toast }
-                ?.inflate()
-        }
     }
 
-    override fun onRecycle() {
-        super.onRecycle()
+    override fun onUnbind() {
+        super.onUnbind()
         splitBoundsConfig = null
     }
 
@@ -118,7 +117,7 @@ class GroupedTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
         orientedState: RecentsOrientedState,
         taskOverlayFactory: TaskOverlayFactory,
     ) {
-        this.groupTask = splitTask
+        this.boundGroupTask = splitTask
         taskContainers =
             listOf(
                 createTaskContainer(
@@ -126,29 +125,30 @@ class GroupedTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
                     R.id.task_content_view,
                     R.id.snapshot,
                     R.id.icon,
-                    R.id.digital_wellbeing_toast,
                     STAGE_POSITION_TOP_OR_LEFT,
                     taskOverlayFactory,
+                    FullscreenDrawParams(context),
                 ),
                 createTaskContainer(
                     splitTask.bottomRightTask,
                     R.id.bottomright_task_content_view,
                     R.id.snapshot,
                     R.id.bottomRight_icon,
-                    R.id.bottomRight_digital_wellbeing_toast,
                     STAGE_POSITION_BOTTOM_OR_RIGHT,
                     taskOverlayFactory,
+                    FullscreenDrawParams(context),
                 ),
             )
         this.splitBoundsConfig = splitTask.splitBounds
-        taskContainers.forEach { it.digitalWellBeingToast?.splitBounds = splitBoundsConfig }
         onBind(orientedState, taskOverlayFactory)
     }
 
-    override fun setOrientationState(orientationState: RecentsOrientedState) {
+    override fun onPagedOrientationHandlerChanged(
+        orientationHandler: RecentsPagedOrientationHandler
+    ) {
         splitBoundsConfig?.let {
             val groupedTaskViewSizes =
-                orientationState.orientationHandler.getGroupedTaskViewSizes(
+                orientationHandler.getGroupedTaskViewSizes(
                     container.deviceProfile,
                     it,
                     layoutParams.width,
@@ -164,14 +164,14 @@ class GroupedTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
                 )
             val iconMargins = (iconViewMarginStart + iconViewBackgroundMarginStart) * 2
             val spaceForTaskDismissButton = calculateSpaceForTaskDismissButton()
-            // setMaxWidth() needs to be called before mIconView.setIconOrientation which is
+            // setMaxWidth() needs to be called before mIconView.setIconOrientationHandler which is
             // called in the super below.
             leftTopTaskContainer.iconView.maxWidth =
                 groupedTaskViewSizes.first.x - iconMargins - spaceForTaskDismissButton
             rightBottomTaskContainer.iconView.maxWidth =
                 groupedTaskViewSizes.second.x - iconMargins - spaceForTaskDismissButton
         }
-        super.setOrientationState(orientationState)
+        super.onPagedOrientationHandlerChanged(orientationHandler)
         updateIconPlacement()
     }
 
@@ -194,26 +194,24 @@ class GroupedTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
         val deviceProfile = container.deviceProfile
         val inSplitSelection = getThisTaskCurrentlyInSplitSelection() != INVALID_TASK_ID
 
-        if (enableFlexibleTwoAppSplit()) {
-            // Update values for both icons' setFlexSplitAlpha. Mainly, we want to hide an icon if
-            // its app tile is too small. But we also have to set the alphas back if we go to
-            // split selection.
-            val hideLeftTopIcon: Boolean
-            val hideRightBottomIcon: Boolean
-            if (inSplitSelection) {
-                hideLeftTopIcon =
-                    getThisTaskCurrentlyInSplitSelection() == splitBoundsConfig.leftTopTaskId
-                hideRightBottomIcon =
-                    getThisTaskCurrentlyInSplitSelection() == splitBoundsConfig.rightBottomTaskId
-            } else {
-                hideLeftTopIcon = splitBoundsConfig.leftTopTaskPercent < MINIMUM_RATIO_TO_SHOW_ICON
-                hideRightBottomIcon =
-                    splitBoundsConfig.rightBottomTaskPercent < MINIMUM_RATIO_TO_SHOW_ICON
-            }
-
-            leftTopTaskContainer.iconView.flexSplitAlpha = if (hideLeftTopIcon) 0f else 1f
-            rightBottomTaskContainer.iconView.flexSplitAlpha = if (hideRightBottomIcon) 0f else 1f
+        // Update values for both icons' setFlexSplitAlpha. Mainly, we want to hide an icon if
+        // its app tile is too small. But we also have to set the alphas back if we go to
+        // split selection.
+        val hideLeftTopIcon: Boolean
+        val hideRightBottomIcon: Boolean
+        if (inSplitSelection) {
+            hideLeftTopIcon =
+                getThisTaskCurrentlyInSplitSelection() == splitBoundsConfig.leftTopTaskId
+            hideRightBottomIcon =
+                getThisTaskCurrentlyInSplitSelection() == splitBoundsConfig.rightBottomTaskId
+        } else {
+            hideLeftTopIcon = splitBoundsConfig.leftTopTaskPercent < MINIMUM_RATIO_TO_SHOW_ICON
+            hideRightBottomIcon =
+                splitBoundsConfig.rightBottomTaskPercent < MINIMUM_RATIO_TO_SHOW_ICON
         }
+
+        leftTopTaskContainer.iconView.flexSplitAlpha = if (hideLeftTopIcon) 0f else 1f
+        rightBottomTaskContainer.iconView.flexSplitAlpha = if (hideRightBottomIcon) 0f else 1f
 
         val isDeviceRtl = Utilities.isRtl(resources)
         val groupedTaskViewSizes =
@@ -239,11 +237,7 @@ class GroupedTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     fun updateSplitBoundsConfig(splitBounds: SplitBounds?) {
         splitBoundsConfig = splitBounds
-        taskContainers.forEach {
-            it.digitalWellBeingToast?.splitBounds = splitBoundsConfig
-            it.digitalWellBeingToast?.initialize()
-            it.onTaskViewDisplayConfigChanged()
-        }
+        taskContainers.forEach { it.onTaskViewDisplayConfigChanged() }
         invalidate()
     }
 
@@ -296,7 +290,7 @@ class GroupedTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
             )
             Log.d(
                 TAG,
-                "launchTaskInternal - launchExistingSplitPair: ${taskIds.contentToString()}, launchingExistingTaskView: $launchingExistingTaskView",
+                "launchTaskInternal - launchExistingSplitPair: $groupTask, launchingExistingTaskView: $launchingExistingTaskView",
             )
         }
     }
@@ -336,6 +330,57 @@ class GroupedTaskView @JvmOverloads constructor(context: Context, attrs: Attribu
         val localPos = floatArrayOf(position.x, position.y)
         Utilities.mapCoordInSelfToDescendant(this, this@GroupedTaskView, localPos)
         return Utilities.pointInView(this, localPos[0], localPos[1], 0f /* slop */)
+    }
+
+    override fun updateFullscreenParams() {
+        super.updateFullscreenParams()
+        if (!splitTighterInnerCornerRadius()) {
+            return
+        }
+        val splitBounds = splitBoundsConfig ?: return
+        val recentsViewScale = recentsView?.scaleX ?: 1f
+
+        if (enableRectMaximizedWindows()) {
+            updateTaskContentViewCornerRadii(
+                isLeftRightSplit = !splitBounds.appsStackedVertically,
+                isTopLeft = true,
+                recentsViewScale = recentsViewScale,
+            )
+            updateTaskContentViewCornerRadii(
+                isLeftRightSplit = !splitBounds.appsStackedVertically,
+                isTopLeft = false,
+                recentsViewScale = recentsViewScale,
+            )
+        } else {
+            val taskRadius = thumbnailFullscreenParams.taskCornerRadius / recentsViewScale / scaleX
+            val dividerRadius = thumbnailFullscreenParams.currentDividerInnerCornerRadius
+
+            val (topLeftRadii, bottomRightRadii) =
+                getGroupedTaskCornerRadii(
+                    !splitBounds.appsStackedVertically,
+                    taskRadius,
+                    dividerRadius,
+                )
+
+            leftTopTaskContainer.taskContentView.cornerRadii = topLeftRadii
+            rightBottomTaskContainer.taskContentView.cornerRadii = bottomRightRadii
+        }
+    }
+
+    private fun updateTaskContentViewCornerRadii(
+        isLeftRightSplit: Boolean,
+        isTopLeft: Boolean,
+        recentsViewScale: Float,
+    ) {
+        val taskContainer = if (isTopLeft) leftTopTaskContainer else rightBottomTaskContainer
+        val fullscreenDrawParams = taskContainer.fullscreenDrawParams
+        val taskContentView = taskContainer.taskContentView
+
+        val taskRadius = fullscreenDrawParams.taskCornerRadius / recentsViewScale / scaleX
+        val dividerRadius = fullscreenDrawParams.currentDividerInnerCornerRadius
+
+        taskContentView.cornerRadii =
+            getSplitCornerRadii(isLeftRightSplit, isTopLeft, taskRadius, dividerRadius)
     }
 
     companion object {

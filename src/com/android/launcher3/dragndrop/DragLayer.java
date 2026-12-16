@@ -58,6 +58,7 @@ import com.android.launcher3.anim.SpringProperty;
 import com.android.launcher3.celllayout.CellLayoutLayoutParams;
 import com.android.launcher3.folder.Folder;
 import com.android.launcher3.graphics.Scrim;
+import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils;
 import com.android.launcher3.keyboard.ViewGroupFocusHelper;
 import com.android.launcher3.views.BaseDragLayer;
 import com.android.systemui.plugins.shared.LauncherOverlayManager.LauncherOverlayCallbacks;
@@ -187,7 +188,11 @@ public class DragLayer extends BaseDragLayer<Launcher> implements LauncherOverla
     }
 
     private void sendTapOutsideFolderAccessibilityEvent(boolean isEditingName) {
-        int stringId = isEditingName ? R.string.folder_tap_to_rename : R.string.folder_tap_to_close;
+        int stringId = isEditingName
+                ? R.string.app_group_tap_to_rename
+                : (HomeScreenFilesUtils.isFeatureEnabled()
+                        ? R.string.app_group_tap_to_close
+                        : R.string.folder_tap_to_close);
         sendCustomAccessibilityEvent(
                 this, AccessibilityEvent.TYPE_VIEW_FOCUSED, getContext().getString(stringId));
     }

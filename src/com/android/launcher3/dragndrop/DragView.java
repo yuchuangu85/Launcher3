@@ -18,19 +18,18 @@ package com.android.launcher3.dragndrop;
 
 import static android.view.View.MeasureSpec.EXACTLY;
 import static android.view.View.MeasureSpec.makeMeasureSpec;
-
+import static com.android.launcher3.LauncherAnimUtils.SCALE_PROPERTY;
 import static com.android.launcher3.LauncherAnimUtils.VIEW_ALPHA;
 import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET;
 import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT;
+import static com.android.launcher3.anim.AnimatorListeners.forEndCallback;
 import static com.android.launcher3.icons.FastBitmapDrawable.getDisabledColorFilter;
 import static com.android.launcher3.util.Executors.MODEL_EXECUTOR;
 
 import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
-import android.animation.ValueAnimator.AnimatorUpdateListener;
 import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.appwidget.AppWidgetHostView;
@@ -57,6 +56,7 @@ import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 
 import com.android.app.animation.Interpolators;
+import com.android.launcher3.LauncherAnimUtils;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.folder.ClippedFolderIconLayoutRule;
@@ -104,19 +104,14 @@ public class DragView extends FrameLayout {
     private final BaseDragLayer<?> mDragLayer;
     private boolean mHasDrawn = false;
 
-    final ValueAnimator mScaleAnim;
-    final ValueAnimator mShiftAnim;
-
-    // Whether mAnim has started. Unlike mAnim.isStarted(), this is true even after mAnim ends.
-    private boolean mScaleAnimStarted;
-    private boolean mShiftAnimStarted;
-    private Runnable mOnScaleAnimEndCallback;
-    private Runnable mOnShiftAnimEndCallback;
+    private final RunnableList mDragStartAnimated = new RunnableList();
+    private final RunnableList mInitialZoomAnimated = new RunnableList();
+    private Animator mAnimator;
 
     private int mLastTouchX;
     private int mLastTouchY;
-    private int mAnimatedShiftX;
-    private int mAnimatedShiftY;
+    private float mAnimatedShiftX;
+    private float mAnimatedShiftY;
 
     // Below variable only needed IF FeatureFlags.LAUNCHER3_SPRING_ICONS is {@code true}
     private Drawable mBgSpringDrawable, mFgSpringDrawable;
@@ -193,45 +188,16 @@ public class DragView extends FrameLayout {
         setScaleY(initialScale);
 
         // Animate the view into the correct position
-        mScaleAnim = ValueAnimator.ofFloat(0f, 1f);
-        mScaleAnim.setDuration(VIEW_ZOOM_DURATION);
-        mScaleAnim.addUpdateListener(animation -> {
-            final float value = (Float) animation.getAnimatedValue();
-            setScaleX(Utilities.mapRange(value, initialScale, mEndScale));
-            setScaleY(Utilities.mapRange(value, initialScale, mEndScale));
-            if (!isAttachedToWindow()) {
-                animation.cancel();
-            }
-        });
-        mScaleAnim.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationStart(Animator animation) {
-                mScaleAnimStarted = true;
-            }
-
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                super.onAnimationEnd(animation);
-                if (mOnScaleAnimEndCallback != null) {
-                    mOnScaleAnimEndCallback.run();
-                }
-            }
-        });
-        // Set up the shift animator.
-        mShiftAnim = ValueAnimator.ofFloat(0f, 1f);
-        mShiftAnim.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationStart(Animator animation) {
-                mShiftAnimStarted = true;
-            }
-
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                if (mOnShiftAnimEndCallback != null) {
-                    mOnShiftAnimEndCallback.run();
-                }
-            }
-        });
+        if (initialScale != mEndScale && width > 0) {
+            mAnimator = ObjectAnimator.ofFloat(this, LauncherAnimUtils.SCALE_PROPERTY, mEndScale);
+            mAnimator.setDuration(VIEW_ZOOM_DURATION);
+            mAnimator.addListener(forEndCallback(mInitialZoomAnimated::executeAllAndDestroy));
+            // Post the animation to skip other expensive work happening on the first frame
+            mActivity.getUiExecutor().post(() -> mAnimator.start());
+        } else {
+            mAnimator = ValueAnimator.ofFloat(0, 1);
+            mInitialZoomAnimated.executeAllAndDestroy();
+        }
 
         setDragRegion(new Rect(0, 0, width, height));
 
@@ -247,16 +213,6 @@ public class DragView extends FrameLayout {
 
         mBlurSizeOutline = getResources().getDimensionPixelSize(R.dimen.blur_size_medium_outline);
         setWillNotDraw(false);
-    }
-
-    /** Callback invoked when the scale animation ends. */
-    public void setOnScaleAnimEndCallback(Runnable callback) {
-        mOnScaleAnimEndCallback = callback;
-    }
-
-    /** Callback invoked when the shift animation ends. */
-    public void setOnShiftAnimEndCallback(Runnable callback) {
-        mOnShiftAnimEndCallback = callback;
     }
 
     /**
@@ -354,8 +310,43 @@ public class DragView extends FrameLayout {
     /**
      * Called when pre-drag finishes for an icon
      */
-    public void onDragStart() {
+    public void onDragStart(DragOptions options) {
+        if (options.preDragEndScale != 0 || options.hasStartDragOffset()) {
+            // New animation needs to be created
+            mAnimator.cancel();
+            AnimatorSet anim = new AnimatorSet();
+            if (options.preDragEndScale != 0) {
+                anim.play(ObjectAnimator.ofFloat(this, SCALE_PROPERTY, options.preDragEndScale));
+            }
+            if (options.hasStartDragOffset()) {
+                var startDragOffset = options.startDragOffset;
+                // Set mContent visibility to visible to show icon, in case it is INVISIBLE.
+                if (mContent != null) mContent.setVisibility(VISIBLE);
+
+                mAnimatedShiftX = -startDragOffset.x;
+                mAnimatedShiftY = -startDragOffset.y;
+                applyTranslation();
+                var shiftAnimator = ValueAnimator.ofFloat(0, 1);
+                shiftAnimator.addUpdateListener(animation -> {
+                    float fraction = 1 - animation.getAnimatedFraction();
+                    mAnimatedShiftX = fraction * -startDragOffset.x;
+                    mAnimatedShiftY = fraction * -startDragOffset.y;
+                    applyTranslation();
+                });
+                anim.play(shiftAnimator);
+            }
+            anim.setDuration(VIEW_ZOOM_DURATION)
+                    .addListener(forEndCallback(mDragStartAnimated::executeAllAndDestroy));
+            mAnimator = anim;
+            anim.start();
+        } else {
+            mInitialZoomAnimated.add(mDragStartAnimated::executeAllAndDestroy);
+        }
         mOnDragStartCallback.executeAllAndDestroy();
+    }
+
+    public void awaitStartAnimationComplete(Runnable callback) {
+        mDragStartAnimated.add(callback);
     }
 
     @Override
@@ -457,24 +448,11 @@ public class DragView extends FrameLayout {
         }
 
         move(touchX, touchY);
-        // Post the animation to skip other expensive work happening on the first frame
-        post(mScaleAnim::start);
     }
 
     public void cancelAnimation() {
-        if (mScaleAnim != null && mScaleAnim.isRunning()) {
-            mScaleAnim.cancel();
-        }
-    }
-
-    /** {@code true} if the scale animation has finished. */
-    public boolean isScaleAnimationFinished() {
-        return mScaleAnimStarted && !mScaleAnim.isRunning();
-    }
-
-    /** {@code true} if the shift animation has finished. */
-    public boolean isShiftAnimationFinished() {
-        return mShiftAnimStarted && !mShiftAnim.isRunning();
+        if (mAnimator.isRunning()) mAnimator.cancel();
+        mDragStartAnimated.executeAllAndDestroy();
     }
 
     /**
@@ -517,27 +495,6 @@ public class DragView extends FrameLayout {
                 .withEndAction(onAnimationEnd)
                 .setDuration(duration)
                 .start();
-    }
-
-    public void animateShift(final int shiftX, final int shiftY) {
-        if (mShiftAnim.isStarted()) return;
-
-        // Set mContent visibility to visible to show icon regardless in case it is INVISIBLE.
-        if (mContent != null) mContent.setVisibility(VISIBLE);
-
-        mAnimatedShiftX = shiftX;
-        mAnimatedShiftY = shiftY;
-        applyTranslation();
-        mShiftAnim.addUpdateListener(new AnimatorUpdateListener() {
-            @Override
-            public void onAnimationUpdate(ValueAnimator animation) {
-                float fraction = 1 - animation.getAnimatedFraction();
-                mAnimatedShiftX = (int) (fraction * shiftX);
-                mAnimatedShiftY = (int) (fraction * shiftY);
-                applyTranslation();
-            }
-        });
-        mShiftAnim.start();
     }
 
     private void applyTranslation() {

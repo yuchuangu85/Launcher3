@@ -362,13 +362,14 @@ private fun DotHandle(
     borderColor: Color = colorResource(R.color.materialColorOnTertiaryContainer),
     onHandleTapped: (Edge) -> Unit,
 ) {
-    val descriptionResId = remember(accessibilityLayoutDirection) {
-        if (accessibilityLayoutDirection == LayoutDirection.Ltr) {
-            edge.accessibilityLabelResId
-        } else {
-            edge.rtlAccessibilityLabelResId
+    val descriptionResId =
+        remember(accessibilityLayoutDirection) {
+            if (accessibilityLayoutDirection == LayoutDirection.Ltr) {
+                edge.accessibilityLabelResId
+            } else {
+                edge.rtlAccessibilityLabelResId
+            }
         }
-    }
     val description = stringResource(descriptionResId)
 
     val clickLabel = stringResource(R.string.tap_to_show_resize_buttons)
@@ -585,8 +586,10 @@ private fun ResizeButton(
  * @property shrinkButtonType describes the visual properties of the shrink button for the edge
  * @property accessibilityLabelResId resource id of the string to be used as content description for
  *   the resize handle when in LTR mode.
- * @property rtlAccessibilityLabelResId resource id of the string to be used as content description for
- *  *   the resize handle when in RTL mode.
+ * @property rtlAccessibilityLabelResId resource id of the string to be used as content description
+ *   for
+ *     * the resize handle when in RTL mode.
+ *
  * @property handleTestTag test tag representing the res id that will be used for looking up the
  *   handle in the TAPL tests.
  */

@@ -39,10 +39,16 @@ abstract class GroupTask(
     @JvmField val taskViewType: TaskViewType,
 ) {
 
+    /** The time of a task in [tasks] that was most recently active. */
+    open val lastActiveTime: Long
+        get() = tasks.maxOfOrNull { it.key.lastActiveTime } ?: 0L
+
     /** Icons for each of the [tasks]. */
     val bitmapInfos = MutableList<BitmapInfo?>(tasks.size) { null }
 
     fun containsTask(taskId: Int) = tasks.any { it.key.id == taskId }
+
+    fun getTaskById(taskId: Int) = tasks.firstOrNull { it.key.id == taskId }
 
     /**
      * Returns true if a task in this group has a package name that matches the given `packageName`.
@@ -112,7 +118,9 @@ class SingleTask(task: Task) :
                     it.user == taskUser && it.targetPackage == taskComponentName.packageName
                 }
 
-        return foundAppInfo?.makeWorkspaceItem(context)
+        return if (foundAppInfo != null) {
+            createTaskItemInfo(this, foundAppInfo.makeWorkspaceItem(context))
+        } else null
     }
 }
 
@@ -124,15 +132,19 @@ class SplitTask(task1: Task, task2: Task, val splitBounds: SplitBounds?) :
     GroupTask(listOf(task1, task2), task1.key.displayId, TaskViewType.GROUPED) {
 
     val topLeftTask: Task
-        get() =
-            when {
-                splitBounds == null -> tasks[0]
-                splitBounds.leftTopTaskId == tasks[0].key.id -> tasks[0]
-                else -> tasks[1]
-            }
+        get() = tasks[topLeftIndex]
 
     val bottomRightTask: Task
-        get() = if (topLeftTask == tasks[0]) tasks[1] else tasks[0]
+        get() = tasks[bottomRightIndex]
+
+    private val topLeftIndex: Int =
+        when {
+            splitBounds == null -> 0
+            splitBounds.leftTopTaskId == tasks[0].key.id -> 0
+            else -> 1
+        }
+
+    private val bottomRightIndex: Int = if (topLeftIndex == 0) 1 else 0
 
     override fun copy() = SplitTask(tasks[0], tasks[1], splitBounds)
 
@@ -155,12 +167,13 @@ class SplitTask(task1: Task, task2: Task, val splitBounds: SplitBounds?) :
      */
     fun toAppPairInfo(): AppPairInfo {
         return AppPairInfo(
-            tasks.mapIndexed { index, task ->
+            listOf(topLeftIndex, bottomRightIndex).map { i ->
+                val task = tasks[i]
                 WorkspaceItemInfo().apply {
                     intent = task.key.baseIntent
                     user = UserHandle.of(task.key.userId)
                     title = task.title
-                    this@SplitTask.bitmapInfos[index]?.let { bitmap = it }
+                    this@SplitTask.bitmapInfos[i]?.let { bitmap = it }
                 }
             }
         )

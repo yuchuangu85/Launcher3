@@ -130,6 +130,10 @@ public class TaskbarSharedState {
                     .setSource(SOURCE_DISPLAY)
     };
 
+    // Taskbar tappable and content height reported as insets to apps.
+    public int lastTappableHeightReportedToApps = -1;
+    public int lastContentHeightReportedToApps = -1;
+
     // Allows us to shift translation logic when doing taskbar pinning animation.
     public boolean startTaskbarVariantIsTransient = true;
 

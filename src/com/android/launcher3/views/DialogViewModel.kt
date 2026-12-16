@@ -25,6 +25,7 @@ abstract class DialogViewModel<T : DialogViewModel<T>>(
     val neutralButton: String? = null,
     val positiveButton: String? = null,
     val onPositiveButtonClick: ((T) -> Boolean)? = null,
+    val onDismiss: (() -> Unit)? = null,
 )
 
 /** Model for showing a simple [DialogView]. */
@@ -34,6 +35,7 @@ class SimpleDialogViewModel(
     neutralButton: String? = null,
     positiveButton: String? = null,
     onPositiveButtonClick: ((SimpleDialogViewModel) -> Boolean)? = null,
+    onDismiss: (() -> Unit)? = null,
 ) :
     DialogViewModel<SimpleDialogViewModel>(
         title,
@@ -41,4 +43,5 @@ class SimpleDialogViewModel(
         neutralButton,
         positiveButton,
         onPositiveButtonClick,
+        onDismiss,
     )

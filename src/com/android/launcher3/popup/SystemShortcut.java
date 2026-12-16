@@ -3,6 +3,7 @@ package com.android.launcher3.popup;
 import static com.android.launcher3.AbstractFloatingView.TYPE_FOLDER;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS;
 import static com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS_PREDICTION;
+import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_ALLAPPS_UNINSTALL_TAP;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_DISMISS_PREDICTION_UNDO;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_PRIVATE_SPACE_INSTALL_SYSTEM_SHORTCUT_TAP;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_PRIVATE_SPACE_UNINSTALL_SYSTEM_SHORTCUT_TAP;
@@ -10,6 +11,7 @@ import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCH
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SYSTEM_SHORTCUT_DONT_SUGGEST_APP_TAP;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SYSTEM_SHORTCUT_WIDGETS_TAP;
 import static com.android.launcher3.testing.shared.ResourceUtils.INVALID_RESOURCE_HANDLE;
+import static com.android.launcher3.util.PackageManagerHelper.parseTargetForAppInfo;
 
 import android.content.ComponentName;
 import android.content.Context;
@@ -29,21 +31,21 @@ import androidx.annotation.Nullable;
 
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.AbstractFloatingViewHelper;
-import com.android.launcher3.DropTargetHandler;
 import com.android.launcher3.Flags;
 import com.android.launcher3.LauncherModel;
 import com.android.launcher3.LauncherSettings;
 import com.android.launcher3.R;
 import com.android.launcher3.SecondaryDropTarget;
 import com.android.launcher3.Utilities;
-import com.android.launcher3.accessibility.LauncherAccessibilityDelegate;
 import com.android.launcher3.allapps.PrivateProfileManager;
 import com.android.launcher3.dagger.LauncherComponentProvider;
+import com.android.launcher3.dragndrop.ItemDeleteHandler;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.pm.UserCache;
+import com.android.launcher3.popup.ui.StringContainer;
 import com.android.launcher3.testing.shared.ResourceUtils;
 import com.android.launcher3.util.ActivityOptionsWrapper;
 import com.android.launcher3.util.ApiWrapper;
@@ -72,8 +74,8 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
     private static final String TAG = "SystemShortcut";
 
     private final int mIconResId;
-    protected final int mLabelResId;
-    protected int mAccessibilityActionId;
+    private final StringContainer mLabel;
+    public int mAccessibilityActionId;
 
     protected final T mTarget;
     protected final ItemInfo mItemInfo;
@@ -104,8 +106,27 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
             View originalView, AbstractFloatingViewHelper abstractFloatingViewHelper,
             boolean isCollapsible) {
         mIconResId = iconResId;
-        mLabelResId = labelResId;
+        mLabel = new StringContainer.ResourceString(labelResId);
         mAccessibilityActionId = labelResId;
+        mTarget = target;
+        mItemInfo = itemInfo;
+        mOriginalView = originalView;
+        mAbstractFloatingViewHelper = abstractFloatingViewHelper;
+        mIsCollapsible = isCollapsible;
+    }
+
+    public SystemShortcut(
+            int iconResId,
+            StringContainer label,
+            T target,
+            ItemInfo itemInfo,
+            View originalView,
+            AbstractFloatingViewHelper abstractFloatingViewHelper,
+            boolean isCollapsible,
+            int accessibilityActionId) {
+        mIconResId = iconResId;
+        mLabel = label;
+        mAccessibilityActionId = accessibilityActionId;
         mTarget = target;
         mItemInfo = itemInfo;
         mOriginalView = originalView;
@@ -118,23 +139,29 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
         return mIconResId;
     }
 
-    /** @return the resource id of the label **/
-    public int getLabelResId() {
-        return mLabelResId;
+    /** @return the label **/
+    public StringContainer getLabel() {
+        return mLabel;
     }
+
+    /** @return the view id to associate with this shortcut in the task menu **/
+    public int getMenuOptionViewId() {
+        return View.NO_ID;
+    }
+
     public void setIconAndLabelFor(View iconView, TextView labelView) {
         iconView.setBackgroundResource(mIconResId);
-        labelView.setText(mLabelResId);
+        labelView.setText(mLabel.getText(iconView.getContext()));
     }
 
     public void setIconAndContentDescriptionFor(ImageView view) {
         view.setImageResource(mIconResId);
-        view.setContentDescription(view.getContext().getText(mLabelResId));
+        view.setContentDescription(mLabel.getText(view.getContext()));
     }
 
     public AccessibilityNodeInfo.AccessibilityAction createAccessibilityAction(Context context) {
         return new AccessibilityNodeInfo.AccessibilityAction(
-                mAccessibilityActionId, context.getText(mLabelResId));
+                mAccessibilityActionId, mLabel.getText(context));
     }
 
     public boolean hasHandlerForAction(int action) {
@@ -147,20 +174,27 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
         SystemShortcut<T> getShortcut(T context, ItemInfo itemInfo, @NonNull View originalView);
     }
 
-    public static final Factory<ActivityContext> WIDGETS = (context, itemInfo, originalView) -> {
-        final PackageUserKey packageUserKey = PackageUserKey.fromItemInfo(itemInfo);
-        if (packageUserKey == null) return null;
+    public static class WidgetsFactory<T extends ActivityContext> implements Factory<T> {
+        @Override
+        @Nullable
+        public SystemShortcut<T> getShortcut(T context, ItemInfo itemInfo,
+                @NonNull View originalView) {
+            final PackageUserKey packageUserKey = PackageUserKey.fromItemInfo(itemInfo);
+            if (packageUserKey == null) return null;
 
-        final WidgetPickerData data = LauncherModel.useModelRepositoryBinding()
-                ? LauncherComponentProvider.get(context.asContext())
-                        .getHomeScreenRepository().getAllWidgets().getValue()
-                : context.getWidgetPickerDataProvider().get();
-        if (data.findAllWidgetsForPackageUser(packageUserKey).isEmpty()) {
-            // hides widget picker shortcut if there are no widgets for the package.
-            return null;
+            final WidgetPickerData data = LauncherModel.useModelRepositoryBinding()
+                    ? LauncherComponentProvider.get(context.asContext())
+                            .getHomeScreenRepository().getAllWidgets().getValue()
+                    : context.getWidgetPickerDataProvider().get();
+            if (data.findAllWidgetsForPackageUser(packageUserKey).isEmpty()) {
+                // hides widget picker shortcut if there are no widgets for the package.
+                return null;
+            }
+            return new Widgets<>(context, itemInfo, originalView);
         }
-        return new Widgets(context, itemInfo, originalView);
-    };
+    }
+
+    public static final Factory<ActivityContext> WIDGETS = new WidgetsFactory<>();
 
     public static class Widgets<T extends ActivityContext> extends SystemShortcut<T> {
 
@@ -185,13 +219,15 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
                     mItemInfo.getTargetPackage());
             intent.putExtra(Intent.EXTRA_USER, mItemInfo.user);
             intent.setPackage(context.getPackageName());
-            context.startActivity(intent);
+            mTarget.startActivitySafely(view, intent, mItemInfo);
             mTarget.getStatsLogManager().logger().withItemInfo(mItemInfo)
                     .log(LAUNCHER_SYSTEM_SHORTCUT_WIDGETS_TAP);
         }
     }
 
-    public static final Factory<ActivityContext> APP_INFO = AppInfo::new;
+    public static final Factory<ActivityContext> APP_INFO =
+            (context, itemInfo, originalView) -> parseTargetForAppInfo(itemInfo) == null
+                    ? null : new AppInfo<>(context, itemInfo, originalView);
 
     public static class AppInfo<T extends ActivityContext> extends SystemShortcut<T> {
 
@@ -201,6 +237,11 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
         public AppInfo(T target, ItemInfo itemInfo, @NonNull View originalView) {
             super(getDrawableId(), R.string.app_info_drop_target_label, target,
                     itemInfo, originalView);
+        }
+
+        @Override
+        public int getMenuOptionViewId() {
+            return R.id.menu_option_app_info;
         }
 
         /**
@@ -278,16 +319,18 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
         @Override
         public void onClick(View view) {
             AbstractFloatingView.closeAllOpenViewsExcept(mTarget, TYPE_FOLDER);
-            DropTargetHandler dropTargetHandler =
-                    ActivityContext.lookupContext(view.getContext()).getDropTargetHandler();
-            dropTargetHandler.prepareToUndoDelete(mItemInfo);
-            dropTargetHandler.onDeleteComplete(mItemInfo, mOriginalView);
+            ItemDeleteHandler deleteHandler = mTarget.getActivityComponent().getItemDeleteHandler();
+            deleteHandler.prepareToUndoDelete(mItemInfo);
+            deleteHandler.completeDelete(mItemInfo, "Item removed via RemoteApp shortcut");
         }
     }
 
 
     public static final Factory<ActivityContext> ADD_TO_HOME_SCREEN =
             (activity, itemInfo, originalView) -> {
+                if (!activity.canAddWorkspaceShortcut()) {
+                    return null;
+                }
                 if (itemInfo.container != CONTAINER_ALL_APPS
                         && itemInfo.container != CONTAINER_ALL_APPS_PREDICTION) {
                     return null;
@@ -297,23 +340,28 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
     public static class AddToHomeScreen<T extends ActivityContext> extends SystemShortcut<T> {
 
         public AddToHomeScreen(T target, ItemInfo itemInfo, @NonNull View originalView) {
-            super(R.drawable.ic_plus, R.string.action_add_to_workspace, target,
+            super(R.drawable.ic_plus, R.string.add_to_home_screen, target,
                     itemInfo, originalView, false);
         }
 
         @Override
         public void onClick(View view) {
-            AbstractFloatingView.closeAllOpenViews(mTarget);
-            LauncherAccessibilityDelegate launcherAccessibilityDelegate =
-                    (LauncherAccessibilityDelegate) mTarget.getAccessibilityDelegate();
-            launcherAccessibilityDelegate.addToWorkspace(mItemInfo,
-                    /*accessibility=*/ false,
-                    /*finishCallback=*/ (success) -> {
-                        mTarget.getStatsLogManager().logger()
-                                .withItemInfo(mItemInfo)
-                                .log(StatsLogManager.LauncherEvent
-                                        .LAUNCHER_TAP_TO_ADD_TO_HOME_SCREEN_FROM_ALL_APPS);
-                    });
+            if (Flags.allAppsSurface()) {
+                // If all_apps_surface is enabled, we let the state transition to NORMAL drive the
+                // closing of All Apps. But we close other popups.
+                AbstractFloatingView.closeAllOpenViewsExcept(mTarget, /* animate= */ true,
+                        AbstractFloatingView.TYPE_TASKBAR_ALL_APPS);
+            } else {
+                AbstractFloatingView.closeAllOpenViews(mTarget);
+            }
+            mTarget.addToWorkspace(mItemInfo, (success) -> {
+                if (success) {
+                    mTarget.getStatsLogManager().logger()
+                            .withItemInfo(mItemInfo)
+                            .log(StatsLogManager.LauncherEvent
+                                    .LAUNCHER_TAP_TO_ADD_TO_HOME_SCREEN_FROM_ALL_APPS);
+                }
+            });
         }
     }
 
@@ -453,40 +501,67 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
         }
     }
 
+    public static final Factory<ActivityContext> UNINSTALL_PRIVATE_APP =
+            new UninstallAppFactory<>(/* privateSpaceOnly= */ true);
     public static final Factory<ActivityContext> UNINSTALL_APP =
-            (activityContext, itemInfo, originalView) -> {
-                if (originalView == null) {
-                    return null;
-                }
+            new UninstallAppFactory<>(/* privateSpaceOnly= */ false);
+
+    public static class UninstallAppFactory<T extends ActivityContext> implements Factory<T> {
+        private final boolean mPrivateSpaceOnly;
+
+        public UninstallAppFactory(boolean privateSpaceOnly) {
+            mPrivateSpaceOnly = privateSpaceOnly;
+        }
+
+        @Override
+        @Nullable
+        public SystemShortcut<T> getShortcut(T context, ItemInfo itemInfo,
+                @NonNull View originalView) {
+            if (originalView == null) {
+                return null;
+            }
+
+            UserCache userCache = UserCache.INSTANCE.get(originalView.getContext());
+
+            if (mPrivateSpaceOnly) {
                 if (!Flags.enablePrivateSpace()) {
                     return null;
                 }
-                if (!UserCache.INSTANCE.get(originalView.getContext()).getUserInfo(
-                        itemInfo.user).isPrivate()) {
-                    // If app is not Private Space app.
+                if (!userCache.getUserInfo(itemInfo.user).isPrivate()) {
                     return null;
                 }
-                ComponentName cn = SecondaryDropTarget.getUninstallTarget(originalView.getContext(),
-                        itemInfo);
-                if (cn == null) {
-                    // If component name is null, don't show uninstall shortcut.
-                    // System apps will have component name as null.
-                    return null;
-                }
-                return new UninstallApp(activityContext, itemInfo, originalView, cn);
-            };
+            }
+
+            ComponentName cn =
+                    SecondaryDropTarget.getUninstallTarget(originalView.getContext(), itemInfo);
+            if (cn == null) {
+                // If component name is null, don't show uninstall shortcut.
+                // System apps will have component name as null.
+                return null;
+            }
+
+            if (userCache.isUninstallDisabled(itemInfo.user)) {
+                return null;
+            }
+
+            return new UninstallApp<>(context, itemInfo, originalView, cn, mPrivateSpaceOnly);
+        }
+    }
 
     private static class UninstallApp<T extends ActivityContext> extends SystemShortcut<T> {
         @NonNull
         ComponentName mComponentName;
+        private final boolean mPrivateSpaceOnly;
 
         UninstallApp(T target, ItemInfo itemInfo, @NonNull View originalView,
-                @NonNull ComponentName cn) {
+                @NonNull ComponentName cn, boolean privateSpaceOnly) {
             super(R.drawable.ic_uninstall_no_shadow,
-                    R.string.uninstall_private_system_shortcut_label, target,
-                    itemInfo, originalView);
+                    privateSpaceOnly
+                        ? R.string.uninstall_private_system_shortcut_label
+                        : R.string.uninstall_drop_target_label,
+                    target, itemInfo, originalView);
             mComponentName = cn;
-
+            mPrivateSpaceOnly = privateSpaceOnly;
         }
 
         @Override
@@ -496,7 +571,9 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
             mTarget.getStatsLogManager()
                     .logger()
                     .withItemInfo(mItemInfo)
-                    .log(LAUNCHER_PRIVATE_SPACE_UNINSTALL_SYSTEM_SHORTCUT_TAP);
+                    .log(mPrivateSpaceOnly
+                            ? LAUNCHER_PRIVATE_SPACE_UNINSTALL_SYSTEM_SHORTCUT_TAP
+                            : LAUNCHER_ALLAPPS_UNINSTALL_TAP);
         }
     }
 
@@ -526,6 +603,10 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
                         if (!supportsBubbleNonResizeable) {
                             return null;
                         }
+                    }
+                    // Don't show the bubble shortcut if the app is archived
+                    if (itemInfoWithIcon.isArchived()) {
+                        return null;
                     }
                 }
                 return new BubbleShortcut<>(activity, itemInfo, originalView);

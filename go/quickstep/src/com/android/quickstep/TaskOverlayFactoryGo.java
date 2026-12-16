@@ -195,12 +195,6 @@ public final class TaskOverlayFactoryGo extends TaskOverlayFactory {
             }
         }
 
-        @Override
-        public void updateOrientationState(RecentsOrientedState state) {
-            super.updateOrientationState(state);
-            ((GoOverviewActionsView) getActionsView()).updateOrientationState(state);
-        }
-
         /**
          * Creates and sends an Intent corresponding to the button that was clicked
          */

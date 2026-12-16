@@ -21,8 +21,10 @@
      to come from a domain that you own or have control over. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.example.android.aardwolf">
-    <uses-sdk android:targetSdkVersion="29" android:minSdkVersion="21"/>
-    <application android:label="Aardwolf">
+    <application
+        android:allowBackup="true"
+        android:backupAgent=".AardwolfBackupAgent"
+        android:label="Aardwolf">
         <activity
             android:name="Activity1"
             android:icon="@mipmap/ic_launcher1"
@@ -31,6 +33,26 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name="com.example.android.aardwolf.AppWidgetWithConfig"
+            android:exported="true"
+            android:label="Aardwolf Config Widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+                <action android:name="android.appwidget.action.APPWIDGET_RESTORED"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                       android:resource="@xml/aardwolf_appwidget_with_config"/>
+        </receiver>
+
+        <activity
+            android:name="com.example.android.aardwolf.WidgetConfigActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
             </intent-filter>
         </activity>
     </application>

@@ -16,10 +16,12 @@
 
 package com.android.launcher3.util
 
+import android.util.Log
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import com.android.launcher3.testing.shared.TestProtocol
 
 /** Wraps [LifecycleRegistry] and check thread on [targetExecutor]. */
 class LifecycleRegistryWrapper
@@ -27,6 +29,15 @@ private constructor(
     private val base: LifecycleRegistry,
     private val targetExecutor: LooperExecutor?,
 ) : Lifecycle() {
+
+    init {
+        if (TestProtocol.sDebugTracing) {
+            Log.d(
+                TestProtocol.TAG_REMOVE_OBSERVER_CRASH,
+                "LifecycleRegistryWrapper init: base=$base, targetExecutor=$targetExecutor, thread=${Thread.currentThread().name}",
+            )
+        }
+    }
 
     /**
      * Creates a registry confined to the specific [targetExecutor].
@@ -49,6 +60,12 @@ private constructor(
     ) : this(base = LifecycleRegistry(owner), targetExecutor = null)
 
     override fun addObserver(observer: LifecycleObserver) {
+        if (TestProtocol.sDebugTracing) {
+            Log.d(
+                TestProtocol.TAG_REMOVE_OBSERVER_CRASH,
+                "addObserver: observer=${TestProtocol.getSafeString { observer }}, thread=${Thread.currentThread().name} stack=${TestProtocol.getStackTrace()}",
+            )
+        }
         if (targetExecutor != null) {
             Preconditions.assertThreadOnExecutor(targetExecutor)
         }
@@ -56,6 +73,12 @@ private constructor(
     }
 
     override fun removeObserver(observer: LifecycleObserver) {
+        if (TestProtocol.sDebugTracing) {
+            Log.d(
+                TestProtocol.TAG_REMOVE_OBSERVER_CRASH,
+                "removeObserver: observer=${TestProtocol.getSafeString { observer }}, thread=${Thread.currentThread().name} stack=${TestProtocol.getStackTrace()}",
+            )
+        }
         if (targetExecutor != null) {
             Preconditions.assertThreadOnExecutor(targetExecutor)
         }
@@ -63,6 +86,12 @@ private constructor(
     }
 
     fun handleLifecycleEvent(event: Event) {
+        if (TestProtocol.sDebugTracing) {
+            Log.d(
+                TestProtocol.TAG_REMOVE_OBSERVER_CRASH,
+                "handleLifecycleEvent: event=$event, thread=${Thread.currentThread().name}",
+            )
+        }
         if (targetExecutor != null) {
             Preconditions.assertThreadOnExecutor(targetExecutor)
         }
@@ -77,6 +106,12 @@ private constructor(
             return base.currentState
         }
         set(value) {
+            if (TestProtocol.sDebugTracing) {
+                Log.d(
+                    TestProtocol.TAG_REMOVE_OBSERVER_CRASH,
+                    "setCurrentState: value=$value, thread=${Thread.currentThread().name}",
+                )
+            }
             if (targetExecutor != null) {
                 Preconditions.assertThreadOnExecutor(targetExecutor)
             }

@@ -119,34 +119,41 @@ class PopupViewModel {
         // there are at least DEEP_SHORTCUTS_ACCORDION_THRESHOLD deep shortcuts. We also determine
         // how many system shortcuts should be compact, and we try to minimize the amount as much
         // as possible.
-        val (fixed, compactEligible) =
-            systemShortcuts.partition { it.category == PopupCategory.SYSTEM_SHORTCUT_FIXED }
+        val fixedCount =
+            systemShortcuts.count { it.category == PopupCategory.SYSTEM_SHORTCUT_FIXED }
+        val totalSystemItems = systemShortcuts.size
+        val eligibleCount = totalSystemItems - fixedCount
         val isAccordion = numDeep >= DEEP_SHORTCUTS_ACCORDION_THRESHOLD
-        val totalSystemItems = fixed.size + compactEligible.size
 
         // Calculate how many compactEligible items should be promoted to the standard list.
         val numToPromote =
             if (totalSystemItems <= maxStandardItemsAccordion) {
                 // If totalSystemItems does not exceed MAX_STANDARD_ITEMS, promote all
                 // compactEligible items. This ensures compactSystemShortcuts will be empty.
-                compactEligible.size
+                eligibleCount
             } else {
                 // totalSystemItems > MAX_STANDARD_ITEMS, so compact items are allowed.
                 val targetSize =
                     if (isAccordion) maxStandardItemsWithAccordionWithTopBar
                     else maxStandardItemsWithTopBar - numDeep
-                val availableSlots = maxOf(0, targetSize - fixed.size)
-                min(compactEligible.size, availableSlots)
+                val availableSlots = maxOf(0, targetSize - fixedCount)
+                min(eligibleCount, availableSlots)
             }
 
         if (isAccordion) {
             expandedSection = launcherPrefs.get(LauncherPrefs.EXPANDED_POPUP_MENU_SECTION)
         }
 
+        var promotedCount = 0
+        val (standardSystemShortcuts, compactSystemShortcuts) =
+            systemShortcuts.partition {
+                it.category == PopupCategory.SYSTEM_SHORTCUT_FIXED ||
+                    (it.category == PopupCategory.SYSTEM_SHORTCUT && promotedCount++ < numToPromote)
+            }
         state =
             PopupUiState(
-                compactSystemShortcuts = compactEligible.drop(numToPromote),
-                standardSystemShortcuts = fixed + compactEligible.take(numToPromote),
+                compactSystemShortcuts = compactSystemShortcuts,
+                standardSystemShortcuts = standardSystemShortcuts,
                 deepShortcuts = deepPlaceholder,
                 mainSegmentsStyle =
                     if (isAccordion) MainSegmentsStyle.ACCORDION else MainSegmentsStyle.LIST,

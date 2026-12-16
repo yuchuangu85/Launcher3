@@ -25,22 +25,21 @@
     Refer comments around specific entries on how to extend individual components.
     -->
 
-    <!-- Permission required to start a WidgetPickerActivity. -->
-    <permission android:name="${applicationId}.permission.START_WIDGET_PICKER_ACTIVITY"
-        android:protectionLevel="signature|privileged" />
-
     <application
         android:backupAgent="com.android.launcher3.LauncherBackupAgent"
         android:fullBackupOnly="true"
         android:fullBackupContent="@xml/backupscheme"
-        android:hardwareAccelerated="true"
-        android:debuggable="true"
         android:icon="@drawable/ic_launcher_home"
         android:label="@string/derived_app_name"
         android:theme="@style/AppTheme"
         android:largeHeap="@bool/config_largeHeap"
         android:restoreAnyVersion="true"
         android:supportsRtl="true" >
+
+        <!-- App Functions Schema Version -->
+        <property
+            android:name="android.app.appfunctions.app_function_schema_version"
+            android:value="1" />
 
         <!-- App Functions Metadata -->
         <property
@@ -52,13 +51,13 @@
         attributes and intent filters the same
         -->
         <activity
-            android:name="com.android.launcher3.Launcher"
+            android:name="com.android.launcher3.uioverrides.QuickstepLauncher"
             android:launchMode="singleTask"
             android:clearTaskOnLaunch="true"
             android:stateNotNeeded="true"
             android:windowSoftInputMode="adjustPan"
             android:screenOrientation="unspecified"
-            android:configChanges="keyboard|keyboardHidden|mcc|mnc|navigation|orientation|screenSize|screenLayout|smallestScreenSize"
+            android:configChanges="keyboard|keyboardHidden|mcc|mnc|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
             android:resizeableActivity="true"
             android:resumeWhilePausing="true"
             android:taskAffinity=""
@@ -76,20 +75,6 @@
             <meta-data
                 android:name="com.android.launcher3.grid.control"
                 android:value="${packageName}.grid_control" />
-        </activity>
-
-        <activity android:name="com.android.launcher3.widgetpicker.WidgetPickerActivity"
-            android:theme="@style/WidgetPickerActivityTheme"
-            android:excludeFromRecents="true"
-            android:autoRemoveFromRecents="true"
-            android:launchMode="singleTop"
-            android:exported="true"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
-            android:permission="${applicationId}.permission.START_WIDGET_PICKER_ACTIVITY">
-            <intent-filter>
-                <action android:name="android.intent.action.PICK" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
         </activity>
 
         <service

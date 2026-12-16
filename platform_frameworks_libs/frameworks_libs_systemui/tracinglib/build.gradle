@@ -16,7 +16,7 @@ android {
     lint { abortOnError false }
     sourceSets {
         main {
-            java.srcDirs = ['core/src']
+            java.srcDirs = ['core/src', 'core/src-release']
             manifest.srcFile 'AndroidManifest.xml'
         }
     }

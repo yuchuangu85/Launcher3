@@ -15,17 +15,28 @@
  */
 package com.android.launcher3.workspacefunctions
 
+import com.android.launcher3.appfunctions.workspace.WorkspaceReloader
 import com.android.launcher3.appfunctions.workspace.WorkspaceRepository
+import com.android.launcher3.appfunctions.workspace.WorkspaceTransactionFactory
+import com.android.launcher3.appfunctions.debug.AppFunctionLogbook
 import dagger.Subcomponent
 
-/**
- * Subcomponent for Dagger injection for WorkspaceFunctions.
- */
+/** Subcomponent for Dagger injection for WorkspaceFunctions. */
+@WorkspaceFunctionsSingletonScope
 @Subcomponent(modules = [WorkspaceFunctionsModule::class])
 interface WorkspaceFunctionsComponent {
 
     /** Returns the WorkspaceRepository instance. */
     fun getWorkspaceRepository(): WorkspaceRepository
+
+    /** Returns the WorkspaceTransactionFactory instance. */
+    fun getWorkspaceTransactionFactory(): WorkspaceTransactionFactory
+
+    /** Returns the AppFunctionLogbook instance. */
+    fun getAppFunctionLogbook(): AppFunctionLogbook
+
+    /** Returns the WorkspaceReloader instance. */
+    fun getWorkspaceReloader(): WorkspaceReloader
 
     /** Builder for WorkspaceFunctionsComponent. */
     @Subcomponent.Builder

@@ -1,0 +1,27 @@
+android_library {
+    name: "launcher-tests-shared-utils",
+    srcs: [
+        "src/**/*.java",
+        "src/**/*.kt",
+    ],
+    static_libs: [
+        "androidx.annotation_annotation",
+        "androidx.test.runner",
+        "androidx.test.uiautomator_uiautomator",
+        "junit",
+        "launcher-aosp-tapl",
+        "shark-android",
+        "uiautomator-helpers",
+        "truth",
+    ],
+    platform_apis: true,
+}
+
+android_test_helper_app {
+    name: "Fake3PLauncher",
+    manifest: "Fake3PLauncherManifest.xml",
+    srcs: ["src_app/**/*.kt"],
+    sdk_version: "test_current",
+    min_sdk_version: "36",
+    target_sdk_version: "36",
+}

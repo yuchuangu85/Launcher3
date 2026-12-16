@@ -44,7 +44,10 @@
     <dimen name="task_thumbnail_icon_drawable_size">44dp</dimen>
     <!--  The splash icon size on in Overview when a task is settled in the list -->
     <dimen name="task_thumbnail_splash_icon_size">52dp</dimen>
-    <!--  The lock icon size in Overview when a task belongs to a locked package -->
+    <!--  The lock icon size in Overview when a task belongs to a locked package.
+          Note: Ensure lock icon resource (ic_lock_fill_40px), size (36dp), and primary color
+          tinting match LockedAppActivity's overlay layout (locked_app_activity_layout.xml)
+          in frameworks/base for visual consistency when minimized in Overview.  -->
     <dimen name="task_thumbnail_app_lock_icon_size">36dp</dimen>
     <!--  The space under the focused task icon  -->
     <dimen name="overview_task_margin">16dp</dimen>
@@ -126,7 +129,7 @@
 
     <dimen name="task_dismiss_button_width">24dp</dimen>
     <dimen name="task_dismiss_button_padding">4dp</dimen>
-    <dimen name="task_dismiss_button_margin">4dp</dimen>
+    <dimen name="task_dismiss_button_margin">8dp</dimen>
 
     <!-- Overrideable in overlay that provides the Overview Actions. -->
     <dimen name="overview_actions_top_margin">24dp</dimen>
@@ -157,16 +160,19 @@
              loading full resolution screenshots. -->
     <dimen name="recents_fast_fling_velocity">600dp</dimen>
 
+    <!-- The speed in dp/s at which the user needs to be scrolling in recents to reduce highlight scale. -->
+    <dimen name="recents_min_speed_to_reduce_highlight">4000dp</dimen>
+
     <!-- These speeds are in dp / ms -->
     <dimen name="motion_pause_detector_speed_very_slow">0.0285dp</dimen>
     <dimen name="motion_pause_detector_speed_slow">0.15dp</dimen>
     <dimen name="motion_pause_detector_speed_somewhat_fast">0.285dp</dimen>
     <dimen name="motion_pause_detector_speed_trackpad_somewhat_fast">0.7dp</dimen>
     <dimen name="motion_pause_detector_speed_fast">1.4dp</dimen>
-    <dimen name="motion_pause_detector_min_displacement_from_app">36dp</dimen>
+    <dimen name="motion_pause_detector_min_displacement_from_app">40dp</dimen>
     <!-- Note: gesture_nav_window_attach_threshold must always be greater than 0, and smaller than
                motion_pause_detector_min_displacement_from_app  -->
-    <dimen name="gesture_nav_window_attach_threshold">35.99dp</dimen>
+    <dimen name="gesture_nav_window_attach_threshold">30dp</dimen>
     <dimen name="quickstep_fling_threshold_speed">0.5dp</dimen>
 
     <!-- Launcher app transition -->
@@ -449,6 +455,7 @@
     <dimen name="transient_taskbar_key_shadow_distance">10dp</dimen>
     <dimen name="transient_taskbar_stashed_height">32dp</dimen>
     <dimen name="transient_taskbar_all_apps_button_translation_x_offset">8dp</dimen>
+    <dimen name="taskbar_all_apps_sheet_bottom_margin">8dp</dimen>
     <dimen name="transient_taskbar_stash_spring_velocity_dp_per_s">400dp</dimen>
     <dimen name="transient_taskbar_action_corner_padding">48dp</dimen>
     <dimen name="taskbar_tooltip_vertical_padding">8dp</dimen>
@@ -592,26 +599,25 @@
     <dimen name="keyboard_quick_switch_border_width">5dp</dimen>
     <dimen name="keyboard_quick_switch_border_stroke">3dp</dimen>
     <dimen name="keyboard_quick_switch_border_padding">2dp</dimen>
-    <dimen name="keyboard_quick_switch_taskview_width">104dp</dimen>
-    <dimen name="keyboard_quick_switch_taskview_height">136dp</dimen>
+    <dimen name="keyboard_quick_switch_taskview_width">168dp</dimen>
+    <dimen name="keyboard_quick_switch_taskview_height">276dp</dimen>
     <dimen name="keyboard_quick_switch_taskview_icon_size">52dp</dimen>
-    <dimen name="keyboard_quick_switch_recents_icon_size">20dp</dimen>
-    <dimen name="keyboard_quick_switch_desktop_icon_size">32dp</dimen>
     <dimen name="keyboard_quick_switch_margin_top">56dp</dimen>
     <dimen name="keyboard_quick_switch_margin_bottom">24dp</dimen>
     <dimen name="keyboard_quick_switch_margin_ends">16dp</dimen>
     <dimen name="keyboard_quick_switch_view_spacing">16dp</dimen>
     <dimen name="keyboard_quick_switch_view_small_spacing">4dp</dimen>
+    <dimen name="keyboard_quick_switch_view_empty_view_horizontal_spacing">32dp</dimen>
     <dimen name="keyboard_quick_switch_view_radius">28dp</dimen>
     <dimen name="keyboard_quick_switch_task_view_radius">16dp</dimen>
-    <dimen name="keyboard_quick_switch_no_recent_items_icon_size">24dp</dimen>
+    <dimen name="keyboard_quick_switch_no_recent_items_icon_size">32dp</dimen>
     <dimen name="keyboard_quick_switch_no_recent_items_icon_margin">8dp</dimen>
     <dimen name="keyboard_quick_switch_text_button_width">104dp</dimen>
     <dimen name="keyboard_quick_switch_text_button_radius">360dp</dimen>
     <dimen name="keyboard_quick_switch_text_button_horizontal_padding">16dp</dimen>
     <dimen name="keyboard_quick_switch_text_button_fade_edge_length">20dp</dimen>
     <dimen name="keyboard_quick_switch_scroll_button_width">36dp</dimen>
-    <dimen name="keyboard_quick_switch_scroll_button_height">56dp</dimen>
+    <dimen name="keyboard_quick_switch_scroll_button_height">64dp</dimen>
     <dimen name="keyboard_quick_switch_scroll_button_horizontal_padding">6dp</dimen>
     <dimen name="keyboard_quick_switch_scroll_button_vertical_padding">16dp</dimen>
     <dimen name="keyboard_quick_switch_scroll_button_corner_radius">18dp</dimen>
@@ -650,4 +656,25 @@
     -->
     <dimen name="desktop_windowing_freeform_task_rounded_corner_radius">16dp</dimen>
 
+    <!-- Gesture exclusion region max height in dp. -->
+    <integer name="overlay_max_gesture_block_height_dp">400</integer>
+
+    <!-- Taskbar All Apps Button.
+         These values are equivalent to the ones used in TaskbarIconSpecs, and
+         TaskbarSpecsEvaluator. -->
+    <!-- taskbar_all_apps_button_[height,width]* values are from
+         TaskbarSpecsEvaluator#taskbarIconTouchSize -->
+    <dimen name="taskbar_all_apps_button_width_persistent">48dp</dimen>
+    <dimen name="taskbar_all_apps_button_height_persistent">48dp</dimen>
+    <dimen name="taskbar_all_apps_button_width_transient">57dp</dimen>
+    <dimen name="taskbar_all_apps_button_height_transient">57dp</dimen>
+    <!-- taskbar_all_apps_button_icon_view_[height,width]_* is the same as
+         TaskbarIconSpecs#defaultIconSize -->
+    <dimen name="taskbar_all_apps_button_icon_view_width_persistent">44dp</dimen>
+    <dimen name="taskbar_all_apps_button_icon_view_height_persistent">44dp</dimen>
+    <dimen name="taskbar_all_apps_button_icon_view_width_transient">57dp</dimen>
+    <dimen name="taskbar_all_apps_button_icon_view_height_transient">57dp</dimen>
+
+    <!-- The inner corner radius for split screen tasks adjacent to the divider -->
+    <dimen name="split_divider_inner_corner_radius">12dp</dimen>
 </resources>

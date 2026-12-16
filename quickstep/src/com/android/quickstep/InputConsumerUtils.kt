@@ -21,8 +21,9 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import androidx.annotation.VisibleForTesting
+import com.android.launcher3.OverviewFlags.enableDismissWidgetPickerAsSystemDialog
 import com.android.launcher3.Utilities.shouldEnableMouseInteractionChanges
-import com.android.launcher3.statehandlers.DesktopVisibilityController
+import com.android.launcher3.display.DisplayController
 import com.android.launcher3.statemanager.BaseState
 import com.android.launcher3.statemanager.StatefulContainer
 import com.android.launcher3.taskbar.TaskbarApiProxy
@@ -47,8 +48,9 @@ import com.android.quickstep.util.ActiveGestureErrorDetector
 import com.android.quickstep.util.ActiveGestureLog
 import com.android.quickstep.util.ActiveGestureLog.CompoundString
 import com.android.quickstep.util.ActiveGestureProtoLogProxy
+import com.android.quickstep.util.WidgetPickerTracker
 import com.android.quickstep.views.RecentsViewContainer
-import com.android.quickstep.window.RecentsWindowManager
+import com.android.quickstep.window.RecentsSurfaceManager
 import com.android.systemui.shared.system.InputChannelCompat
 import com.android.systemui.shared.system.InputMonitorCompat
 import com.android.wm.shell.Flags
@@ -78,7 +80,9 @@ object InputConsumerUtils {
         event: MotionEvent,
         rotationTouchHelper: RotationTouchHelper,
         desktopState: DesktopState,
-        desktopVisibilityController: DesktopVisibilityController,
+        isInDesktopMode: Boolean,
+        isInDesktopModeAndNotInOverview: Boolean,
+        widgetPickerTracker: WidgetPickerTracker,
     ): InputConsumer where T : RecentsViewContainer, T : StatefulContainer<S> {
         val tac = taskbarManager.getTaskbarForDisplay(event.displayId)
         val bubbleControllers = tac?.bubbleControllers
@@ -182,7 +186,9 @@ object InputConsumerUtils {
                     reasonString,
                     rotationTouchHelper,
                     desktopState,
-                    desktopVisibilityController,
+                    isInDesktopMode,
+                    isInDesktopModeAndNotInOverview,
+                    widgetPickerTracker,
                 )
         } else {
             reasonString =
@@ -259,7 +265,9 @@ object InputConsumerUtils {
             }
             // Create bubbles input consumer before NavHandleLongPressInputConsumer.
             // This allows for nav handle to fall back to bubbles.
-            if (deviceState.isBubblesExpanded) {
+            // If the bubble pinning is enabled, don't fallback to bubble. If an overview gesture is
+            // detected, the bubble should collapse and the overview UI should be shown.
+            if (deviceState.isBubblesExpanded && tac?.isBubblePinningEnabled != true) {
                 reasonString =
                     newCompoundString(reasonPrefix)
                         .append(
@@ -497,7 +505,9 @@ object InputConsumerUtils {
         reasonString: CompoundString,
         rotationTouchHelper: RotationTouchHelper,
         desktopState: DesktopState,
-        desktopVisibilityController: DesktopVisibilityController,
+        isInDesktopMode: Boolean,
+        isInDesktopModeAndNotInOverview: Boolean,
+        widgetPickerTracker: WidgetPickerTracker,
     ): InputConsumer where T : RecentsViewContainer, T : StatefulContainer<S> {
         if (deviceState.isKeyguardShowingOccluded) {
             // This handles apps showing over the lockscreen (e.g. camera)
@@ -522,11 +532,13 @@ object InputConsumerUtils {
 
         val runningTask = gestureState.runningTask
         val containerInterface = gestureState.getContainerInterface<S, T>()
-        // Use launcher input consumer for sharesheets on top of home.
+        // Use launcher input consumer for share sheets and widget picker which open on top of home
         val forceLauncherInputConsumer =
             containerInterface.isStarted() &&
-                runningTask != null &&
-                runningTask.isRootChooseActivity
+                (runningTask?.isRootChooseActivity == true ||
+                    (enableDismissWidgetPickerAsSystemDialog() &&
+                        widgetPickerTracker.isWidgetPickerOpen() &&
+                        !deviceState.isGestureBlockedTask(runningTask)))
 
         if (!Flags.enableShellTopTaskTracking()) {
             // In the case where we are in an excluded, translucent overlay, ignore it and treat the
@@ -560,10 +572,10 @@ object InputConsumerUtils {
             when {
                 !containerInterface.isResumed() -> false
                 previousGestureState.isRecentsAnimationRunning -> false
-                // Forcibly use LauncherInputConsumer when home is hidden behind desktop
-                desktopVisibilityController.isInDesktopModeAndNotInOverview(
-                    gestureState.displayId
-                ) && !desktopState.shouldShowHomeBehindDesktop -> true
+                // When in active desk, forcibly use LauncherInputConsumer only if home is hidden
+                // behind desktop
+                isInDesktopModeAndNotInOverview ->
+                    !desktopState.shouldShowHomeBehindDesktop(gestureState.displayId)
                 // Check launcherChildActivityResumed so that we don't override it below
                 launcherChildActivityResumed -> false
                 else -> runningTask?.isHomeTask == true
@@ -653,6 +665,8 @@ object InputConsumerUtils {
                 event,
                 runningTask.isHomeTask,
                 rotationTouchHelper,
+                taskbarManager,
+                isInDesktopMode,
             )
         }
     }
@@ -734,6 +748,9 @@ object InputConsumerUtils {
             (previousGestureState.isRunningAnimationToLauncher ||
                 deviceState.isPredictiveBackToHomeInProgress)
         val isInLiveTileMode: Boolean = containerInterface.isInLiveTileMode()
+        val isDesktopTrackpadSwipe: Boolean =
+            DisplayController.INSTANCE.get(container.asContext()).info.isDesktopFormFactor &&
+                gestureState.isThreeFingerTrackpadGesture
 
         reasonString.append(
             if (hasWindowFocus) "%sactivity has window focus"
@@ -742,10 +759,16 @@ object InputConsumerUtils {
                     "%sprevious gesture is still animating to launcher"
                 else "%spredictive back animation is still in progress")
             else if (isInLiveTileMode) "%sdevice is in live mode"
+            else if (isDesktopTrackpadSwipe) "%sdesktop 3-finger trackpad swipe"
             else "%sall overview focus conditions failed",
             SUBSTRING_PREFIX,
         )
-        return if (hasWindowFocus || isPreviousGestureAnimatingToLauncher || isInLiveTileMode) {
+        return if (
+            hasWindowFocus ||
+                isPreviousGestureAnimatingToLauncher ||
+                isInLiveTileMode ||
+                isDesktopTrackpadSwipe
+        ) {
             reasonString.append(
                 "%soverview should have focus, using LauncherInputConsumer",
                 SUBSTRING_PREFIX,
@@ -818,14 +841,18 @@ object InputConsumerUtils {
         event: MotionEvent,
         isHomeTask: Boolean,
         rotationTouchHelper: RotationTouchHelper,
+        taskbarManager: TaskbarManager,
+        isInDesktopMode: Boolean,
     ): InputConsumer where T : RecentsViewContainer, T : StatefulContainer<S> {
         val containerInterface = gestureState.getContainerInterface<S, T>()
         val shouldDefer =
             (!overviewComponentObserver.isHomeAndOverviewSame ||
-                containerInterface.deferStartingActivity(deviceState, event))
+                containerInterface.deferStartingActivity(deviceState, event) ||
+                (taskbarManager.getTaskbarForDisplay(event.displayId)?.isCueBarVisible == true) ||
+                (taskbarManager.getTaskbarForDisplay(event.displayId)?.isTaskbarStashed == true))
         val disableHorizontalSwipe =
             deviceState.isInExclusionRegion(event) &&
-                (containerInterface.getCreatedContainer() !is RecentsWindowManager || !isHomeTask)
+                (containerInterface.getCreatedContainer() !is RecentsSurfaceManager || !isHomeTask)
         return OtherActivityInputConsumer(
             /* base= */ context,
             deviceState,
@@ -838,6 +865,8 @@ object InputConsumerUtils {
             disableHorizontalSwipe,
             swipeUpHandlerFactory,
             rotationTouchHelper,
+            isInDesktopMode,
+            DisplayController.INSTANCE.get(context),
         )
     }
 

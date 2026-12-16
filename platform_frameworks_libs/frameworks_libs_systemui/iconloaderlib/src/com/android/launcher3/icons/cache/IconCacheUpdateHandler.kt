@@ -114,7 +114,7 @@ class IconCacheUpdateHandler(
                     arrayOf(userSerial.toString()),
                 )
                 .use { c ->
-                    var ignorePackages = packagesToIgnore[user] ?: emptySet()
+                    val ignorePackages = packagesToIgnore[user] ?: emptySet()
 
                     val indexComponent = c.getColumnIndex(BaseIconCache.COLUMN_COMPONENT)
                     val indexFreshnessId = c.getColumnIndex(BaseIconCache.COLUMN_FRESHNESS_ID)

@@ -17,13 +17,10 @@
 package com.android.launcher3.homescreenfiles
 
 import android.content.ContentResolver
-import android.content.ContentResolver.MimeTypeInfo
-import android.content.Context
 import android.database.MatrixCursor
 import android.graphics.Bitmap
 import android.graphics.Bitmap.Config.ARGB_8888
-import android.graphics.drawable.Drawable
-import android.graphics.drawable.Icon
+import android.graphics.Color
 import android.net.Uri
 import android.os.Process
 import android.provider.MediaStore.Files.FileColumns.HEIGHT
@@ -32,13 +29,12 @@ import android.util.DisplayMetrics
 import android.util.Size
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
-import com.android.launcher3.Launcher
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.icons.BaseIconFactory
 import com.android.launcher3.icons.BitmapInfo
+import com.android.launcher3.icons.ThemedBitmap
 import com.android.launcher3.icons.cache.BaseIconCache
 import com.android.launcher3.icons.cache.IconLoadRequest
-import com.android.launcher3.integration.util.LauncherActivityScenarioRule
 import com.android.launcher3.testutil.rule.TestRules.overrideApplicationInActivity
 import com.android.launcher3.util.SandboxApplication
 import com.android.tools.dagger.mutation.annotations.BindValue
@@ -68,25 +64,21 @@ import org.mockito.kotlin.whenever
 @MutatedComponent(target = LauncherAppComponent::class)
 class HomeScreenFilesCachingLogicTest {
     @get:Rule val mockito = MockitoJUnit.rule()
-    @get:Rule val app = SandboxApplication().withModelDependency()
+    @get:Rule val app = spy(SandboxApplication().withModelDependency())
     @get:Rule val appOverride = overrideApplicationInActivity(app, mockito)
-    @get:Rule val launcherActivity = LauncherActivityScenarioRule<Launcher>()
 
     @BindValue @Mock lateinit var provider: HomeScreenFilesProvider
 
-    @Mock private lateinit var context: Context
     @Mock private lateinit var contentResolver: ContentResolver
     @Mock private lateinit var baseIconCache: BaseIconCache
     @Mock private lateinit var baseIconFactory: BaseIconFactory
     @Mock private lateinit var bitmap: Bitmap
     @Mock private lateinit var bitmapInfo: BitmapInfo
-    @Mock private lateinit var drawable: Drawable
-    @Mock private lateinit var icon: Icon
     @Mock private lateinit var iconProvider: HomeScreenFilesIconProvider
 
     @Before
     fun setUp() {
-        whenever(context.contentResolver).thenReturn(contentResolver)
+        whenever(app.contentResolver).thenReturn(contentResolver)
         whenever(baseIconCache.iconFactory).thenAnswer { baseIconFactory }
         whenever(provider.iconProvider).thenReturn(iconProvider)
         whenever(provider.onReady()).thenReturn(CompletableFuture())
@@ -116,10 +108,8 @@ class HomeScreenFilesCachingLogicTest {
         whenever(hsf.isDirectory).thenReturn(true)
         whenever(iconProvider.folderIcon).thenReturn(folderIcon)
 
-        launcherActivity.executeOnLauncher { launcher ->
-            val icon = hsf.loadIcon(launcher)
-            assertThat(icon).isEqualTo(folderIcon)
-        }
+        val icon = hsf.loadIcon()
+        assertThat(icon).isEqualTo(folderIcon)
     }
 
     @Test
@@ -142,11 +132,19 @@ class HomeScreenFilesCachingLogicTest {
                 user = Process.myUserHandle(),
             )
 
+        val bitmapInfo =
+            BitmapInfo(
+                icon = mock<Bitmap>(),
+                color = Color.BLACK,
+                flags = BitmapInfo.FLAG_FULL_BLEED,
+                themedBitmap = mock<ThemedBitmap>(),
+            )
+
         whenever(contentResolver.loadThumbnail(eq(hsf.uri), any(), isNull())).thenReturn(bitmap)
         whenever(baseIconFactory.createIconBitmap(any(), eq(true))).thenReturn(bitmapInfo)
 
         val icon = hsf.loadIcon()
-        assertThat(icon).isEqualTo(bitmapInfo)
+        assertThat(icon).isEqualTo(bitmapInfo.copy(themedBitmap = null))
     }
 
     @Test
@@ -154,16 +152,14 @@ class HomeScreenFilesCachingLogicTest {
         val hsf =
             HomeScreenFile(
                 uri = Uri.parse("content://media/external_primary/file/1"),
-                displayName = "file.png",
+                displayName = "file",
                 mimeType = "application/pdf",
                 isDirectory = false,
                 user = Process.myUserHandle(),
             )
 
-        whenever(contentResolver.getTypeInfo(eq("application/pdf")))
-            .thenReturn(MimeTypeInfo(icon, "label", "contentDescription"))
-        whenever(icon.loadDrawable(any())).thenReturn(drawable)
-        whenever(baseIconFactory.createBadgedIconBitmap(eq(drawable), any())).thenReturn(bitmapInfo)
+        whenever(iconProvider.createFileIcon(baseIconFactory, hsf.mimeType!!))
+            .thenReturn(bitmapInfo)
 
         val icon = hsf.loadIcon()
         assertThat(icon).isEqualTo(bitmapInfo)
@@ -181,11 +177,9 @@ class HomeScreenFilesCachingLogicTest {
             )
 
         whenever(contentResolver.loadThumbnail(eq(hsf.uri), any(), isNull()))
-            .thenThrow(IOException("test"))
-        whenever(contentResolver.getTypeInfo(eq("image/png")))
-            .thenReturn(MimeTypeInfo(icon, "label", "contentDescription"))
-        whenever(icon.loadDrawable(any())).thenReturn(drawable)
-        whenever(baseIconFactory.createBadgedIconBitmap(eq(drawable), any())).thenReturn(bitmapInfo)
+            .thenThrow(IOException())
+        whenever(iconProvider.createFileIcon(baseIconFactory, hsf.mimeType!!))
+            .thenReturn(bitmapInfo)
 
         val icon = hsf.loadIcon()
         assertThat(icon).isEqualTo(bitmapInfo)
@@ -194,7 +188,7 @@ class HomeScreenFilesCachingLogicTest {
     @Test
     fun testLoadThumbnailSizeBeforeCropToSquare() {
         baseIconFactory =
-            spy(BaseIconFactory(context, /* fullResIconDpi= */ 0, /* iconBitmapSize= */ 24))
+            spy(BaseIconFactory(app, /* fullResIconDpi= */ 0, /* iconBitmapSize= */ 24))
 
         // Case: Unexpected dimensions.
         testLoadThumbnailSizeBeforeCropToSquare(dimensions = null, expected = Size(24, 24))
@@ -269,20 +263,6 @@ class HomeScreenFilesCachingLogicTest {
     }
 
     @Test
-    fun testGetPlaceholderIconWhenLoadMimeTypeDrawableFails() {
-        val hsf = mock<HomeScreenFile>()
-        val mimeType = "application/foo"
-
-        whenever(hsf.mimeType).thenReturn(mimeType)
-        whenever(contentResolver.getTypeInfo(mimeType))
-            .thenReturn(MimeTypeInfo(icon, "label", "description"))
-        whenever(icon.loadDrawable(any())).thenReturn(null)
-
-        val icon = hsf.loadIcon()
-        assertThat(icon).isEqualTo(BitmapInfo.LOW_RES_INFO)
-    }
-
-    @Test
     fun testGetPlaceholderIconWhenMimeTypeIsEmpty() {
         val hsf = mock<HomeScreenFile>()
         whenever(hsf.mimeType).thenReturn("")
@@ -300,9 +280,9 @@ class HomeScreenFilesCachingLogicTest {
         assertThat(icon).isEqualTo(BitmapInfo.LOW_RES_INFO)
     }
 
-    private fun HomeScreenFile.loadIcon(ctx: Context = context) =
+    private fun HomeScreenFile.loadIcon() =
         IconLoadRequest(
-                context = ctx,
+                context = app,
                 item = this,
                 logic = HomeScreenFilesCachingLogic,
                 cache = baseIconCache,

@@ -20,7 +20,6 @@ import com.android.launcher3.ConstantItem
 import com.android.launcher3.LauncherModel
 import com.android.launcher3.LifecycleTracker
 import com.android.launcher3.ModelReloader
-import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.graphics.ThemeManager.Companion.ICON_FACTORY_DAGGER_KEY
 import com.android.launcher3.graphics.theme.IconThemeFactory
 import com.android.launcher3.graphics.theme.MonoIconThemeFactory
@@ -29,20 +28,12 @@ import com.android.launcher3.graphics.theme.ThemePreference.Companion.THEME_OVER
 import com.android.launcher3.model.ModelWriterFactory
 import com.android.launcher3.model.ModelWriterFactoryImpl
 import com.android.launcher3.model.data.ItemInfo
-import com.android.launcher3.popup.AppPairSystemShortcuts
-import com.android.launcher3.popup.AppWidgetSystemShortcuts
-import com.android.launcher3.popup.CustomWidgetSystemShortcuts
-import com.android.launcher3.popup.FileSystemShortcuts
-import com.android.launcher3.popup.FolderSystemShortcuts
-import com.android.launcher3.popup.PopupDataMapper
-import com.android.launcher3.popup.PopupDataRepository.Companion.POPUP_DATA_MAPPER
 import com.android.launcher3.qsb.OseCustomWidget
 import com.android.launcher3.widget.custom.CustomWidget
 import com.android.launcher3.widget.custom.CustomWidgetManager.NAMED_CUSTOM_WIDGETS
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
-import dagger.multibindings.ElementsIntoSet
 import dagger.multibindings.IntoMap
 import dagger.multibindings.IntoSet
 import dagger.multibindings.Multibinds
@@ -58,8 +49,6 @@ abstract class LauncherModelModule {
 
     @Multibinds @Named("MODEL_ITEMS") abstract fun extraModelItems(): Set<ItemInfo>
 
-    @Multibinds @Named(POPUP_DATA_MAPPER) abstract fun popDataMappers(): Set<PopupDataMapper>
-
     @Multibinds abstract fun lifecycleTrackers(): Set<LifecycleTracker>
 
     @Multibinds
@@ -67,6 +56,11 @@ abstract class LauncherModelModule {
     abstract fun legacyThemeKeys(): Map<String, ConstantItem<String>>
 
     @Multibinds @Named(NAMED_CUSTOM_WIDGETS) abstract fun extraCustomWidgets(): Set<CustomWidget>
+
+    @Named(NAMED_CUSTOM_WIDGETS)
+    @Binds
+    @IntoSet
+    abstract fun bindSearchCustomWidget(impl: OseCustomWidget): CustomWidget
 
     companion object {
 
@@ -82,30 +76,5 @@ abstract class LauncherModelModule {
         fun provideModelReloader(model: LauncherModel): ModelReloader {
             return ModelReloader { model.reloadIfActive("ModelReloader") }
         }
-
-        @Provides
-        @IntoSet
-        @Named(NAMED_CUSTOM_WIDGETS)
-        @JvmStatic
-        fun monoSearchCustomWidget(): CustomWidget = OseCustomWidget
-
-        @Provides
-        @JvmStatic
-        @ElementsIntoSet
-        @Named(POPUP_DATA_MAPPER)
-        fun defaultPopupDataMappers(): Set<PopupDataMapper> =
-            setOf(
-                FolderSystemShortcuts,
-                AppPairSystemShortcuts,
-                AppWidgetSystemShortcuts,
-                CustomWidgetSystemShortcuts,
-            )
-
-        @Provides
-        @JvmStatic
-        @IntoSet
-        @Named(POPUP_DATA_MAPPER)
-        fun provideFilePopupDataMapper(fileShortcuts: FileSystemShortcuts): PopupDataMapper =
-            fileShortcuts
     }
 }

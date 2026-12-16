@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<hotseatSpecs xmlns:launcher="http://schemas.android.com/apk/res-auto">
+    <specs launcher:maxAspectRatio="@dimen/aspect_ratio_landscape">
+        <hotseatSpec
+            launcher:maxAvailableSize="9999dp"
+            launcher:dimensionType="height">
+            <hotseatQsbSpace launcher:fixedSize="48dp" />
+            <edgePadding launcher:fixedSize="38dp" />
+        </hotseatSpec>
+    </specs>
+</hotseatSpecs>

@@ -28,6 +28,7 @@ import com.android.launcher3.popup.PopupController
 import com.android.launcher3.touch.CustomActionsListener.Companion.ACTION_LAUNCH
 import com.android.launcher3.touch.CustomActionsListener.Companion.ACTION_POPUP_MENU
 import com.android.launcher3.touch.CustomActionsListener.Companion.ACTION_START_DRAG
+import com.android.launcher3.touch.CustomActionsListener.Companion.ActionTrigger
 import com.android.launcher3.views.BubbleTextHolder
 import com.android.launcher3.widget.LauncherAppWidgetHostView
 import org.junit.Before
@@ -47,7 +48,7 @@ class CustomActionsListenerTest {
     private val bubbleTextView = mock<BubbleTextView>()
     private val launcher = mock<Launcher>()
     private val widgetHostView = mock<LauncherAppWidgetHostView>()
-    private val popupController = mock<PopupController<Launcher>>()
+    private val popupController = mock<PopupController>()
     private lateinit var baseListener: TestBaseItemCustomActionsListener
 
     @Before
@@ -72,6 +73,17 @@ class CustomActionsListenerTest {
     }
 
     @Test
+    fun performActions_actionLaunch_withBubbleTextHolderGrandparent_performsClickOnGrandparent() {
+        val parent = mock<ViewGroup>()
+        val grandparent = mock<TestBubbleTextHolderView>()
+        whenever(view.parent).thenReturn(parent)
+        whenever(parent.parent).thenReturn(grandparent)
+
+        baseListener.performActions(view, ACTION_LAUNCH)
+        verify(grandparent).performClick()
+    }
+
+    @Test
     fun performActions_actionPopupAndDrag_performsLongClick() {
         baseListener.performActions(view, ACTION_POPUP_MENU or ACTION_START_DRAG)
         verify(view).performLongClick()
@@ -87,9 +99,26 @@ class CustomActionsListenerTest {
     }
 
     @Test
+    fun performActions_actionPopupAndDrag_withBubbleTextHolderGrandparent_performsLongClickOnGrandparent() {
+        val parent = mock<ViewGroup>()
+        val grandparent = mock<TestBubbleTextHolderView>()
+        whenever(view.parent).thenReturn(parent)
+        whenever(parent.parent).thenReturn(grandparent)
+
+        baseListener.performActions(view, ACTION_POPUP_MENU or ACTION_START_DRAG)
+        verify(grandparent).performLongClick()
+    }
+
+    @Test
     fun performActions_actionPopupMenu_callsOnOpenPopupMenu() {
         baseListener.performActions(view, ACTION_POPUP_MENU)
-        verify(baseListener).onOpenPopupMenu(view, null)
+        verify(baseListener).onOpenPopupMenu(view, null, ActionTrigger.UNSPECIFIED)
+    }
+
+    @Test
+    fun performActions_actionPopupMenu_callsOnOpenPopupMenuWithActionTrigger() {
+        baseListener.performActions(view, ACTION_POPUP_MENU, ActionTrigger.RIGHT_CLICK_EVENT)
+        verify(baseListener).onOpenPopupMenu(view, null, ActionTrigger.RIGHT_CLICK_EVENT)
     }
 
     @Test
@@ -105,7 +134,7 @@ class CustomActionsListenerTest {
         whenever(parent.bubbleText).thenReturn(bubbleTextView)
 
         baseListener.performActions(view, ACTION_POPUP_MENU)
-        verify(baseListener).onOpenPopupMenu(parent, bubbleTextView)
+        verify(baseListener).onOpenPopupMenu(parent, bubbleTextView, ActionTrigger.UNSPECIFIED)
     }
 
     @Test
@@ -135,11 +164,14 @@ class CustomActionsListenerTest {
     }
 
     class TestBaseItemCustomActionsListener : BaseItemCustomActionsListener() {
-        override fun onOpenPopupMenu(target: View, btv: BubbleTextView?) {}
+        override fun onOpenPopupMenu(
+            target: View,
+            btv: BubbleTextView?,
+            actionTrigger: ActionTrigger,
+        ) {}
 
         override fun onStartDrag(target: View, btv: BubbleTextView?) {}
     }
 
-    abstract class TestBubbleTextHolderView(context: Context) :
-        ViewGroup(context), BubbleTextHolder
+    abstract class TestBubbleTextHolderView(context: Context) : ViewGroup(context), BubbleTextHolder
 }

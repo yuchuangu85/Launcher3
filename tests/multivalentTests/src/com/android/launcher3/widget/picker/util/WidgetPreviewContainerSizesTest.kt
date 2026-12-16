@@ -58,7 +58,7 @@ class WidgetPreviewContainerSizesTest {
                 numRows = TEST_GRID_SIZE
                 numColumns = TEST_GRID_SIZE
             }
-        deviceProfile = testInvariantProfile.getDeviceProfile(context).copy()
+        deviceProfile = testInvariantProfile.getDeviceProfile(context).deepCopy()
     }
 
     @Test

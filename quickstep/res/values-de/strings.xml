@@ -26,6 +26,7 @@
     <string name="recent_task_option_external_display" msgid="4533840664313389484">"Auf externes Display verschieben"</string>
     <string name="recent_task_option_remove_task" msgid="803559928027541555">"Entfernen"</string>
     <string name="recent_task_desktop" msgid="8081113562549637334">"Desktopmodus"</string>
+    <string name="desktop_move_task_failed" msgid="3604872113388427313">"Aufgabe konnte nicht verschoben werden"</string>
     <string name="recents_empty_message" msgid="7040467240571714191">"Keine kürzlich verwendeten Elemente"</string>
     <string name="accessibility_app_usage_settings" msgid="6312864233673544149">"Einstellungen zur App-Nutzung"</string>
     <string name="recents_clear_all" msgid="5328176793634888831">"Alle Apps schließen"</string>
@@ -94,10 +95,11 @@
     <string name="allset_subtitle_expressive" msgid="419688197551192358">"Viel Spaß mit deinem neuen <xliff:g id="DEVICE">%1$s</xliff:g>."</string>
     <string name="allset_subtitle_expressive_gesture_navigation" msgid="8931442349501593934">"Wische nach oben, um dein <xliff:g id="DEVICE">%1$s</xliff:g> zu verwenden"</string>
     <string name="allset_subtitle_expressive_button_navigation" msgid="5219509605046028014">"Tippen, um dein Gerät (<xliff:g id="DEVICE">%1$s</xliff:g>) zu verwenden"</string>
-    <string name="allset_navigation_settings_expressive" msgid="3745595273748356"><annotation id="link">"Navigationsmethode auswählen"</annotation></string>
+    <string name="allset_navigation_settings_expressive" msgid="3745595273748356"><annotation id="link">"Zu den Bedienungseinstellungen"</annotation></string>
     <string name="allset_hint_expressive" msgid="756856423510976261">"Nach oben wischen"</string>
     <string name="allset_button_hint_expressive" msgid="667643693410494225">"Auf den Home-Button tippen"</string>
     <string name="allset_device_type_tablet" msgid="2173392009787325894">"Tablet"</string>
+    <string name="allset_device_type_other" msgid="4056566500902646563">"Gerät"</string>
     <string name="allset_device_type_phone" msgid="6842334562074507337">"Smartphone"</string>
     <string name="action_share" msgid="2648470652637092375">"Teilen"</string>
     <string name="action_screenshot" msgid="8171125848358142917">"Screenshot"</string>
@@ -109,6 +111,8 @@
     <string name="toast_split_select_cont_desc" msgid="2119685056059607602">"Splitscreen-Auswahl beenden"</string>
     <string name="toast_split_app_unsupported" msgid="2360229567007828914">"Für Splitscreen andere App auswählen"</string>
     <string name="blocked_by_policy" msgid="2071401072261365546">"Die App oder deine Organisation lässt diese Aktion nicht zu"</string>
+    <string name="blocked_by_app_lock" msgid="8123990905378474461">"Durch App-Sperre deaktiviert"</string>
+    <string name="app_screenshot_unavailable" msgid="8508161790303378800">"App-Screenshot nicht verfügbar"</string>
     <string name="split_widgets_not_supported" msgid="1355743038053053866">"Widgets werden momentan nicht unterstützt, bitte wähle eine andere App aus"</string>
     <string name="action_image_copy" msgid="6877540054727709339">"Kopieren"</string>
     <string name="action_image_save" msgid="6205538612408306742">"Speichern"</string>
@@ -116,14 +120,14 @@
     <string name="taskbar_edu_swipe_animation_description" msgid="1690727240826006218">"Animation, die zeigt, wie die Taskleiste vom unteren Bildschirmrand aus eingeblendet und dann automatisch wieder ausgeblendet wird, wenn sie nicht verwendet wird"</string>
     <string name="taskbar_edu_pinning_animation_description" msgid="8148601093590683880">"Animation, die zeigt, wie du die Taskleiste mit einem Schalter anpinnst, damit sie immer unten auf dem Bildschirm sichtbar ist"</string>
     <string name="taskbar_edu_bubbles_animation_description" msgid="421866726938396813">"Animation, die zeigt, wie über die Taskleiste mit einer Ziehbewegung eine Bubble erstellt wird"</string>
-    <string name="taskbar_edu_split_screen_animation_description" msgid="371796444988899166">"Animation, die zeigt, wie du einen Splitscreen erstellst, indem du eine App per Drag-and-drop aus der Taskleiste ziehst und auf einer geöffneten App ablegst"</string>
-    <string name="taskbar_edu_suggested_app_animation_description" msgid="3443453246478079085">"Animation, die zeigt, wie du auf deinem Gerät auf vorgeschlagene Apps zugreifst"</string>
+    <string name="taskbar_edu_split_screen_animation_description" msgid="371796444988899166">"Animation, die zeigt, wie du einen Splitscreen erstellst, indem du eine App per Drag and Drop aus der Taskleiste ziehst und auf einer geöffneten App ablegst"</string>
+    <string name="taskbar_edu_recent_apps_animation_description" msgid="2013985270979564024">"Animation, die zeigt, wie du auf deinem Gerät auf zuletzt verwendete Apps zugreifst"</string>
     <string name="taskbar_edu_suggested_search_animation_description" msgid="1874284242557104818">"Animation, die zeigt, wie du auf dem Bildschirm nach einem Element suchst, indem du die Aktionstaste gedrückt hältst und den Bereich auswählst, in dem sich das Element befindet"</string>
     <string name="taskbar_edu_a11y_title" msgid="5417986057866415355">"Informationen zur Taskleiste"</string>
     <string name="taskbar_edu_splitscreen" msgid="5605512479258053350">"App zur Seite ziehen, um zwei Apps gleichzeitig zu nutzen"</string>
     <string name="taskbar_edu_bubbles" msgid="5179266214319135127">"Ziehe eine App in eine der unteren Ecken, um ihre Verankerung zu lösen"</string>
     <string name="taskbar_edu_stashing" msgid="911857479758694381">"Langsam nach oben wischen, um die Taskleiste anzuzeigen"</string>
-    <string name="taskbar_edu_suggestions" msgid="8215044496435527982">"App-Vorschläge auf Grundlage deiner Nutzung erhalten"</string>
+    <string name="taskbar_edu_recents" msgid="273999183482480932">"Zuletzt verwendete Apps schnell öffnen"</string>
     <string name="taskbar_edu_pinning" msgid="6708550858580071558">"Bildschirmteiler lange drücken, um die Taskleiste anzupinnen"</string>
     <string name="taskbar_edu_features" msgid="3320337287472848162">"Mehr Möglichkeiten mit der Taskleiste"</string>
     <string name="taskbar_edu_pinning_title" msgid="210102174154211712">"Taskleiste immer anzeigen"</string>
@@ -145,12 +149,12 @@
     <string name="taskbar_a11y_title" msgid="6432169809852243110">"Taskleiste"</string>
     <string name="bubble_bar_a11y_title" msgid="7743340801055597168">"Bubble-Leiste"</string>
     <string name="taskbar_phone_a11y_title" msgid="4933360237131229395">"Navigationsleiste"</string>
-    <string name="always_show_taskbar" msgid="3608801276107751229">"Taskleiste immer anzeigen"</string>
     <string name="change_navigation_mode" msgid="9088393078736808968">"Navigationsmodus ändern"</string>
     <string name="taskbar_divider_a11y_title" msgid="6608690309720242080">"Taskleisten-Teiler"</string>
     <string name="taskbar_recents_overflow_a11y_title" msgid="8005941062446304304">"Andere kürzlich verwendete Apps"</string>
     <string name="taskbar_pinned_overflow_a11y_title" msgid="2314810718333302626">"Weitere Apps"</string>
     <string name="taskbar_drag_to_unpin_title" msgid="7652941692376783721">"Entfernen"</string>
+    <string name="taskbar_app_pair_split_selection_error_toast" msgid="4798342802006531737">"Teilen des Bildschirms mit einem App-Paar nicht möglich. Wähle eine andere App aus."</string>
     <string name="move_drop_target_top_or_left" msgid="2988702185049595807">"Nach oben / Nach links verschieben"</string>
     <string name="move_drop_target_bottom_or_right" msgid="5431393418797620162">"Nach unten / Nach rechts verschieben"</string>
     <string name="open_app_as_a_bubble" msgid="6642626287247807473">"App als Bubble öffnen"</string>
@@ -158,8 +162,6 @@
     <string name="action_move_item_right" msgid="682950193875586183">"Element nach rechts verschieben"</string>
     <string name="quick_switch_pane_title" msgid="4677158207760585812">"Zuletzt aktive Apps"</string>
     <string name="quick_switch_content_description" msgid="2851244536728720005">"Liste der zuletzt aktiven Apps"</string>
-    <string name="quick_switch_overflow" msgid="3679780650881041632">"{count,plural, =1{weitere App}other{weitere Apps}}"</string>
-    <string name="quick_switch_desktop" msgid="8393802056024499749">"Desktopmodus"</string>
     <string name="quick_switch_split_task" msgid="5598194724255333896">"<xliff:g id="APP_NAME_1">%1$s</xliff:g> und <xliff:g id="APP_NAME_2">%2$s</xliff:g>"</string>
     <string name="quick_switch_task_with_position_in_parent" msgid="9082434281522648105">"<xliff:g id="TASK_DESCRIPTION">%1$s</xliff:g>, Element <xliff:g id="INDEX_IN_PARENT">%2$d</xliff:g> von <xliff:g id="TOTAL_TASKS">%3$d</xliff:g>, zum Auswählen Tasten loslassen"</string>
     <string name="quick_switch_scroll_arrow_left" msgid="6527033155534184309">"Nach links scrollen"</string>
@@ -171,7 +173,10 @@
     <string name="bubble_bar_action_move_left" msgid="3306922475737714758">"Nach links bewegen"</string>
     <string name="bubble_bar_action_move_right" msgid="3455099638571411251">"Nach rechts bewegen"</string>
     <string name="bubble_bar_action_dismiss_all" msgid="3290722022983403060">"Alle schließen"</string>
+    <string name="bubble_bar_action_move_to_fullscreen" msgid="8399608430372421663">"In den Vollbildmodus wechseln"</string>
     <string name="search_gesture_feature_title" msgid="1294044108313175306">"Circle to Search"</string>
+    <string name="ose_pkg_suspended_toast_hint" msgid="4025972702179287797">"<xliff:g id="APP_NAME">%1$s</xliff:g> App wurde pausiert"</string>
+    <string name="scroll_to_minus_one_action" msgid="5747889343646649247">"Scrollen, um die <xliff:g id="APP_NAME">%1$s</xliff:g> App anzuzeigen"</string>
     <string name="header_app_icon_description" msgid="2184625881433608027">"App-Symbol"</string>
     <string name="header_default_app_title" msgid="8308052350689531566">"Titel der App"</string>
     <string name="header_close_icon_description" msgid="9216416109255777643">"Schließen"</string>
@@ -179,12 +184,4 @@
     <string name="nudge_a11y_close" msgid="4513937143817625570">"Schließen"</string>
     <string name="nudge_a11y_image" msgid="117910310515857252">"Bild für Erinnerung"</string>
     <string name="running_app_description" msgid="1309281047289078871">"<xliff:g id="APP_TITLE">%1$s</xliff:g> <xliff:g id="RUNNING_STATE">%2$s</xliff:g>"</string>
-    <string name="ambientcue_first_time_edu_icon_description" msgid="899917821554299010">"Symbol"</string>
-    <string name="ambientcue_first_time_edu_title" msgid="2018548669156363447">"Hilfreiche Vorschläge erhalten"</string>
-    <string name="ambientcue_first_time_edu_text" msgid="4645551981871066999">"Wir schlagen dir mithilfe von KI proaktiv Informationen und Aktionen vor, die für das, was du gerade auf dem Display machst, relevant sind"</string>
-    <string name="underlay_close_button_content_description" msgid="5386282762373529057">"Schließen"</string>
-    <string name="ambient_cue_expand_action" msgid="3718141784327417087">"maximieren"</string>
-    <string name="ambient_cue_icon_content_description" msgid="6470228671884918485">"Symbol für Vorschläge des Inaktivmodus"</string>
-    <string name="ambientcue_long_press_edu_text" msgid="2399090372677751105">"Gedrückt halten, um zu sehen, wie Vorschläge generiert werden"</string>
-    <string name="ambient_cue_autofill_action" msgid="5880997492149716614">"automatisch ausfüllen"</string>
 </resources>

@@ -16,7 +16,6 @@
 
 package com.android.launcher3.model;
 
-import static com.android.launcher3.BuildConfig.WIDGETS_ENABLED;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 
 import android.content.Context;
@@ -25,6 +24,7 @@ import android.util.Log;
 
 import com.android.launcher3.LauncherModel;
 import com.android.launcher3.LauncherModel.CallbackTask;
+import com.android.launcher3.R;
 import com.android.launcher3.dagger.ApplicationContext;
 import com.android.launcher3.model.BgDataModel.Callbacks;
 import com.android.launcher3.model.BgDataModel.FixedContainerItems;
@@ -125,7 +125,7 @@ public class BaseLauncherBinder {
      * bindWidgets is abstract because it is a no-op for the go launcher.
      */
     public void bindWidgets() {
-        if (!WIDGETS_ENABLED) {
+        if (!mContext.getResources().getBoolean(R.bool.config_widgets_enabled)) {
             return;
         }
         List<WidgetsListBaseEntry> widgets = new WidgetsListBaseEntriesBuilder(mContext)

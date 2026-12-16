@@ -26,10 +26,12 @@ import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
 
 import android.animation.AnimatorSet;
 import android.animation.ValueAnimator;
+import android.app.WallpaperColors;
 import android.app.WallpaperManager;
 import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Path;
 import android.graphics.Rect;
@@ -48,6 +50,7 @@ import android.widget.ImageView;
 import android.window.ScreenCaptureInternal;
 
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
@@ -73,6 +76,8 @@ public class WallpaperScreenshotClipView extends FrameLayout {
 
     private ImageView mWallpaperView;
     private View mColorOverlay;
+    private int mOverlayColor;
+    private int mOverlayScrimColor;
     public boolean mHasValidScreenshot = false;
     public boolean mForceFallbackAnimation = false;
 
@@ -119,7 +124,9 @@ public class WallpaperScreenshotClipView extends FrameLayout {
 
         mColorOverlay = new View(context);
         mColorOverlay.setLayoutParams(new LayoutParams(MATCH_PARENT, MATCH_PARENT));
-        mColorOverlay.setBackgroundColor(context.getColor(R.color.materialColorSecondaryContainer));
+        mOverlayColor = context.getColor(R.color.materialColorSecondaryContainer);
+        mOverlayScrimColor = Color.TRANSPARENT;
+        mColorOverlay.setBackgroundColor(mOverlayColor);
 
         addView(mWallpaperView);
         addView(mColorOverlay);
@@ -249,12 +256,28 @@ public class WallpaperScreenshotClipView extends FrameLayout {
                 if (!mHasValidScreenshot || mForceFallbackAnimation) {
                     // Do nothing. The entire window will fade out instead.
                 } else {
-                    float interpProgress = mapToRange(valueAnimator.getAnimatedFraction(), 0, 1f, 0,
-                            1f, LINEAR);
-                    float maxAlpha = 1f * CLIP_ANIM_DURATION / COLOR_ALPHA_DURATION_MS;
-                    float alpha = Math.min(1f,
-                            mapToRange(interpProgress, 0, 1, 0, maxAlpha, LINEAR));
-                    mColorOverlay.setAlpha(1f - alpha);
+                    float progress = valueAnimator.getAnimatedFraction();
+
+                    float overlayAlpha = progress < 0.5f
+                            ? mapToRange(progress, 0f, 0.5f, 1f, 0f, LINEAR)
+                            : 0f;
+                    int currentOverlayColor = ColorUtils.setAlphaComponent(mOverlayColor,
+                            (int) (overlayAlpha * 255));
+
+                    float scrimAlpha;
+                    if (progress < 0.5f) {
+                        scrimAlpha = mapToRange(progress, 0f, 0.5f, 0f, 10f, LINEAR);
+                    } else if (progress < 0.75f) {
+                        scrimAlpha = mapToRange(progress, 0.5f, 0.75f, 10f, 0f, LINEAR);
+                    } else {
+                        scrimAlpha = 0f;
+                    }
+                    int currentScrimColor = ColorUtils.setAlphaComponent(mOverlayScrimColor,
+                            (int) scrimAlpha);
+
+                    int compositeColor = ColorUtils.compositeColors(currentScrimColor,
+                            currentOverlayColor);
+                    mColorOverlay.setBackgroundColor(compositeColor);
                 }
             }
         });
@@ -313,6 +336,20 @@ public class WallpaperScreenshotClipView extends FrameLayout {
             Log.d(TAG, "setupWallpaperScreenshot return: wallpaperMirror=" + wallpaperMirror);
             onEndRunnable.run();
             return;
+        }
+
+        // Try and glean overlay scrim color.
+        WallpaperManager wm = WallpaperManager.getInstance(getContext());
+        WallpaperColors wallpaperColors = wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM);
+        if (wallpaperColors != null) {
+            int hints = wallpaperColors.getColorHints();
+            boolean isDarkWallpaper = (hints & WallpaperColors.HINT_SUPPORTS_DARK_THEME) != 0;
+            boolean supportsDarkText = (hints & WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0;
+            if (isDarkWallpaper) {
+                mOverlayScrimColor = ColorUtils.setAlphaComponent(Color.WHITE, 25);
+            } else if (supportsDarkText) {
+                mOverlayScrimColor = ColorUtils.setAlphaComponent(Color.BLACK, 25);
+            }
         }
 
         // It's important to set blur to 0 before trying to mirror the surface.

@@ -61,7 +61,7 @@ class DialogTest {
 
     @After
     fun tearDown() {
-        launcherActivity.executeOnLauncher { dialog.dismiss(animate = false) }
+        launcherActivity.executeOnLauncher { dialog.dismiss() }
     }
 
     @Test
@@ -81,7 +81,7 @@ class DialogTest {
     @Test
     fun testDismiss() {
         // It should be possible to explicitly dismiss the dialog.
-        launcherActivity.executeOnLauncher { dialog.dismiss(animate = false) }
+        launcherActivity.executeOnLauncher { dialog.dismiss() }
         assertFalse(dialog.isShowing())
     }
 
@@ -90,7 +90,7 @@ class DialogTest {
         // Dismissing the dialog should dispose of the view composition.
         dialog.content!!.run {
             launcherActivity.waitUntil("View composition not created") { hasComposition }
-            launcherActivity.executeOnLauncher { dialog.dismiss(animate = false) }
+            launcherActivity.executeOnLauncher { dialog.dismiss() }
             launcherActivity.waitUntil("View composition not disposed") { !hasComposition }
         }
     }

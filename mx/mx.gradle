@@ -57,6 +57,7 @@ dependencies {
             "$FRAMEWORK_PREBUILTS_DIR/com_android_systemui_flags_lib.jar",
             "$FRAMEWORK_PREBUILTS_DIR/com_android_systemui_shared_flags_lib.jar",
             "$FRAMEWORK_PREBUILTS_DIR/com_android_wm_shell_flags_lib.jar",
+            "$FRAMEWORK_PREBUILTS_DIR/android.os.multisensory.flags-aconfig-java.jar",
             "$FRAMEWORK_PREBUILTS_DIR/com_android_window_flags_lib.jar")
 
     // SystemUI.jar is a fat AOSP prebuilt containing bundled AndroidX/Kotlin/Okio classes.

@@ -18,7 +18,10 @@ package com.android.launcher3.widgetpicker.listeners
 
 import android.util.Log
 import android.view.View
+import com.android.launcher3.BaseActivity
+import com.android.launcher3.Flags
 import com.android.launcher3.Launcher
+import com.android.launcher3.LauncherConstants.ActivityCodes
 import com.android.launcher3.PendingAddItemInfo
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
 import com.android.launcher3.pm.ShortcutConfigActivityInfo.ShortcutConfigActivityInfoVO
@@ -26,6 +29,7 @@ import com.android.launcher3.util.ContextTracker.SchedulerCallback
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
 import com.android.launcher3.widget.PendingAddShortcutInfo
 import com.android.launcher3.widget.PendingAddWidgetInfo
+import com.android.launcher3.widget.WidgetManagerHelper
 import com.android.launcher3.widgetpicker.shared.model.WidgetInfo
 
 /**
@@ -68,19 +72,87 @@ class WidgetPickerAddItemListener(private val container: Int, private val widget
                 }
             }
 
-        val view = View(launcher)
-        view.tag = pendingAddItemInfo
-
-        launcher.accessibilityDelegate?.addToWorkspace(
-            /*item=*/ pendingAddItemInfo,
-            /*accessibility=*/ false,
+        if (Flags.widgetConfigThenAdd() &&
+            pendingAddItemInfo is PendingAddWidgetInfo &&
+            pendingAddItemInfo.handler.needsConfigure()
         ) {
+            val pendingAddWidgetInfo = pendingAddItemInfo
+            lateinit var resumedCallback: Runnable
+            lateinit var destroyedCallback: Runnable
+
+            resumedCallback = Runnable {
+                tryStartWidgetConfigOrBindFlow(launcher, pendingAddWidgetInfo)
+                launcher.removeEventCallback(BaseActivity.EVENT_RESUMED, resumedCallback)
+                launcher.removeEventCallback(BaseActivity.EVENT_DESTROYED, destroyedCallback)
+            }
+            destroyedCallback = Runnable {
+                launcher.removeEventCallback(BaseActivity.EVENT_RESUMED, resumedCallback)
+                launcher.removeEventCallback(BaseActivity.EVENT_DESTROYED, destroyedCallback)
+            }
+
+            if (launcher.hasBeenResumed()) {
+                resumedCallback.run()
+            } else {
+                launcher.addEventCallback(BaseActivity.EVENT_RESUMED, resumedCallback)
+                launcher.addEventCallback(BaseActivity.EVENT_DESTROYED, destroyedCallback)
+            }
+        } else {
+            val view = View(launcher)
+            view.tag = pendingAddItemInfo
+
+            launcher.accessibilityDelegate?.addToWorkspace(
+                /*item=*/ pendingAddItemInfo,
+                /*accessibility=*/ false,
+            ) {
+                launcher.statsLogManager
+                    .logger()
+                    .withItemInfo(pendingAddItemInfo)
+                    .log(LauncherEvent.LAUNCHER_WIDGET_ADD_BUTTON_TAP)
+            }
+        }
+
+        return false // don't receive any more callbacks as we got launcher and handled it
+    }
+
+    private fun tryStartWidgetConfigOrBindFlow(
+        launcher: Launcher,
+        pendingAddItemInfo: PendingAddWidgetInfo,
+    ) {
+        val handler = pendingAddItemInfo.handler
+        val widgetHolder = launcher.appWidgetHolder ?: return
+        val appWidgetId = widgetHolder.allocateAppWidgetId()
+        val options =
+            pendingAddItemInfo.bindOptions
+                ?: pendingAddItemInfo.getDefaultSizeOptions(launcher)
+        val bound =
+            WidgetManagerHelper(launcher).bindAppWidgetIdIfAllowed(
+                appWidgetId,
+                pendingAddItemInfo.info,
+                options,
+            )
+        if (!bound) {
+            handler.startBindFlow(
+                launcher,
+                appWidgetId,
+                pendingAddItemInfo,
+                ActivityCodes.REQUEST_BIND_APPWIDGET,
+            )
+            return
+        }
+
+        val started =
+            handler.startConfigActivity(
+                launcher,
+                appWidgetId,
+                pendingAddItemInfo,
+                ActivityCodes.REQUEST_CREATE_APPWIDGET,
+            )
+        if (started) {
             launcher.statsLogManager
                 .logger()
                 .withItemInfo(pendingAddItemInfo)
                 .log(LauncherEvent.LAUNCHER_WIDGET_ADD_BUTTON_TAP)
         }
-        return false // don't receive any more callbacks as we got launcher and handled it
     }
 
     companion object {

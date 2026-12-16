@@ -23,55 +23,70 @@ import android.os.UserHandle
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import android.widget.TextView
 import androidx.core.view.isVisible
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.launcher3.Alarm
+import com.android.launcher3.BubbleTextView
 import com.android.launcher3.DragSource
 import com.android.launcher3.DropTarget.DragObject
+import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherSettings
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APP_GROUP
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT
+import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FILE_SYSTEM_FILE
+import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FILE_SYSTEM_FOLDER
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FOLDER
+import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_SYSTEM_DRAG
 import com.android.launcher3.OnAlarmListener
 import com.android.launcher3.R
+import com.android.launcher3.anim.AnimatedFloat
 import com.android.launcher3.celllayout.board.FolderPoint
 import com.android.launcher3.dragndrop.DragController
 import com.android.launcher3.dragndrop.DragOptions
 import com.android.launcher3.dragndrop.DragView
+import com.android.launcher3.dragndrop.SystemDragItemInfo
+import com.android.launcher3.dragndrop.SystemDragItemInfo.EmptyPayload
+import com.android.launcher3.dragndrop.SystemDragItemInfo.ItemInfoPayload
+import com.android.launcher3.dragndrop.SystemDragItemInfo.UriListPayload
 import com.android.launcher3.folder.Folder.MIN_CONTENT_DIMEN
 import com.android.launcher3.folder.Folder.ON_EXIT_CLOSE_DELAY
 import com.android.launcher3.folder.Folder.SCROLL_LEFT
 import com.android.launcher3.folder.Folder.SCROLL_NONE
 import com.android.launcher3.folder.Folder.STATE_ANIMATING
 import com.android.launcher3.folder.Folder.STATE_CLOSED
+import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils
 import com.android.launcher3.model.data.AppInfo
 import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.touch.CustomEventsTouchHandler
+import com.android.launcher3.util.MultiPropertyFactory
 import com.android.launcher3.util.SandboxApplication
 import com.android.launcher3.util.TestActivityContext
 import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertFalse
+import junit.framework.TestCase.assertNotNull
 import junit.framework.TestCase.assertNull
 import junit.framework.TestCase.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.mockito.Mockito
-import org.mockito.Mockito.spy
-import org.mockito.Mockito.times
-import org.mockito.Mockito.verify
-import org.mockito.Mockito.`when`
+import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.doNothing
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.spy
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
 /** Tests for [Folder] */
@@ -90,13 +105,13 @@ class FolderTest {
     }
 
     @Test
-    fun `Undo a folder with 1 icon when onDropCompleted is called`() {
+    fun undoAFolderWith1IconWhenOnDropCompletedIsCalled() {
         val folderInfo = createFolderInCell(FolderPoint(Point(1, 0), TWO_ICON_FOLDER_TYPE), 0)
         folder.mInfo = folderInfo
         folder.mInfo.getContents().removeAt(0)
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
-        val dragLayout = Mockito.mock(View::class.java)
-        val dragObject = Mockito.mock(DragObject::class.java)
+        folder.mContent = mock<FolderPagedView>()
+        val dragLayout = mock<View>()
+        val dragObject = mock<DragObject>()
         folder.deleteFolderOnDropCompleted = false
 
         folder.onDropCompleted(dragLayout, dragObject, true)
@@ -106,12 +121,12 @@ class FolderTest {
     }
 
     @Test
-    fun `Do not undo a folder with 2 icons when onDropCompleted is called`() {
+    fun doNotUndoAFolderWith2IconsWhenOnDropCompletedIsCalled() {
         val folderInfo = createFolderInCell(FolderPoint(Point(1, 0), TWO_ICON_FOLDER_TYPE), 0)
         folder.mInfo = folderInfo
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
-        val dragLayout = Mockito.mock(View::class.java)
-        val dragObject = Mockito.mock(DragObject::class.java)
+        folder.mContent = mock<FolderPagedView>()
+        val dragLayout = mock<View>()
+        val dragObject = mock<DragObject>()
         folder.deleteFolderOnDropCompleted = false
 
         folder.onDropCompleted(dragLayout, dragObject, true)
@@ -121,8 +136,8 @@ class FolderTest {
     }
 
     @Test
-    fun `Test that we accept valid item type ITEM_TYPE_APPLICATION`() {
-        val itemInfo = Mockito.mock(ItemInfo::class.java)
+    fun testThatWeAcceptValidItemTypeITEM_TYPE_APPLICATION() {
+        val itemInfo = mock<ItemInfo>()
         itemInfo.itemType = ITEM_TYPE_APPLICATION
 
         val willAcceptResult = Folder.willAccept(itemInfo)
@@ -131,8 +146,8 @@ class FolderTest {
     }
 
     @Test
-    fun `Test that we accept valid item type ITEM_TYPE_DEEP_SHORTCUT`() {
-        val itemInfo = Mockito.mock(ItemInfo::class.java)
+    fun testThatWeAcceptValidItemTypeITEM_TYPE_DEEP_SHORTCUT() {
+        val itemInfo = mock<ItemInfo>()
         itemInfo.itemType = ITEM_TYPE_DEEP_SHORTCUT
 
         val willAcceptResult = Folder.willAccept(itemInfo)
@@ -141,8 +156,8 @@ class FolderTest {
     }
 
     @Test
-    fun `Test that we accept valid item type ITEM_TYPE_APP_GROUP`() {
-        val itemInfo = Mockito.mock(ItemInfo::class.java)
+    fun testThatWeAcceptValidItemTypeITEM_TYPE_APP_GROUP() {
+        val itemInfo = mock<ItemInfo>()
         itemInfo.itemType = ITEM_TYPE_APP_GROUP
 
         val willAcceptResult = Folder.willAccept(itemInfo)
@@ -151,8 +166,8 @@ class FolderTest {
     }
 
     @Test
-    fun `Test that we do not accept invalid item type ITEM_TYPE_APPWIDGET`() {
-        val itemInfo = Mockito.mock(ItemInfo::class.java)
+    fun testThatWeDoNotAcceptInvalidItemTypeITEM_TYPE_APPWIDGET() {
+        val itemInfo = mock<ItemInfo>()
         itemInfo.itemType = ITEM_TYPE_APPWIDGET
 
         val willAcceptResult = Folder.willAccept(itemInfo)
@@ -161,8 +176,8 @@ class FolderTest {
     }
 
     @Test
-    fun `Test that we do not accept invalid item type ITEM_TYPE_FOLDER`() {
-        val itemInfo = Mockito.mock(ItemInfo::class.java)
+    fun testThatWeDoNotAcceptInvalidItemTypeITEM_TYPE_FOLDER() {
+        val itemInfo = mock<ItemInfo>()
         itemInfo.itemType = ITEM_TYPE_FOLDER
 
         val willAcceptResult = Folder.willAccept(itemInfo)
@@ -171,18 +186,31 @@ class FolderTest {
     }
 
     @Test
-    fun `We should not animate open if items is null or less than or equal to 1`() {
-        folder.mInfo = Mockito.mock(FolderInfo::class.java)
-        val shouldAnimateOpenResult = folder.shouldAnimateOpen(null)
+    fun testThatWeConditionallyAcceptSystemDragPayloads() {
+        val item = SystemDragItemInfo()
 
-        assertFalse(shouldAnimateOpenResult)
-        assertFalse(
-            folder.shouldAnimateOpen(arrayListOf<ItemInfo>(Mockito.mock(ItemInfo::class.java)))
-        )
+        assertFalse(Folder.willAccept(item))
+        assertFalse(Folder.willAccept(item.apply { itemTypeHint = ITEM_TYPE_SYSTEM_DRAG }))
+        assertFalse(Folder.willAccept(item.apply { itemTypeHint = ITEM_TYPE_FILE_SYSTEM_FILE }))
+        assertFalse(Folder.willAccept(item.apply { itemTypeHint = ITEM_TYPE_FILE_SYSTEM_FOLDER }))
+        assertFalse(Folder.willAccept(item.apply { itemTypeHint = ITEM_TYPE_FOLDER }))
+
+        assertTrue(Folder.willAccept(item.apply { itemTypeHint = ITEM_TYPE_APPLICATION }))
+        assertTrue(Folder.willAccept(item.apply { itemTypeHint = ITEM_TYPE_APP_GROUP }))
+        assertTrue(Folder.willAccept(item.apply { itemTypeHint = ITEM_TYPE_DEEP_SHORTCUT }))
     }
 
     @Test
-    fun `We should animate open if items greater than 1`() {
+    fun weShouldNotAnimateOpenIfItemsIsNullOrLessThanOrEqualTo1() {
+        folder.mInfo = mock<FolderInfo>()
+        val shouldAnimateOpenResult = folder.shouldAnimateOpen(null)
+
+        assertFalse(shouldAnimateOpenResult)
+        assertFalse(folder.shouldAnimateOpen(arrayListOf<ItemInfo>(mock<ItemInfo>())))
+    }
+
+    @Test
+    fun weShouldAnimateOpenIfItemsGreaterThan1() {
         val folderInfo = createFolderInCell(FolderPoint(Point(1, 0), TWO_ICON_FOLDER_TYPE), 0)
         folder.mInfo = folderInfo
 
@@ -192,28 +220,28 @@ class FolderTest {
     }
 
     @Test
-    fun `Should be true if there is an open folder`() {
-        val closeOpenFolderResult = folder.closeOpenFolder(Mockito.mock(Folder::class.java))
+    fun shouldBeTrueIfThereIsAnOpenFolder() {
+        val closeOpenFolderResult = folder.closeOpenFolder(mock<Folder>())
 
         assertTrue(closeOpenFolderResult)
     }
 
     @Test
-    fun `Should be false if the open folder is this folder`() {
+    fun shouldBeFalseIfTheOpenFolderIsThisFolder() {
         val closeOpenFolderResult = folder.closeOpenFolder(folder)
 
         assertFalse(closeOpenFolderResult)
     }
 
     @Test
-    fun `Should be false if there is not an open folder`() {
+    fun shouldBeFalseIfThereIsNotAnOpenFolder() {
         val closeOpenFolderResult = folder.closeOpenFolder(null)
 
         assertFalse(closeOpenFolderResult)
     }
 
     @Test
-    fun `If drag is in progress we should set mItemAddedBackToSelfViaIcon to true`() {
+    fun ifDragIsInProgressWeShouldSetMItemAddedBackToSelfViaIconToTrue() {
         folder.itemAddedBackToSelfViaIcon = false
         folder.isDragInProgress = true
 
@@ -223,7 +251,7 @@ class FolderTest {
     }
 
     @Test
-    fun `If drag is not in progress we should not set mItemAddedBackToSelfViaIcon to true`() {
+    fun ifDragIsNotInProgressWeShouldNotSetMItemAddedBackToSelfViaIconToTrue() {
         folder.itemAddedBackToSelfViaIcon = false
         folder.isDragInProgress = false
 
@@ -233,19 +261,19 @@ class FolderTest {
     }
 
     @Test
-    fun `If launcher dragging is not enabled onLongClick should return true`() {
-        `when`(folder.isLauncherDraggingEnabled).thenReturn(false)
+    fun ifLauncherDraggingIsNotEnabledOnLongClickShouldReturnTrue() {
+        whenever(folder.isLauncherDraggingEnabled).thenReturn(false)
 
-        val onLongClickResult = folder.onLongClick(Mockito.mock(View::class.java))
+        val onLongClickResult = folder.onLongClick(mock<View>())
 
         assertTrue(onLongClickResult)
     }
 
     @Test
-    fun `If launcher dragging is enabled we should return startDrag result`() {
-        `when`(folder.isLauncherDraggingEnabled).thenReturn(true)
-        val viewMock = Mockito.mock(View::class.java)
-        val dragOptions = Mockito.mock(DragOptions::class.java)
+    fun ifLauncherDraggingIsEnabledWeShouldReturnStartDragResult() {
+        whenever(folder.isLauncherDraggingEnabled).thenReturn(true)
+        val viewMock = mock<View>()
+        val dragOptions = mock<DragOptions>()
 
         val onLongClickResult = folder.onLongClick(viewMock)
 
@@ -254,47 +282,47 @@ class FolderTest {
     }
 
     @Test
-    fun `Verify start drag works as intended when view is instanceof ItemInfo`() {
+    fun verifyStartDragWorksAsIntendedWhenViewIsInstanceofItemInfo() {
         val itemInfo = ItemInfo()
         itemInfo.rank = 5
-        val viewMock = Mockito.mock(View::class.java)
+        val viewMock = mock<View>()
         val dragOptions = DragOptions()
-        `when`(viewMock.tag).thenReturn(itemInfo)
+        whenever(viewMock.tag).thenReturn(itemInfo)
 
         folder.startDrag(viewMock, dragOptions)
 
         assertEquals(folder.mEmptyCellRank, 5)
         assertEquals(folder.currentDragView, viewMock)
-        verify(folder, times(1)).addDragListener(dragOptions)
+        verify(folder, times(1)).addDragSessionListener(dragOptions)
         verify(folder, times(1)).callBeginDragShared(viewMock, dragOptions)
     }
 
     @Test
-    fun `Verify start drag works as intended when view is not instanceof ItemInfo`() {
-        val viewMock = Mockito.mock(View::class.java)
+    fun verifyStartDragWorksAsIntendedWhenViewIsNotInstanceofItemInfo() {
+        val viewMock = mock<View>()
         val dragOptions = DragOptions()
 
         folder.startDrag(viewMock, dragOptions)
 
-        verify(folder, times(0)).addDragListener(dragOptions)
+        verify(folder, times(0)).addDragSessionListener(dragOptions)
         verify(folder, times(0)).callBeginDragShared(viewMock, dragOptions)
     }
 
     @Test
-    fun `Verify that onDragStart has an effect if dragSource is this folder`() {
+    fun verifyThatOnDragSessionStartHasAnEffectIfDragSourceIsThisFolder() {
         folder.itemsInvalidated = false
         folder.isDragInProgress = false
         folder.itemAddedBackToSelfViaIcon = true
-        folder.currentDragView = Mockito.mock(View::class.java)
+        folder.currentDragView = mock<View>()
         val folderInfo = createFolderInCell(FolderPoint(Point(1, 0), TWO_ICON_FOLDER_TYPE), 0)
         folder.mInfo = spy(folderInfo)
         val dragObject = DragObject(context)
-        dragObject.dragInfo = Mockito.mock(ItemInfo::class.java)
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
-        folder.mFolderIcon = Mockito.mock(FolderIcon::class.java)
+        dragObject.dragInfo = mock<ItemInfo>()
+        folder.mContent = mock<FolderPagedView>()
+        folder.mFolderIcon = mock<FolderIcon>()
         dragObject.dragSource = folder
 
-        folder.onDragStart(dragObject, DragOptions())
+        folder.onDragSessionStart(dragObject, DragOptions())
 
         verify(folder.mContent, times(1)).removeItem(folder.currentDragView)
         verify(folder, times(1)).removeFolderContent(true, dragObject.dragInfo)
@@ -304,15 +332,15 @@ class FolderTest {
     }
 
     @Test
-    fun `Verify that onDragStart has no effects if dragSource is not this folder`() {
+    fun verifyThatOnDragSessionStartHasNoEffectsIfDragSourceIsNotThisFolder() {
         folder.itemsInvalidated = false
         folder.isDragInProgress = false
         folder.itemAddedBackToSelfViaIcon = true
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
+        folder.mContent = mock<FolderPagedView>()
         val dragObject = DragObject(context)
-        dragObject.dragSource = Mockito.mock(DragSource::class.java)
+        dragObject.dragSource = mock<DragSource>()
 
-        folder.onDragStart(dragObject, DragOptions())
+        folder.onDragSessionStart(dragObject, DragOptions())
 
         verify(folder.mContent, times(0)).removeItem(folder.currentDragView)
         assertFalse(folder.itemsInvalidated)
@@ -321,12 +349,12 @@ class FolderTest {
     }
 
     @Test
-    fun `Verify onDragEnd that we call completeDragExit and set drag in progress false`() {
-        doNothing().`when`(folder).completeDragExit()
+    fun verifyOnDragSessionEndThatWeCallCompleteDragExitAndSetDragInProgressFalse() {
+        doNothing().whenever(folder).completeDragExit()
         folder.isExternalDrag = true
         folder.isDragInProgress = true
 
-        folder.onDragEnd()
+        folder.onDragSessionEnd()
 
         verify(folder, times(1)).completeDragExit()
         assertEquals(0, context.dragController.listeners.size)
@@ -334,11 +362,11 @@ class FolderTest {
     }
 
     @Test
-    fun `Verify onDragEnd that we do not call completeDragExit and set drag in progress false`() {
+    fun verifyOnDragSessionEndThatWeDoNotCallCompleteDragExitAndSetDragInProgressFalse() {
         folder.isExternalDrag = false
         folder.isDragInProgress = true
 
-        folder.onDragEnd()
+        folder.onDragSessionEnd()
 
         verify(folder, times(0)).completeDragExit()
         assertEquals(0, context.dragController.listeners.size)
@@ -346,8 +374,8 @@ class FolderTest {
     }
 
     @Test
-    fun `startEditingFolderName should set hint to empty and showLabelSuggestions`() {
-        doNothing().`when`(folder).showLabelSuggestions()
+    fun startEditingFolderNameShouldSetHintToEmptyAndShowLabelSuggestions() {
+        doNothing().whenever(folder).showLabelSuggestions()
         folder.isEditingName = false
         folder.folderName = FolderNameEditText(context)
         folder.folderName.hint = "hello"
@@ -360,7 +388,7 @@ class FolderTest {
     }
 
     @Test
-    fun `Ensure we set the title and hint correctly onBackKey when we have a new title`() {
+    fun ensureWeSetTheTitleAndHintCorrectlyOnBackKeyWhenWeHaveANewTitle() {
         val expectedHint = null
         val expectedTitle = "hello"
         folder.isEditingName = true
@@ -369,7 +397,7 @@ class FolderTest {
         val folderInfo = createFolderInCell(FolderPoint(Point(1, 0), TWO_ICON_FOLDER_TYPE), 0)
         folder.mInfo = spy(folderInfo)
         folder.mInfo.title = "world"
-        folder.mFolderIcon = Mockito.mock(FolderIcon::class.java)
+        folder.mFolderIcon = mock<FolderIcon>()
 
         folder.onBackKey()
 
@@ -381,7 +409,7 @@ class FolderTest {
     }
 
     @Test
-    fun `Ensure we set the title and hint correctly onBackKey when we do not have a new title`() {
+    fun ensureWeSetTheTitleAndHintCorrectlyOnBackKeyWhenWeDoNotHaveANewTitle() {
         val expectedHint = context.getString(R.string.folder_hint_text)
         val expectedTitle = ""
         folder.isEditingName = true
@@ -390,7 +418,7 @@ class FolderTest {
         val folderInfo = createFolderInCell(FolderPoint(Point(1, 0), TWO_ICON_FOLDER_TYPE), 0)
         folder.mInfo = spy(folderInfo)
         folder.mInfo.title = "world"
-        folder.mFolderIcon = Mockito.mock(FolderIcon::class.java)
+        folder.mFolderIcon = mock<FolderIcon>()
 
         folder.onBackKey()
 
@@ -402,38 +430,30 @@ class FolderTest {
     }
 
     @Test
-    fun `ensure onEditorAction calls dispatchBackKey when actionId is IME_ACTION_DONE`() {
-        folder.folderName = Mockito.mock(FolderNameEditText::class.java)
+    fun ensureOnEditorActionCallsDispatchBackKeyWhenActionIdIsIME_ACTION_DONE() {
+        folder.folderName = mock<FolderNameEditText>()
 
         val result =
-            folder.onEditorAction(
-                Mockito.mock(TextView::class.java),
-                EditorInfo.IME_ACTION_DONE,
-                Mockito.mock(KeyEvent::class.java),
-            )
+            folder.onEditorAction(mock<TextView>(), EditorInfo.IME_ACTION_DONE, mock<KeyEvent>())
 
         assertTrue(result)
         verify(folder.folderName, times(1)).dispatchBackKey()
     }
 
     @Test
-    fun `ensure onEditorAction does not call dispatchBackKey when actionId is not IME_ACTION_DONE`() {
-        folder.folderName = Mockito.mock(FolderNameEditText::class.java)
+    fun ensureOnEditorActionDoesNotCallDispatchBackKeyWhenActionIdIsNotIME_ACTION_DONE() {
+        folder.folderName = mock<FolderNameEditText>()
 
         val result =
-            folder.onEditorAction(
-                Mockito.mock(TextView::class.java),
-                EditorInfo.IME_ACTION_NONE,
-                Mockito.mock(KeyEvent::class.java),
-            )
+            folder.onEditorAction(mock<TextView>(), EditorInfo.IME_ACTION_NONE, mock<KeyEvent>())
 
         assertFalse(result)
         verify(folder.folderName, times(0)).dispatchBackKey()
     }
 
     @Test
-    fun `in completeDragExit we close the folder when mIsOpen`() {
-        doNothing().`when`(folder).close(true)
+    fun inCompleteDragExitWeCloseTheFolderWhenMIsOpen() {
+        doNothing().whenever(folder).close(true)
         folder.setIsOpen(true)
         folder.rearrangeOnClose = false
 
@@ -444,7 +464,7 @@ class FolderTest {
     }
 
     @Test
-    fun `in completeDragExit we want to rearrange on close when it is animating`() {
+    fun inCompleteDragExitWeWantToRearrangeOnCloseWhenItIsAnimating() {
         folder.setIsOpen(false)
         folder.rearrangeOnClose = false
         folder.state = STATE_ANIMATING
@@ -456,9 +476,9 @@ class FolderTest {
     }
 
     @Test
-    fun `in completeDragExit we want to call rearrangeChildren and clearDragInfo when not open and not animating`() {
-        doNothing().`when`(folder).rearrangeChildren()
-        doNothing().`when`(folder).clearDragInfo()
+    fun inCompleteDragExitWeWantToCallRearrangeChildrenAndClearDragInfoWhenNotOpenAndNotAnimating() {
+        doNothing().whenever(folder).rearrangeChildren()
+        doNothing().whenever(folder).clearDragInfo()
         folder.setIsOpen(false)
         folder.rearrangeOnClose = false
         folder.state = STATE_CLOSED
@@ -472,8 +492,8 @@ class FolderTest {
     }
 
     @Test
-    fun `clearDragInfo should set current drag view to null and isExternalDrag to false`() {
-        folder.currentDragView = Mockito.mock(DragView::class.java)
+    fun clearDragInfoShouldSetCurrentDragViewToNullAndIsExternalDragToFalse() {
+        folder.currentDragView = mock<DragView>()
         folder.isExternalDrag = true
 
         folder.clearDragInfo()
@@ -483,9 +503,9 @@ class FolderTest {
     }
 
     @Test
-    fun `onDragExit should set alarm if drag is not complete`() {
-        folder.onExitAlarm = Mockito.mock(Alarm::class.java)
-        val dragObject = Mockito.mock(DragObject::class.java)
+    fun onDragExitShouldSetAlarmIfDragIsNotComplete() {
+        folder.onExitAlarm = mock<Alarm>()
+        val dragObject = mock<DragObject>()
         dragObject.dragComplete = false
 
         folder.onDragExit(dragObject)
@@ -495,9 +515,9 @@ class FolderTest {
     }
 
     @Test
-    fun `onDragExit should not set alarm if drag is complete`() {
-        folder.onExitAlarm = Mockito.mock(Alarm::class.java)
-        val dragObject = Mockito.mock(DragObject::class.java)
+    fun onDragExitShouldNotSetAlarmIfDragIsComplete() {
+        folder.onExitAlarm = mock<Alarm>()
+        val dragObject = mock<DragObject>()
         dragObject.dragComplete = true
 
         folder.onDragExit(dragObject)
@@ -507,11 +527,11 @@ class FolderTest {
     }
 
     @Test
-    fun `onDragExit should not clear scroll hint if already SCROLL_NONE`() {
-        folder.onExitAlarm = Mockito.mock(Alarm::class.java)
-        val dragObject = Mockito.mock(DragObject::class.java)
+    fun onDragExitShouldNotClearScrollHintIfAlreadySCROLL_NONE() {
+        folder.onExitAlarm = mock<Alarm>()
+        val dragObject = mock<DragObject>()
         folder.scrollHintDir = SCROLL_NONE
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
+        folder.mContent = mock<FolderPagedView>()
 
         folder.onDragExit(dragObject)
 
@@ -519,11 +539,11 @@ class FolderTest {
     }
 
     @Test
-    fun `onDragExit should clear scroll hint if not SCROLL_NONE and then set scroll hint to scroll none`() {
-        folder.onExitAlarm = Mockito.mock(Alarm::class.java)
-        val dragObject = Mockito.mock(DragObject::class.java)
+    fun onDragExitShouldClearScrollHintIfNotSCROLL_NONEAndThenSetScrollHintToScrollNone() {
+        folder.onExitAlarm = mock<Alarm>()
+        val dragObject = mock<DragObject>()
         folder.scrollHintDir = SCROLL_LEFT
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
+        folder.mContent = mock<FolderPagedView>()
 
         folder.onDragExit(dragObject)
 
@@ -532,14 +552,14 @@ class FolderTest {
     }
 
     @Test
-    fun `onDragExit we should cancel reorder pause and hint alarms`() {
-        folder.onExitAlarm = Mockito.mock(Alarm::class.java)
-        val dragObject = Mockito.mock(DragObject::class.java)
+    fun onDragExitWeShouldCancelReorderPauseAndHintAlarms() {
+        folder.onExitAlarm = mock<Alarm>()
+        val dragObject = mock<DragObject>()
         folder.scrollHintDir = SCROLL_NONE
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
-        folder.reorderAlarm = Mockito.mock(Alarm::class.java)
-        folder.onScrollHintAlarm = Mockito.mock(Alarm::class.java)
-        folder.scrollPauseAlarm = Mockito.mock(Alarm::class.java)
+        folder.mContent = mock<FolderPagedView>()
+        folder.reorderAlarm = mock<Alarm>()
+        folder.onScrollHintAlarm = mock<Alarm>()
+        folder.scrollPauseAlarm = mock<Alarm>()
 
         folder.onDragExit(dragObject)
 
@@ -550,10 +570,10 @@ class FolderTest {
     }
 
     @Test
-    fun `when calling prepareAccessibilityDrop we should cancel pending reorder alarm and call onAlarm`() {
-        folder.reorderAlarm = Mockito.mock(Alarm::class.java)
-        folder.mReorderAlarmListener = Mockito.mock(OnAlarmListener::class.java)
-        `when`(folder.reorderAlarm.alarmPending()).thenReturn(true)
+    fun whenCallingPrepareAccessibilityDropWeShouldCancelPendingReorderAlarmAndCallOnAlarm() {
+        folder.reorderAlarm = mock<Alarm>()
+        folder.mReorderAlarmListener = mock<OnAlarmListener>()
+        whenever(folder.reorderAlarm.alarmPending()).thenReturn(true)
 
         folder.prepareAccessibilityDrop()
 
@@ -562,10 +582,10 @@ class FolderTest {
     }
 
     @Test
-    fun `when calling prepareAccessibilityDrop we should not do anything if there is no pending alarm`() {
-        folder.reorderAlarm = Mockito.mock(Alarm::class.java)
-        folder.mReorderAlarmListener = Mockito.mock(OnAlarmListener::class.java)
-        `when`(folder.reorderAlarm.alarmPending()).thenReturn(false)
+    fun whenCallingPrepareAccessibilityDropWeShouldNotDoAnythingIfThereIsNoPendingAlarm() {
+        folder.reorderAlarm = mock<Alarm>()
+        folder.mReorderAlarmListener = mock<OnAlarmListener>()
+        whenever(folder.reorderAlarm.alarmPending()).thenReturn(false)
 
         folder.prepareAccessibilityDrop()
 
@@ -574,7 +594,7 @@ class FolderTest {
     }
 
     @Test
-    fun `isDropEnabled should be true as long as state is not STATE_ANIMATING`() {
+    fun isDropEnabledShouldBeTrueAsLongAsStateIsNotSTATE_ANIMATING() {
         folder.state = STATE_CLOSED
 
         val isDropEnabled = folder.isDropEnabled
@@ -583,7 +603,7 @@ class FolderTest {
     }
 
     @Test
-    fun `isDropEnabled should be false if state is STATE_ANIMATING`() {
+    fun isDropEnabledShouldBeFalseIfStateIsSTATE_ANIMATING() {
         folder.state = STATE_ANIMATING
 
         val isDropEnabled = folder.isDropEnabled
@@ -592,7 +612,7 @@ class FolderTest {
     }
 
     @Test
-    fun `getItemCount should return the number of items in the folder`() {
+    fun getItemCountShouldReturnTheNumberOfItemsInTheFolder() {
         val folderInfo = createFolderInCell(FolderPoint(Point(1, 0), TWO_ICON_FOLDER_TYPE), 0)
         folder.mInfo = folderInfo
 
@@ -602,7 +622,7 @@ class FolderTest {
     }
 
     @Test
-    fun `hideItem should set the visibility of the corresponding ItemInfo to invisible`() {
+    fun hideItemShouldSetTheVisibilityOfTheCorrespondingItemInfoToInvisible() {
         val itemInfo = ItemInfo()
         val view = View(context)
         view.isVisible = true
@@ -614,7 +634,7 @@ class FolderTest {
     }
 
     @Test
-    fun `showItem should set the visibility of the corresponding ItemInfo to visible`() {
+    fun showItemShouldSetTheVisibilityOfTheCorrespondingItemInfoToVisible() {
         val itemInfo = ItemInfo()
         val view = View(context)
         view.isVisible = false
@@ -626,13 +646,13 @@ class FolderTest {
     }
 
     @Test
-    fun `onDragEnter should cancel exit alarm and set the scroll area offset to dragRegionWidth divided by two minus xOffset`() {
+    fun onDragEnterShouldCancelExitAlarmAndSetTheScrollAreaOffsetToDragRegionWidthDividedByTwoMinusXOffset() {
         folder.mPrevTargetRank = 1
-        val dragObject = Mockito.mock(DragObject::class.java)
-        val dragView = Mockito.mock(DragView::class.java)
+        val dragObject = mock<DragObject>()
+        val dragView = mock<DragView>()
         dragObject.dragView = dragView
-        folder.onExitAlarm = Mockito.mock(Alarm::class.java)
-        `when`(dragObject.dragView.getDragRegionWidth()).thenReturn(100)
+        folder.onExitAlarm = mock<Alarm>()
+        whenever(dragObject.dragView.getDragRegionWidth()).thenReturn(100)
         dragObject.xOffset = 20
 
         folder.onDragEnter(dragObject)
@@ -643,9 +663,9 @@ class FolderTest {
     }
 
     @Test
-    fun `acceptDrop should return true with the correct item type as a parameter`() {
-        val dragObject = Mockito.mock(DragObject::class.java)
-        val itemInfo = Mockito.mock(ItemInfo::class.java)
+    fun acceptDropShouldReturnTrueWithTheCorrectItemTypeAsAParameter() {
+        val dragObject = mock<DragObject>()
+        val itemInfo = mock<ItemInfo>()
         itemInfo.itemType = ITEM_TYPE_APP_GROUP
         dragObject.dragInfo = itemInfo
 
@@ -655,9 +675,9 @@ class FolderTest {
     }
 
     @Test
-    fun `acceptDrop should return false with the incorrect item type as a parameter`() {
-        val dragObject = Mockito.mock(DragObject::class.java)
-        val itemInfo = Mockito.mock(ItemInfo::class.java)
+    fun acceptDropShouldReturnFalseWithTheIncorrectItemTypeAsAParameter() {
+        val dragObject = mock<DragObject>()
+        val itemInfo = mock<ItemInfo>()
         itemInfo.itemType = ITEM_TYPE_APPWIDGET
         dragObject.dragInfo = itemInfo
 
@@ -667,8 +687,34 @@ class FolderTest {
     }
 
     @Test
-    fun `rearrangeChildren should return early if content view are not bound`() {
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
+    fun acceptDropShouldConditionallyAcceptSystemDragPayloads() {
+        val item = SystemDragItemInfo()
+        val dragObject = mock<DragObject>().apply { dragInfo = item }
+
+        assertFalse(folder.acceptDrop(dragObject))
+
+        item.payload = EmptyPayload
+        assertFalse(folder.acceptDrop(dragObject))
+
+        item.payload = mock<UriListPayload>()
+        assertFalse(folder.acceptDrop(dragObject))
+
+        item.payload = ItemInfoPayload(createItemInfo(ITEM_TYPE_FOLDER))
+        assertFalse(folder.acceptDrop(dragObject))
+
+        item.payload = ItemInfoPayload(createItemInfo(ITEM_TYPE_APPLICATION))
+        assertTrue(folder.acceptDrop(dragObject))
+
+        item.payload = ItemInfoPayload(createItemInfo(ITEM_TYPE_APP_GROUP))
+        assertTrue(folder.acceptDrop(dragObject))
+
+        item.payload = ItemInfoPayload(createItemInfo(ITEM_TYPE_DEEP_SHORTCUT))
+        assertTrue(folder.acceptDrop(dragObject))
+    }
+
+    @Test
+    fun rearrangeChildrenShouldReturnEarlyIfContentViewAreNotBound() {
+        folder.mContent = mock<FolderPagedView>()
         folder.itemsInvalidated = false
         doReturn(false).whenever(folder.mContent).areViewsBound()
 
@@ -679,13 +725,13 @@ class FolderTest {
     }
 
     @Test
-    fun `rearrangeChildren should call arrange children and invalidate items`() {
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
+    fun rearrangeChildrenShouldCallArrangeChildrenAndInvalidateItems() {
+        folder.mContent = mock<FolderPagedView>()
         folder.itemsInvalidated = false
         doReturn(true).whenever(folder.mContent).areViewsBound()
         val iconsInReadingOrderList = ArrayList<View>()
-        `when`(folder.iconsInReadingOrder).thenReturn(iconsInReadingOrderList)
-        doNothing().`when`(folder.mContent).arrangeChildren(iconsInReadingOrderList)
+        whenever(folder.iconsInReadingOrder).thenReturn(iconsInReadingOrderList)
+        doNothing().whenever(folder.mContent).arrangeChildren(iconsInReadingOrderList)
 
         folder.rearrangeChildren()
 
@@ -694,7 +740,7 @@ class FolderTest {
     }
 
     @Test
-    fun `getItemCount should return the size of info getContents size`() {
+    fun getItemCountShouldReturnTheSizeOfInfoGetContentsSize() {
         val folderInfo = createFolderInCell(FolderPoint(Point(1, 0), TWO_ICON_FOLDER_TYPE), 0)
         folder.mInfo = folderInfo
 
@@ -704,10 +750,10 @@ class FolderTest {
     }
 
     @Test
-    fun `replaceFolderWithFinalItem should set mDestroyed to true if we replace folder with final item`() {
-        val launcherDelegate = Mockito.mock(LauncherDelegate::class.java)
+    fun replaceFolderWithFinalItemShouldSetMDestroyedToTrueIfWeReplaceFolderWithFinalItem() {
+        val launcherDelegate = mock<LauncherDelegate>()
         folder.mLauncherDelegate = launcherDelegate
-        `when`(folder.mLauncherDelegate.replaceFolderWithFinalItem(folder)).thenReturn(true)
+        whenever(folder.mLauncherDelegate.replaceFolderWithFinalItem(folder)).thenReturn(true)
 
         folder.replaceFolderWithFinalItem()
 
@@ -715,10 +761,10 @@ class FolderTest {
     }
 
     @Test
-    fun `replaceFolderWithFinalItem should set mDestroyed to false if we do not replace folder with final item`() {
-        val launcherDelegate = Mockito.mock(LauncherDelegate::class.java)
+    fun replaceFolderWithFinalItemShouldSetMDestroyedToFalseIfWeDoNotReplaceFolderWithFinalItem() {
+        val launcherDelegate = mock<LauncherDelegate>()
         folder.mLauncherDelegate = launcherDelegate
-        `when`(folder.mLauncherDelegate.replaceFolderWithFinalItem(folder)).thenReturn(false)
+        whenever(folder.mLauncherDelegate.replaceFolderWithFinalItem(folder)).thenReturn(false)
 
         folder.replaceFolderWithFinalItem()
 
@@ -726,10 +772,10 @@ class FolderTest {
     }
 
     @Test
-    fun `getContentAreaHeight should return maxContentAreaHeight`() {
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
-        `when`(folder.mContent.desiredHeight).thenReturn(100)
-        `when`(folder.maxContentAreaHeight).thenReturn(50)
+    fun getContentAreaHeightShouldReturnMaxContentAreaHeight() {
+        folder.mContent = mock<FolderPagedView>()
+        whenever(folder.mContent.desiredHeight).thenReturn(100)
+        whenever(folder.maxContentAreaHeight).thenReturn(50)
 
         val height = folder.contentAreaHeight
 
@@ -737,10 +783,10 @@ class FolderTest {
     }
 
     @Test
-    fun `getContentAreaHeight should return desiredHeight`() {
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
-        `when`(folder.mContent.desiredHeight).thenReturn(50)
-        `when`(folder.maxContentAreaHeight).thenReturn(100)
+    fun getContentAreaHeightShouldReturnDesiredHeight() {
+        folder.mContent = mock<FolderPagedView>()
+        whenever(folder.mContent.desiredHeight).thenReturn(50)
+        whenever(folder.maxContentAreaHeight).thenReturn(100)
 
         val height = folder.contentAreaHeight
 
@@ -748,10 +794,10 @@ class FolderTest {
     }
 
     @Test
-    fun `getContentAreaHeight should return MIN_CONTENT_DIMEN`() {
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
-        `when`(folder.mContent.desiredHeight).thenReturn(1)
-        `when`(folder.maxContentAreaHeight).thenReturn(2)
+    fun getContentAreaHeightShouldReturnMIN_CONTENT_DIMEN() {
+        folder.mContent = mock<FolderPagedView>()
+        whenever(folder.mContent.desiredHeight).thenReturn(1)
+        whenever(folder.maxContentAreaHeight).thenReturn(2)
 
         val height = folder.contentAreaHeight
 
@@ -759,9 +805,9 @@ class FolderTest {
     }
 
     @Test
-    fun `getContentAreaWidth should return desired width`() {
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
-        `when`(folder.mContent.desiredWidth).thenReturn(50)
+    fun getContentAreaWidthShouldReturnDesiredWidth() {
+        folder.mContent = mock<FolderPagedView>()
+        whenever(folder.mContent.desiredWidth).thenReturn(50)
 
         val width = folder.contentAreaWidth
 
@@ -769,9 +815,9 @@ class FolderTest {
     }
 
     @Test
-    fun `getContentAreaWidth should return MIN_CONTENT_DIMEN`() {
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
-        `when`(folder.mContent.desiredWidth).thenReturn(1)
+    fun getContentAreaWidthShouldReturnMIN_CONTENT_DIMEN() {
+        folder.mContent = mock<FolderPagedView>()
+        whenever(folder.mContent.desiredWidth).thenReturn(1)
 
         val width = folder.contentAreaWidth
 
@@ -779,11 +825,11 @@ class FolderTest {
     }
 
     @Test
-    fun `getFolderWidth should return padding left plus padding right plus desired width`() {
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
-        `when`(folder.mContent.desiredWidth).thenReturn(1)
-        `when`(folder.paddingLeft).thenReturn(10)
-        `when`(folder.paddingRight).thenReturn(10)
+    fun getFolderWidthShouldReturnPaddingLeftPlusPaddingRightPlusDesiredWidth() {
+        folder.mContent = mock<FolderPagedView>()
+        whenever(folder.mContent.desiredWidth).thenReturn(1)
+        whenever(folder.paddingLeft).thenReturn(10)
+        whenever(folder.paddingRight).thenReturn(10)
 
         val width = folder.folderWidth
 
@@ -791,10 +837,10 @@ class FolderTest {
     }
 
     @Test
-    fun `getFolderHeight with no params should return getFolderHeight`() {
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
-        `when`(folder.contentAreaHeight).thenReturn(100)
-        `when`(folder.getFolderHeight(folder.contentAreaHeight)).thenReturn(120)
+    fun getFolderHeightWithNoParamsShouldReturnGetFolderHeight() {
+        folder.mContent = mock<FolderPagedView>()
+        whenever(folder.contentAreaHeight).thenReturn(100)
+        whenever(folder.getFolderHeight(folder.contentAreaHeight)).thenReturn(120)
 
         val height = folder.folderHeight
 
@@ -802,11 +848,11 @@ class FolderTest {
     }
 
     @Test
-    fun `getFolderWidth with contentAreaHeight should return padding top plus padding bottom plus contentAreaHeight plus footer height`() {
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
-        `when`(folder.footerHeight).thenReturn(100)
-        `when`(folder.paddingTop).thenReturn(10)
-        `when`(folder.paddingBottom).thenReturn(10)
+    fun getFolderWidthWithContentAreaHeightShouldReturnPaddingTopPlusPaddingBottomPlusContentAreaHeightPlusFooterHeight() {
+        folder.mContent = mock<FolderPagedView>()
+        whenever(folder.footerHeight).thenReturn(100)
+        whenever(folder.paddingTop).thenReturn(10)
+        whenever(folder.paddingBottom).thenReturn(10)
 
         val height = folder.getFolderHeight(100)
 
@@ -814,14 +860,14 @@ class FolderTest {
     }
 
     @Test
-    fun `onRemove should call removeItem with the correct views`() {
+    fun onRemoveShouldCallRemoveItemWithTheCorrectViews() {
         val folderInfo = createFolderInCell(FolderPoint(Point(1, 0), TWO_ICON_FOLDER_TYPE), 0)
         val items = folderInfo.getContents().toTypedArray()
         folder.mInfo = folderInfo
-        folder.mFolderIcon = Mockito.mock(FolderIcon::class.java)
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
-        val view1 = Mockito.mock(View::class.java)
-        val view2 = Mockito.mock(View::class.java)
+        folder.mFolderIcon = mock<FolderIcon>()
+        folder.mContent = mock<FolderPagedView>()
+        val view1 = mock<View>()
+        val view2 = mock<View>()
         doReturn(view1).whenever(folder).getViewForInfo(items[0])
         doReturn(view2).whenever(folder).getViewForInfo(items[1])
         doReturn(2).whenever(folder).itemCount
@@ -833,15 +879,15 @@ class FolderTest {
     }
 
     @Test
-    fun `onRemove should set mRearrangeOnClose to true and not call rearrangeChildren if animating`() {
+    fun onRemoveShouldSetMRearrangeOnCloseToTrueAndNotCallRearrangeChildrenIfAnimating() {
         val folderInfo = createFolderInCell(FolderPoint(Point(1, 0), TWO_ICON_FOLDER_TYPE), 0)
         val items = folderInfo.getContents().toTypedArray()
         folder.mInfo = folderInfo
-        folder.mFolderIcon = Mockito.mock(FolderIcon::class.java)
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
+        folder.mFolderIcon = mock<FolderIcon>()
+        folder.mContent = mock<FolderPagedView>()
         folder.state = STATE_ANIMATING
-        val view1 = Mockito.mock(View::class.java)
-        val view2 = Mockito.mock(View::class.java)
+        val view1 = mock<View>()
+        val view2 = mock<View>()
         doReturn(view1).whenever(folder).getViewForInfo(items[0])
         doReturn(view2).whenever(folder).getViewForInfo(items[1])
         doReturn(2).whenever(folder).itemCount
@@ -853,16 +899,16 @@ class FolderTest {
     }
 
     @Test
-    fun `onRemove should set not change mRearrangeOnClose and not call rearrangeChildren if not animating`() {
+    fun onRemoveShouldSetNotChangeMRearrangeOnCloseAndNotCallRearrangeChildrenIfNotAnimating() {
         val folderInfo = createFolderInCell(FolderPoint(Point(1, 0), TWO_ICON_FOLDER_TYPE), 0)
         val items = folderInfo.getContents().toTypedArray()
         folder.mInfo = folderInfo
-        folder.mFolderIcon = Mockito.mock(FolderIcon::class.java)
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
+        folder.mFolderIcon = mock<FolderIcon>()
+        folder.mContent = mock<FolderPagedView>()
         folder.state = STATE_CLOSED
         folder.rearrangeOnClose = false
-        val view1 = Mockito.mock(View::class.java)
-        val view2 = Mockito.mock(View::class.java)
+        val view1 = mock<View>()
+        val view2 = mock<View>()
         doReturn(view1).whenever(folder).getViewForInfo(items[0])
         doReturn(view2).whenever(folder).getViewForInfo(items[1])
         doReturn(2).whenever(folder).itemCount
@@ -874,19 +920,19 @@ class FolderTest {
     }
 
     @Test
-    fun `onRemove should call close if mIsOpen is true and item count is less than or equal to one`() {
+    fun onRemoveShouldCallCloseIfMIsOpenIsTrueAndItemCountIsLessThanOrEqualToOne() {
         val folderInfo = createFolderInCell(FolderPoint(Point(1, 0), TWO_ICON_FOLDER_TYPE), 0)
         val items = folderInfo.getContents().toTypedArray()
         folder.mInfo = folderInfo
-        folder.mFolderIcon = Mockito.mock(FolderIcon::class.java)
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
-        val view1 = Mockito.mock(View::class.java)
-        val view2 = Mockito.mock(View::class.java)
+        folder.mFolderIcon = mock<FolderIcon>()
+        folder.mContent = mock<FolderPagedView>()
+        val view1 = mock<View>()
+        val view2 = mock<View>()
         doReturn(view1).whenever(folder).getViewForInfo(items[0])
         doReturn(view2).whenever(folder).getViewForInfo(items[1])
         doReturn(1).whenever(folder).itemCount
         folder.setIsOpen(true)
-        doNothing().`when`(folder).close(true)
+        doNothing().whenever(folder).close(true)
 
         folder.removeFolderContent(false, *items)
 
@@ -894,14 +940,14 @@ class FolderTest {
     }
 
     @Test
-    fun `onRemove should call replaceFolderWithFinalItem if mIsOpen is false and item count is less than or equal to one`() {
+    fun onRemoveShouldCallReplaceFolderWithFinalItemIfMIsOpenIsFalseAndItemCountIsLessThanOrEqualToOne() {
         val folderInfo = createFolderInCell(FolderPoint(Point(1, 0), TWO_ICON_FOLDER_TYPE), 0)
         val items = folderInfo.getContents().toTypedArray()
         folder.mInfo = folderInfo
-        folder.mFolderIcon = Mockito.mock(FolderIcon::class.java)
-        folder.mContent = Mockito.mock(FolderPagedView::class.java)
-        val view1 = Mockito.mock(View::class.java)
-        val view2 = Mockito.mock(View::class.java)
+        folder.mFolderIcon = mock<FolderIcon>()
+        folder.mContent = mock<FolderPagedView>()
+        val view1 = mock<View>()
+        val view2 = mock<View>()
         doReturn(view1).whenever(folder).getViewForInfo(items[0])
         doReturn(view2).whenever(folder).getViewForInfo(items[1])
         doReturn(1).whenever(folder).itemCount
@@ -913,17 +959,122 @@ class FolderTest {
     }
 
     @Test
-    fun `onTouchEvent should delegate to customEventsTouchHandler`() {
-        val mockCustomEventsTouchHandler = Mockito.mock(CustomEventsTouchHandler::class.java)
+    fun onTouchEventShouldDelegateToCustomEventsTouchHandler() {
+        val mockCustomEventsTouchHandler = mock<CustomEventsTouchHandler>()
         folder.setCustomEventsTouchHandler(mockCustomEventsTouchHandler)
 
-        val motionEvent = Mockito.mock(MotionEvent::class.java)
+        val motionEvent = mock<MotionEvent>()
         whenever(mockCustomEventsTouchHandler.onDelegateTouchEvent(motionEvent)).thenReturn(true)
 
         val result = folder.onTouchEvent(motionEvent)
 
         assertTrue(result)
         verify(mockCustomEventsTouchHandler, times(1)).onDelegateTouchEvent(motionEvent)
+    }
+
+    @Test
+    fun onDropShouldConditionallyRewriteDragInfoForSystemDragPayloads() {
+        val dragInfo = SystemDragItemInfo()
+        val dragOptions = mock<DragOptions>()
+        val dragObject = mock<DragObject>()
+
+        folder.mContent = mock<FolderPagedView> { on { rankOnCurrentPage(any()) } doReturn true }
+
+        dragObject.dragInfo = dragInfo
+        folder.onDrop(dragObject, dragOptions)
+        assertEquals(dragInfo, dragObject.dragInfo)
+
+        dragInfo.payload = EmptyPayload
+        folder.onDrop(dragObject, dragOptions)
+        assertEquals(dragInfo, dragObject.dragInfo)
+
+        dragInfo.payload = mock<UriListPayload>()
+        folder.onDrop(dragObject, dragOptions)
+        assertEquals(dragInfo, dragObject.dragInfo)
+
+        dragInfo.payload = ItemInfoPayload(itemInfo = mock())
+        folder.onDrop(dragObject, dragOptions)
+        assertEquals((dragInfo.payload as ItemInfoPayload).itemInfo, dragObject.dragInfo)
+    }
+
+    @Test
+    fun getAccessibilityTargetShouldReturnMContentWhenFolderIsOpen() {
+        folder.setIsOpen(true)
+        val content = mock<FolderPagedView>()
+        folder.mContent = content
+        val expectedDesc = "Open Folder"
+        whenever(content.accessibilityDescription).doReturn(expectedDesc)
+
+        val targetPair = folder.accessibilityTarget
+
+        assertNotNull(targetPair)
+        assertEquals(content, targetPair.first)
+        assertEquals(expectedDesc, targetPair.second)
+    }
+
+    @Test
+    fun getAccessibilityTargetShouldReturnMFolderIconWhenFolderIsClosed() {
+        folder.setIsOpen(false)
+        val folderIcon = mock<FolderIcon>()
+        folder.mFolderIcon = folderIcon
+
+        val targetPair = folder.accessibilityTarget
+
+        assertNotNull(targetPair)
+        assertEquals(folderIcon, targetPair.first)
+        val expectedStringRes =
+            if (HomeScreenFilesUtils.isFeatureEnabled) {
+                R.string.app_group_closed
+            } else {
+                R.string.folder_closed
+            }
+        assertEquals(folder.context.getString(expectedStringRes), targetPair.second)
+    }
+
+    @Test
+    fun closeShouldRequestInputAndAccessibilityFocusOnFolderIcon() {
+        // Mock FolderInfo to avoid NPE in closeComplete() -> getItemCount()
+        val folderInfo = createFolderInCell(FolderPoint(Point(1, 0), TWO_ICON_FOLDER_TYPE), 0)
+        folder.mInfo = folderInfo
+
+        // Mock mContent to avoid NPE in closeComplete() -> mContent.unbindItems()
+        val content = mock<FolderPagedView>()
+        folder.mContent = content
+
+        val folderIcon = mock<FolderIcon>()
+        folder.mFolderIcon = folderIcon
+        folder.setIsOpen(true)
+
+        // Mock mBlurBackgroundHelper using reflection to avoid NPE in closeComplete()
+        val blurField =
+            com.android.launcher3.folder.Folder::class
+                .java
+                .getDeclaredField("mBlurBackgroundHelper")
+        blurField.isAccessible = true
+        blurField.set(
+            folder,
+            org.mockito.kotlin.mock<com.android.launcher3.util.BlurBackgroundHelper>(),
+        )
+
+        // Mock mFolderName and its text alpha property to avoid NPE in closeComplete()
+        val mockFolderName = mock<BubbleTextView>()
+        val mockTextAlpha = mock<MultiPropertyFactory<AnimatedFloat>.MultiProperty>()
+        whenever(mockFolderName.getFloatingViewTextAlpha()).doReturn(mockTextAlpha)
+        folderIcon.mFolderName = mockFolderName
+
+        val mockContext = mock<Launcher>()
+        whenever(folderIcon.context).doReturn(mockContext)
+        whenever(folderIcon.requestFocus()).doReturn(true)
+
+        folder.close(false)
+
+        verify(folderIcon).visibility = View.VISIBLE
+        verify(folderIcon).requestFocus()
+        verify(folderIcon)
+            .performAccessibilityAction(
+                eq(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS),
+                anyOrNull(),
+            )
     }
 
     fun createFolderInCell(folderPoint: FolderPoint, paramScreenId: Int): FolderInfo =
@@ -934,21 +1085,19 @@ class FolderTest {
             cellY = folderPoint.coord.y
             spanY = 1
             spanX = 1
-            minSpanX = 1
-            minSpanY = 1
             setOption(FolderInfo.FLAG_MULTI_PAGE_ANIMATION, true, null)
             for (i in 0 until folderPoint.numberIconsInside) {
                 add(getDefaultWorkspaceItem(paramScreenId))
             }
         }
 
+    private fun createItemInfo(itemType: Int) = mock<ItemInfo>().apply { this.itemType = itemType }
+
     private fun getDefaultWorkspaceItem(paramScreenId: Int): WorkspaceItemInfo =
         WorkspaceItemInfo(app()).apply {
             screenId = paramScreenId
             spanY = 1
             spanX = 1
-            minSpanX = 1
-            minSpanY = 1
             container = LauncherSettings.Favorites.CONTAINER_DESKTOP
         }
 

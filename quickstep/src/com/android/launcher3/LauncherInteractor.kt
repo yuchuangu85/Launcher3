@@ -28,6 +28,7 @@ import com.android.launcher3.logging.InstanceId
 import com.android.launcher3.logging.StatsLogManager
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.statemanager.StateManager.StateListener
+import com.android.launcher3.taskbar.RecentsViewContainerInteractor
 import com.android.launcher3.taskbar.TaskbarInteractor
 import com.android.launcher3.taskbar.bubbles.BubbleBarView
 import com.android.launcher3.uioverrides.QuickstepLauncher
@@ -40,11 +41,15 @@ import com.android.systemui.animation.ViewRootSync.synchronizeNextDraw
 import com.android.systemui.unfold.UnfoldTransitionProgressProvider
 import com.android.wm.shell.shared.bubbles.BubbleBarLocation
 import java.util.concurrent.Executor
+import java.util.function.Consumer
 import javax.annotation.concurrent.ThreadSafe
 
 /** Expose [QuickstepLauncher] APIs to taskbar rendered on per-window UI thread. */
 @ThreadSafe
-class LauncherInteractor(private val launcher: QuickstepLauncher) : ActivityInteractor(launcher) {
+class LauncherInteractor(
+    private val launcher: QuickstepLauncher,
+    private val interactorFactory: RecentsViewContainerInteractor.Factory,
+) : ActivityInteractor(launcher, interactorFactory) {
 
     val executor: Executor = if (enableTaskbarUiThread()) MAIN_EXECUTOR else IMMEDIATE_EXECUTOR
 
@@ -66,7 +71,16 @@ class LauncherInteractor(private val launcher: QuickstepLauncher) : ActivityInte
     @AnyThread
     fun startScalingWorkspaceRevealAnim(playAlphaReveal: Boolean = true, playBlur: Boolean = true) {
         executor.execute {
-            ScalingWorkspaceRevealAnim(launcher, null, null, playAlphaReveal, playBlur).start()
+            ScalingWorkspaceRevealAnim(
+                    launcher,
+                    null,
+                    null,
+                    /* startImminent= */ true,
+                    /* forceScalingAnimation= */ true,
+                    playAlphaReveal,
+                    playBlur,
+                )
+                .start()
         }
     }
 
@@ -130,7 +144,7 @@ class LauncherInteractor(private val launcher: QuickstepLauncher) : ActivityInte
     fun setHotseatIconsAlpha(alpha: Float, @Hotseat.HotseatQsbAlphaId channelId: Int) {
         executor.execute {
             if (channelId == ALPHA_CHANNEL_TASKBAR_ALIGNMENT) {
-                launcher.launcherUiState.taskbarAlignmentChannelAlpha = alpha
+                launcher.launcherUiState.setTaskbarAlignmentChannelAlpha(alpha)
             }
             launcher.hotseat.setIconsAlpha(alpha, channelId)
         }
@@ -214,4 +228,18 @@ class LauncherInteractor(private val launcher: QuickstepLauncher) : ActivityInte
     }
 
     @AnyThread fun isSplitSelectActive() = launcher.isSplitSelectionActive
+
+    @AnyThread
+    fun addToWorkspace(item: ItemInfo, accessibility: Boolean, finishCallback: Consumer<Boolean>?) {
+        executor.execute { launcher.addToWorkspace(item, accessibility, finishCallback) }
+    }
+
+    @AnyThread
+    fun closeAllApps() {
+        executor.execute {
+            if (launcher.stateManager.state == LauncherState.ALL_APPS) {
+                launcher.stateManager.goToState(LauncherState.NORMAL)
+            }
+        }
+    }
 }

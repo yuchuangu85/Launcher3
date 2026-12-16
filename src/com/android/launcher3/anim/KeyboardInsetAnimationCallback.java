@@ -20,6 +20,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsAnimation;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.RequiresApi;
 
 import com.android.launcher3.Utilities;
@@ -93,7 +94,10 @@ public class KeyboardInsetAnimationCallback extends WindowInsetsAnimation.Callba
         }
         WindowInsetsAnimation animation = list.get(0);
 
-        if (animation.getDurationMillis() > -1) {
+        if (mView instanceof KeyboardInsetListener listener
+                && listener.onKeyboardTranslationProgress(windowInsets)) {
+            // Handled by custom listener.
+        } else if (animation.getDurationMillis() > -1) {
             float progress = animation.getInterpolatedFraction();
             mView.setTranslationY(
                     Utilities.mapRange(progress, mInitialTranslation, mTerminalTranslation));
@@ -142,5 +146,16 @@ public class KeyboardInsetAnimationCallback extends WindowInsetsAnimation.Callba
          * Called from {@link KeyboardInsetAnimationCallback#onEnd}
          */
         void onTranslationEnd();
+
+        /**
+         * Called on each animation frame to allow custom translation handling.
+         *
+         * @param windowInsets the current window insets
+         * @return {@code true} if the listener handled the progress translation, {@code false} to
+         *         fallback to the default keyboard translation behavior.
+         */
+        default boolean onKeyboardTranslationProgress(@NonNull WindowInsets windowInsets) {
+            return false;
+        }
     }
 }

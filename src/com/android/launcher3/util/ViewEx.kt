@@ -19,6 +19,7 @@ package com.android.launcher3.util
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import android.graphics.HardwareBufferRenderer
+import android.graphics.Outline
 import android.graphics.Picture
 import android.graphics.RenderNode
 import android.graphics.drawable.Drawable
@@ -28,6 +29,7 @@ import android.os.Build
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import androidx.core.graphics.drawable.toDrawable
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
@@ -143,6 +145,15 @@ object ViewEx {
         addOnAttachStateChangeListener(tracker)
         if (isAttachedToWindow) tracker.onViewAttachedToWindow(this)
     }
+
+    /** Helper function to simplify new [ViewOutlineProvider] construction */
+    inline fun OutlineProvider(crossinline callback: View.(Outline) -> Unit) =
+        object : ViewOutlineProvider() {
+
+            override fun getOutline(view: View, outline: Outline) {
+                callback.invoke(view, outline)
+            }
+        }
 
     internal class ViewLifecycleTracker(private val task: () -> SafeCloseable) :
         View.OnAttachStateChangeListener {

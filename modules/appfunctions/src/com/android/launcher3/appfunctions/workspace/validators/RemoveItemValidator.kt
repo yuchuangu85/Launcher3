@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
- package com.android.launcher3.appfunctions.workspace.validators
+package com.android.launcher3.appfunctions.workspace.validators
 
 import com.android.launcher3.appfunctions.workspace.ErrorCode
 import com.android.launcher3.appfunctions.workspace.ItemSelectorSpec
@@ -25,12 +25,12 @@ import com.android.launcher3.appfunctions.workspace.WorkspaceSpec
 /**
  * Validates that the item requested to be removed exists in the workspace.
  *
- * @property params The parameters for the removal request.
- * @property repository The repository to check the workspace state.
+ * @param params The parameters specifying the target removal entity.
+ * @param repository The repository used to scan existing layout hierarchies.
  */
 class RemoveItemValidator(
     private val params: RemoveItemParamsSpec,
-    private val repository: WorkspaceRepository
+    private val repository: WorkspaceRepository,
 ) : SelectorValidator {
 
     override suspend fun validate(): ValidationResult {
@@ -47,76 +47,22 @@ class RemoveItemValidator(
         } else {
             ValidationResult.Invalid(
                 message = "Item not found",
-                errorCode = ErrorCode(ErrorCode.ITEM_NOT_FOUND)
+                errorCode = ErrorCode(ErrorCode.ITEM_NOT_FOUND),
             )
         }
     }
 
     private fun isItemPresent(workspace: WorkspaceSpec, selector: ItemSelectorSpec): Boolean {
-        return when {
-            selector.hotseatRank != null -> {
-                selector.hotseatRank in workspace.hotseat.items.indices
+        val foundInScreens =
+            workspace.screens.indices.any { screenIndex ->
+                workspace.screens[screenIndex].items.any { item ->
+                    selector.matchesItemSpec(item, screenIndex)
+                }
             }
-
-            selector.screenIndex != null && selector.x != null && selector.y != null -> {
-                isAtCell(workspace, selector.screenIndex, selector.x, selector.y)
-            }
-
-            selector.label != null -> {
-                isLabelPresent(workspace, selector.label)
-            }
-
-            selector.packageName != null && selector.className != null -> {
-                isComponentPresent(workspace, selector.packageName, selector.className)
-            }
-
-            else -> false
-        }
-    }
-
-    private fun isAtCell(workspace: WorkspaceSpec, screenIndex: Int, x: Int, y: Int): Boolean {
-        val screen = workspace.screens.getOrNull(screenIndex)
-        return screen?.items?.any { it.x == x && it.y == y } == true
-    }
-
-    private fun isLabelPresent(workspace: WorkspaceSpec, label: String): Boolean {
-        val labelMatch: (String?) -> Boolean = { it?.equals(label, ignoreCase = true) == true }
-
-        val foundInScreens = workspace.screens.any { screen ->
-            screen.items.any { item ->
-                labelMatch(item.label) || labelMatch(item.appLabel) || labelMatch(item.title) ||
-                        item.items?.any { labelMatch(it.label) } == true
-            }
-        }
         if (foundInScreens) return true
 
-        return workspace.hotseat.items.any { item ->
-            labelMatch(item.label) || labelMatch(item.appLabel) || labelMatch(item.title) ||
-                    item.items?.any { labelMatch(it.label) } == true
-        }
-    }
-
-    private fun isComponentPresent(
-        workspace: WorkspaceSpec,
-        packageName: String,
-        className: String
-    ): Boolean {
-        val componentMatch: (String?, String?) -> Boolean = { p, c ->
-            p == packageName && c == className
-        }
-
-        val foundInScreens = workspace.screens.any { screen ->
-            screen.items.any { item ->
-                (componentMatch(item.packageName, item.className)) ||
-                        item.items?.any { componentMatch(it.packageName, it.className) } == true
-            }
-        }
-        if (foundInScreens) return true
-
-        return workspace.hotseat.items.any { item ->
-            (componentMatch(item.packageName, item.className)) ||
-                    item.items?.any { componentMatch(it.packageName, it.className) } == true
+        return workspace.hotseat.items.indices.any { hotseatRank ->
+            selector.matchesItemSpec(workspace.hotseat.items[hotseatRank], hotseatRank)
         }
     }
 }
-

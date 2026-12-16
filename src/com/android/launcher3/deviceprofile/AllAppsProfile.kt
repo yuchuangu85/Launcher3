@@ -16,27 +16,21 @@
 
 package com.android.launcher3.deviceprofile
 
-import android.content.Context
 import android.content.res.Resources
-import android.content.res.TypedArray
 import android.graphics.Point
 import android.graphics.Rect
-import android.util.DisplayMetrics
+import androidx.core.util.TypedValueCompat.pxToDp
 import com.android.launcher3.InvariantDeviceProfile
-import com.android.launcher3.InvariantDeviceProfile.DisplayOptionSpec
+import com.android.launcher3.InvariantDeviceProfile.TYPE_DESKTOP
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
-import com.android.launcher3.Utilities.getIconVisibleSizePx
 import com.android.launcher3.Utilities.getNormalizedIconDrawablePadding
-import com.android.launcher3.Utilities.pxFromSp
+import com.android.launcher3.deviceprofile.parser.DisplayOptionSpec
 import com.android.launcher3.responsive.CalculatedCellSpec
 import com.android.launcher3.responsive.CalculatedResponsiveSpec
-import com.android.launcher3.testing.shared.ResourceUtils
-import com.android.launcher3.testing.shared.ResourceUtils.pxFromDp
 import com.android.launcher3.util.CellContentDimensions
 import com.android.launcher3.util.IconSizeSteps
 import kotlin.math.max
-import kotlin.math.min
 
 data class AllAppsProfile(
     val borderSpacePx: Point,
@@ -52,6 +46,7 @@ data class AllAppsProfile(
     val padding: Rect,
     val shiftRange: Int,
     val numShownAllAppsColumns: Int,
+    val numShownThumbnailColumns: Int = DEFAULT_NUM_THUMBNAILS_COLUMNS,
 ) {
 
     /**
@@ -64,211 +59,22 @@ data class AllAppsProfile(
 
     companion object Factory {
 
-        private fun calculateAllAppsBorderSpacePx(
-            inv: InvariantDeviceProfile,
-            metric: DisplayMetrics,
-            typeIndex: Int,
-            scale: Float,
-        ) =
-            Point(
-                pxFromDp(inv.allAppsBorderSpaces[typeIndex].x, metric, scale),
-                pxFromDp(inv.allAppsBorderSpaces[typeIndex].y, metric, scale),
-            )
+        private const val DEFAULT_NUM_THUMBNAILS_COLUMNS = 4
+        private const val REDUCED_NUM_THUMBNAILS_COLUMNS = 3
 
-        fun createAllAppsProfileScalableGrid(
-            inv: InvariantDeviceProfile,
-            metric: DisplayMetrics,
-            typeIndex: Int,
-            res: Resources,
-            context: Context,
-            allAppsTopPadding: Int,
-            workspaceProfile: WorkspaceProfile,
-            deviceProperties: DeviceProperties,
-            displayOptionSpec: DisplayOptionSpec,
-        ): AllAppsProfile {
-            val allAppsBorderSpacePx =
-                calculateAllAppsBorderSpacePx(inv, metric, typeIndex, workspaceProfile.scale)
-            var allAppsCellHeightPx =
-                (pxFromDp(inv.allAppsCellSize[typeIndex].y, metric) + allAppsBorderSpacePx.y)
-            var allAppsIconSizePx = pxFromDp(inv.allAppsIconSize[typeIndex], metric)
-            val allAppsIconTextSizePx =
-                pxFromSp(inv.allAppsIconTextSize[typeIndex], metric).toFloat()
-            val allAppsIconDrawablePaddingPx =
-                max(
-                    0,
-                    (workspaceProfile.iconDrawablePaddingOriginalPx -
-                        ((workspaceProfile.iconSizePx -
-                            getIconVisibleSizePx(workspaceProfile.iconSizePx)) / 2)),
-                )
-            var allAppsCellWidthPx =
-                pxFromDp(inv.allAppsCellSize[typeIndex].x, metric, workspaceProfile.scale)
-
-            if (allAppsCellWidthPx < allAppsIconSizePx) {
-                // If allAppsCellWidth no longer fit allAppsIconSize, reduce allAppsBorderSpace to
-                // make allAppsCellWidth bigger.
-                val numBorders: Int = inv.numAllAppsColumns - 1
-                val extraWidthRequired: Int =
-                    (allAppsIconSizePx - allAppsCellWidthPx) * inv.numAllAppsColumns
-                if (allAppsBorderSpacePx.x * numBorders >= extraWidthRequired) {
-                    allAppsCellWidthPx = allAppsIconSizePx
-                    allAppsBorderSpacePx.x -= extraWidthRequired / numBorders
-                } else {
-                    // If it still doesn't fit, set allAppsBorderSpace to 0 and distribute the space
-                    // for allAppsCellWidth, and reduce allAppsIconSize.
-                    allAppsCellWidthPx =
-                        (allAppsCellWidthPx * inv.numAllAppsColumns +
-                            allAppsBorderSpacePx.x * numBorders) / inv.numAllAppsColumns
-                    allAppsIconSizePx =
-                        min(allAppsIconSizePx.toDouble(), allAppsCellWidthPx.toDouble()).toInt()
-                    allAppsBorderSpacePx.x = 0
-                }
+        private fun openDuration(inv: InvariantDeviceProfile, res: Resources) =
+            when (inv.deviceType) {
+                TYPE_DESKTOP -> res.getInteger(R.integer.config_allAppsOpenDurationDesktop)
+                else -> res.getInteger(R.integer.config_allAppsOpenDuration)
             }
 
-            val cellContentHeight: Int =
-                (allAppsIconSizePx +
-                    Utilities.calculateTextHeight(allAppsIconTextSizePx) +
-                    allAppsBorderSpacePx.y)
-            if (allAppsCellHeightPx < cellContentHeight) {
-                // Increase allAppsCellHeight to fit its content.
-                allAppsCellHeightPx = cellContentHeight
+        private fun closeDuration(inv: InvariantDeviceProfile, res: Resources) =
+            when (inv.deviceType) {
+                TYPE_DESKTOP -> res.getInteger(R.integer.config_allAppsCloseDurationDesktop)
+                else -> res.getInteger(R.integer.config_allAppsCloseDuration)
             }
 
-            val numShownAllAppsColumns = displayOptionSpec.numAllAppsColumns
-
-            val allAppsPadding =
-                calculateNonResponsivePadding(
-                    deviceProperties = deviceProperties,
-                    workspaceProfile = workspaceProfile,
-                    borderSpacePx = allAppsBorderSpacePx,
-                    context = context,
-                    inv = inv,
-                    allAppsTopPadding = allAppsTopPadding,
-                )
-
-            return AllAppsProfile(
-                borderSpacePx = allAppsBorderSpacePx,
-                cellHeightPx = allAppsCellHeightPx,
-                iconSizePx = allAppsIconSizePx,
-                iconTextSizePx = allAppsIconTextSizePx,
-                iconDrawablePaddingPx = allAppsIconDrawablePaddingPx,
-                maxAllAppsTextLineCount = 1,
-                cellWidthPx = allAppsCellWidthPx,
-                openDuration = res.getInteger(R.integer.config_allAppsOpenDuration),
-                closeDuration = res.getInteger(R.integer.config_allAppsCloseDuration),
-                leftRightMargin =
-                    calculateallAppsLeftRightMargin(
-                        allAppsCellWidthPx,
-                        numShownAllAppsColumns,
-                        allAppsBorderSpacePx,
-                        allAppsPadding,
-                        deviceProperties,
-                    ),
-                padding = allAppsPadding,
-                numShownAllAppsColumns = numShownAllAppsColumns,
-                shiftRange =
-                    deviceProperties.heightPx - allAppsTopPadding + deviceProperties.insets.top,
-            )
-        }
-
-        fun calculateNonResponsivePadding(
-            deviceProperties: DeviceProperties,
-            workspaceProfile: WorkspaceProfile,
-            borderSpacePx: Point,
-            context: Context,
-            inv: InvariantDeviceProfile,
-            allAppsTopPadding: Int,
-        ): Rect {
-            val allAppsStyle: TypedArray =
-                context.obtainStyledAttributes(
-                    if (inv.allAppsStyle != ResourceUtils.INVALID_RESOURCE_HANDLE) inv.allAppsStyle
-                    else R.style.AllAppsStyleDefault,
-                    R.styleable.AllAppsStyle,
-                )
-            var leftAndRight =
-                allAppsStyle.getDimensionPixelSize(R.styleable.AllAppsStyle_horizontalPadding, 0)
-            if (!deviceProperties.isLargeScreen) {
-                val cellLayoutHorizontalPadding: Int =
-                    (workspaceProfile.cellLayoutPaddingPx.left +
-                        workspaceProfile.cellLayoutPaddingPx.right) / 2
-                leftAndRight =
-                    max(
-                        0,
-                        workspaceProfile.desiredWorkspaceHorizontalMarginPx +
-                            cellLayoutHorizontalPadding - (borderSpacePx.x / 2),
-                    )
-            }
-            allAppsStyle.recycle()
-            return Rect(
-                /* left */ leftAndRight,
-                /* top */ allAppsTopPadding,
-                /* right */ leftAndRight,
-                /* bottom */ 0,
-            )
-        }
-
-        fun createAllAppsProfileNonScalable(
-            res: Resources,
-            inv: InvariantDeviceProfile,
-            metric: DisplayMetrics,
-            typeIndex: Int,
-            scale: Float,
-            deviceProperties: DeviceProperties,
-            displayOptionSpec: DisplayOptionSpec,
-            context: Context,
-            allAppsTopPadding: Int,
-            workspaceProfile: WorkspaceProfile,
-        ): AllAppsProfile {
-            val allAppsBorderSpacePx = calculateAllAppsBorderSpacePx(inv, metric, typeIndex, scale)
-            val allAppsIconSizePx = max(1, pxFromDp(inv.allAppsIconSize[typeIndex], metric, scale))
-            val allAppsIconDrawablePaddingPx =
-                res.getDimensionPixelSize(R.dimen.all_apps_icon_drawable_padding)
-            val cellWidthPx = allAppsIconSizePx + (2 * allAppsIconDrawablePaddingPx)
-            val numShownAllAppsColumns = displayOptionSpec.numAllAppsColumns
-
-            val allAppsPadding =
-                calculateNonResponsivePadding(
-                    deviceProperties = deviceProperties,
-                    workspaceProfile = workspaceProfile,
-                    borderSpacePx = allAppsBorderSpacePx,
-                    context = context,
-                    inv = inv,
-                    allAppsTopPadding = allAppsTopPadding,
-                )
-
-            return AllAppsProfile(
-                borderSpacePx = allAppsBorderSpacePx,
-                // AllApps cells don't have real space between cells,
-                // so we add the border space to the cell height
-                cellHeightPx =
-                    (pxFromDp(inv.allAppsCellSize.get(typeIndex).y, metric) +
-                        allAppsBorderSpacePx.y),
-                iconSizePx = allAppsIconSizePx,
-                // We need the double conversion to keep the original behaviour
-                iconTextSizePx =
-                    (pxFromSp(inv.allAppsIconTextSize[typeIndex], metric).toFloat() * scale)
-                        .toInt()
-                        .toFloat(),
-                iconDrawablePaddingPx = allAppsIconDrawablePaddingPx,
-                maxAllAppsTextLineCount = 1,
-                cellWidthPx = cellWidthPx,
-                openDuration = res.getInteger(R.integer.config_allAppsOpenDuration),
-                closeDuration = res.getInteger(R.integer.config_allAppsCloseDuration),
-                leftRightMargin =
-                    calculateallAppsLeftRightMargin(
-                        cellWidthPx,
-                        numShownAllAppsColumns,
-                        allAppsBorderSpacePx,
-                        allAppsPadding,
-                        deviceProperties,
-                    ),
-                numShownAllAppsColumns = numShownAllAppsColumns,
-                shiftRange =
-                    deviceProperties.heightPx - allAppsTopPadding + deviceProperties.insets.top,
-                padding = allAppsPadding,
-            )
-        }
-
-        fun calculateallAppsLeftRightMargin(
+        private fun calculateallAppsLeftRightMargin(
             cellWidthPx: Int,
             numShownAllAppsColumns: Int,
             borderSpacePx: Point,
@@ -288,6 +94,7 @@ data class AllAppsProfile(
         }
 
         fun createAllAppsWithResponsive(
+            inv: InvariantDeviceProfile,
             deviceProperties: DeviceProperties,
             responsiveAllAppsCellSpec: CalculatedCellSpec,
             responsiveAllAppsWidthSpec: CalculatedResponsiveSpec,
@@ -353,6 +160,15 @@ data class AllAppsProfile(
                     /* right */ responsiveAllAppsWidthSpec.endPaddingPx - halfBorder,
                     /* bottom */ 0,
                 )
+            val threshold =
+                pxToDp(
+                    res.getDimensionPixelSize(R.dimen.config_allAppsThumbnailCountThresholdWidth)
+                        .toFloat(),
+                    res.displayMetrics,
+                )
+            val numShownThumbnailColumns =
+                if (inv.displayInfo.screenSizeDp.width < threshold) REDUCED_NUM_THUMBNAILS_COLUMNS
+                else DEFAULT_NUM_THUMBNAILS_COLUMNS
 
             val allAppsProfile =
                 AllAppsProfile(
@@ -363,8 +179,8 @@ data class AllAppsProfile(
                     iconDrawablePaddingPx = allAppsIconDrawablePaddingPx,
                     maxAllAppsTextLineCount = maxAllAppsTextLineCount,
                     cellWidthPx = allAppsCellWidthPx,
-                    openDuration = res.getInteger(R.integer.config_allAppsOpenDuration),
-                    closeDuration = res.getInteger(R.integer.config_allAppsCloseDuration),
+                    openDuration = openDuration(inv, res),
+                    closeDuration = closeDuration(inv, res),
                     leftRightMargin =
                         calculateallAppsLeftRightMargin(
                             allAppsCellWidthPx,
@@ -377,6 +193,7 @@ data class AllAppsProfile(
                     shiftRange =
                         deviceProperties.heightPx - allAppsTopPadding + deviceProperties.insets.top,
                     numShownAllAppsColumns = numShownAllAppsColumns,
+                    numShownThumbnailColumns = numShownThumbnailColumns,
                 )
 
             return when {
@@ -398,48 +215,5 @@ data class AllAppsProfile(
                         (textHeight * 2)
             )
         }
-
-        fun createAllAppsProfile(
-            res: Resources,
-            inv: InvariantDeviceProfile,
-            metric: DisplayMetrics,
-            isScalableGrid: Boolean,
-            typeIndex: Int,
-            workspaceProfile: WorkspaceProfile,
-            deviceProperties: DeviceProperties,
-            context: Context,
-            allAppsTopPadding: Int,
-            displayOptionSpec: DisplayOptionSpec,
-        ) =
-            when {
-                isScalableGrid -> {
-                    createAllAppsProfileScalableGrid(
-                        inv = inv,
-                        metric = metric,
-                        typeIndex = typeIndex,
-                        res = res,
-                        context = context,
-                        allAppsTopPadding = allAppsTopPadding,
-                        workspaceProfile = workspaceProfile,
-                        deviceProperties = deviceProperties,
-                        displayOptionSpec = displayOptionSpec,
-                    )
-                }
-
-                else -> {
-                    createAllAppsProfileNonScalable(
-                        res = res,
-                        inv = inv,
-                        metric = metric,
-                        typeIndex = typeIndex,
-                        scale = workspaceProfile.scale,
-                        deviceProperties = deviceProperties,
-                        context = context,
-                        allAppsTopPadding = allAppsTopPadding,
-                        workspaceProfile = workspaceProfile,
-                        displayOptionSpec = displayOptionSpec,
-                    )
-                }
-            }
     }
 }

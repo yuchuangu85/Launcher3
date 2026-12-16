@@ -1,0 +1,12 @@
+{
+  "imports": [
+    {
+      // Launcher has strong dependency with Android Desktop Mode.
+      "path": "frameworks/base/libs/WindowManager/Shell/tests/e2e/desktopmode/smoke"
+    },
+    {
+      // Launcher has strong dependency with Android Desktop Mode.
+      "path": "frameworks/base/libs/WindowManager/Shell/tests/e2e/desktopmode/scenarios"
+    }
+  ]
+}

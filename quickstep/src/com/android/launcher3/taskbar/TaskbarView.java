@@ -18,17 +18,22 @@ package com.android.launcher3.taskbar;
 import static android.os.Trace.TRACE_TAG_APP;
 import static android.os.Trace.traceBegin;
 import static android.os.Trace.traceEnd;
+import static android.view.MotionEvent.BUTTON_SECONDARY;
 import static android.window.DesktopModeFlags.ENABLE_TASKBAR_OVERFLOW;
 
 import static com.android.launcher3.BubbleTextView.DISPLAY_TASKBAR;
 import static com.android.launcher3.Flags.enableCursorDrivenWorkflows;
+import static com.android.launcher3.Flags.enableFocusRings;
 import static com.android.launcher3.Flags.enableLauncherIconShapes;
+import static com.android.launcher3.Flags.enableTaskbarIconContainer;
+import static com.android.launcher3.Flags.enableTaskbarRemoteApps;
 import static com.android.launcher3.LauncherAnimUtils.getScaleProperty;
 import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APP_GROUP;
 import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FOLDER;
 import static com.android.launcher3.Utilities.dpToPx;
 import static com.android.launcher3.icons.BitmapInfo.FLAG_THEMED;
 import static com.android.launcher3.icons.IconNormalizer.ICON_VISIBLE_AREA_FACTOR;
+import static com.android.window.flags.Flags.enableDesktopTaskbarInFullscreenMode;
 
 import android.animation.Animator;
 import android.animation.AnimatorSet;
@@ -36,11 +41,14 @@ import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Canvas;
+import android.graphics.Insets;
 import android.graphics.PointF;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
+import android.os.Trace;
 import android.util.ArraySet;
 import android.util.AttributeSet;
+import android.util.Size;
 import android.view.DisplayCutout;
 import android.view.InputDevice;
 import android.view.MotionEvent;
@@ -63,13 +71,13 @@ import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.anim.AnimatorListeners;
 import com.android.launcher3.apppairs.AppPairIcon;
-import com.android.launcher3.celllayout.CellInfo;
 import com.android.launcher3.dagger.LauncherComponentProvider;
 import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.folder.PreviewBackground;
 import com.android.launcher3.graphics.ThemeManager;
 import com.android.launcher3.icons.BitmapInfo;
 import com.android.launcher3.icons.BitmapInfo.DrawableCreationFlags;
+import com.android.launcher3.icons.FastBitmapDrawable;
 import com.android.launcher3.icons.IconShape;
 import com.android.launcher3.model.data.AppPairInfo;
 import com.android.launcher3.model.data.CollectionInfo;
@@ -80,16 +88,22 @@ import com.android.launcher3.model.data.TaskItemInfo;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.taskbar.TaskbarOverflowView.OverflowType;
 import com.android.launcher3.taskbar.customization.TaskbarAllAppsButtonContainer;
+import com.android.launcher3.taskbar.customization.TaskbarContainer;
 import com.android.launcher3.taskbar.customization.TaskbarDividerContainer;
+import com.android.launcher3.taskbar.customization.TaskbarIconContainersCoordinator;
 import com.android.launcher3.taskbar.customization.TaskbarSpecsEvaluator;
+import com.android.launcher3.taskbar.customization.containers.TaskbarHandoffSuggestionContainer;
 import com.android.launcher3.taskbar.customization.containers.TaskbarPinnedAppIconContainer;
+import com.android.launcher3.taskbar.customization.containers.TaskbarRecentsAppsIconContainer;
 import com.android.launcher3.taskbar.customization.viewfactory.TaskbarPinnedAppsIconsViewFactory;
 import com.android.launcher3.taskbar.handoff.HandoffSuggestion;
+import com.android.launcher3.taskbar.remoteapps.TaskbarRemoteAppsButtonContainer;
 import com.android.launcher3.touch.CustomTouchDelegate;
 import com.android.launcher3.util.LauncherBindableItemsContainer.ItemOperator;
 import com.android.launcher3.util.Themes;
 import com.android.launcher3.views.ActivityContext;
 import com.android.launcher3.views.PredictedAppIcon;
+import com.android.quickstep.util.DesktopTask;
 import com.android.quickstep.util.GroupTask;
 import com.android.quickstep.util.SingleTask;
 import com.android.quickstep.util.SplitTask;
@@ -121,7 +135,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
     private final Rect mIconLayoutBounds;
     private final int mIconTouchSize;
     private final int mItemMarginLeftRight;
-    private final int mItemPadding;
+    private final Insets mItemPadding;
     private final int mFolderLeaveBehindColor;
     private final int[] mFirstIconViewLocation = new int[2];
     private final int[] mLastIconViewLocation = new int[2];
@@ -131,6 +145,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
 
     private final TaskbarActivityContext mActivityContext;
     @Nullable private BubbleBarLocation mBubbleBarLocation = null;
+    private boolean mShowRemoteAppsButton = false;
 
     // Initialized in init.
     private TaskbarViewCallbacks mControllerCallbacks;
@@ -143,11 +158,23 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
     // Only non-null when device supports having an All Apps button.
     private final TaskbarAllAppsButtonContainer mAllAppsButtonContainer;
 
-    // Only non-null when device supports having a Divider button.
-    @Nullable private TaskbarDividerContainer mTaskbarDividerContainer;
+    // Only non-null when device supports having a Remote Apps button.
+    @Nullable private TaskbarRemoteAppsButtonContainer mRemoteAppsButtonContainer;
+
+    // Divider line between all apps and other containers after it.
+    private final TaskbarDividerContainer mTaskbarDividerContainer;
+
+    // Divider line between pinned apps and other containers after it.
+    private final TaskbarDividerContainer mTaskbarRecentsDividerContainer;
 
     // Only non-null when taskbar customization is enabled.
     @Nullable private TaskbarPinnedAppIconContainer mHotseatIconsContainer;
+
+    // Only non-null when there is handoff suggestions.
+    @Nullable private TaskbarHandoffSuggestionContainer mTaskbarHandoffSuggestionContainer;
+
+    // Only non-null when taskbar container is enabled.
+    @Nullable private TaskbarRecentsAppsIconContainer mRecentsAppIconContainer;
 
     // Only non-null when device supports having a Taskbar Overflow button for pinned items.
     @Nullable private TaskbarOverflowView mTaskbarPinnedOverflowView;
@@ -199,6 +226,8 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
 
     private int mNumStaticViews;
 
+    private final TaskbarIconContainersCoordinator mTaskbarIconContainersCoordinator;
+
     private Set<GroupTask> mPrevRecentTasks = Collections.emptySet();
     private Set<GroupTask> mPrevOverflowTasks = Collections.emptySet();
 
@@ -219,15 +248,16 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
             int defStyleRes) {
         super(context, attrs, defStyleAttr, defStyleRes);
         mActivityContext = ActivityContext.lookupContext(context);
+        mTaskbarIconContainersCoordinator = new TaskbarIconContainersCoordinator(this);
         mIconLayoutBounds = mActivityContext.getTransientTaskbarBounds();
         Resources resources = getResources();
         mIsRtl = Utilities.isRtl(resources);
         mTaskbarUiState = TaskbarUiStateMonitor.INSTANCE.get(context)
                 .getTaskbarUiState(context.getDisplayId());
         mUnpinnedHitRectBuffer = resources.getDimensionPixelSize(
-            R.dimen.taskbar_unpinned_hit_rect_buffer);
+                R.dimen.taskbar_unpinned_hit_rect_buffer);
         mPinnedHitRectBuffer = resources.getDimensionPixelSize(
-            R.dimen.taskbar_pinned_hit_rect_buffer);
+                R.dimen.taskbar_pinned_hit_rect_buffer);
 
         mTaskbarUiState.setIsTaskbarViewShown(isShown());
         mTransientTaskbarMinWidth = resources.getDimension(R.dimen.transient_taskbar_min_width);
@@ -250,9 +280,14 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         if (Flags.enableTaskbarIconContainer()) {
             mHotseatIconsContainer =
                     TaskbarPinnedAppIconContainer.create(context, mItemMarginLeftRight);
+            mTaskbarHandoffSuggestionContainer =
+                    TaskbarHandoffSuggestionContainer.create(context, mItemMarginLeftRight);
+            mRecentsAppIconContainer =
+                    TaskbarRecentsAppsIconContainer.create(context, mItemMarginLeftRight);
         }
 
-        mItemPadding = dpToPx(specsEvaluator.getTaskbarIconPadding(), mActivityContext);
+        int padding = dpToPx(specsEvaluator.getTaskbarIconPadding(), mActivityContext);
+        mItemPadding = Insets.of(padding, padding, padding, padding);
 
         mFolderLeaveBehindColor = Themes.getAttrColor(mActivityContext,
                 android.R.attr.textColorTertiary);
@@ -264,22 +299,31 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
                 R.layout.taskbar_all_apps_button_container);
         mAllAppsButtonTranslationOffset = (int) getResources().getDimension(
                 mAllAppsButtonContainer.getAllAppsButtonTranslationXOffset(
-                        mActivityContext.isTransientTaskbar()));
+                        canTransitionToTransientTaskbar()
+                                || mActivityContext.isTransientTaskbar()));
+
+        if (enableTaskbarRemoteApps()) {
+            mRemoteAppsButtonContainer = (TaskbarRemoteAppsButtonContainer) inflate(
+                    R.layout.taskbar_remote_apps_button_container);
+        }
 
         mItemViewFactory = new TaskbarPinnedAppsIconsViewFactory(mActivityContext, this);
 
         mTaskbarDividerContainer = (TaskbarDividerContainer) inflate(
                 R.layout.taskbar_divider_button_container);
 
+        mTaskbarRecentsDividerContainer = (TaskbarDividerContainer) inflate(
+                R.layout.taskbar_divider_button_container);
+
         if (ENABLE_TASKBAR_OVERFLOW.isTrue()) {
             mTaskbarRecentsOverflowView = TaskbarOverflowView.inflateIcon(OverflowType.RECENTS,
-                    this, mIconTouchSize, mItemPadding);
+                    this, new Size(mIconTouchSize, mIconTouchSize), mItemPadding);
             mTaskbarRecentsOverflowView.setId(R.id.taskbar_overflow_view);
         }
 
         if (TaskbarPopupController.canPinAppsOverflow()) {
             mTaskbarPinnedOverflowView = TaskbarOverflowView.inflateIcon(OverflowType.PINNED, this,
-                    mIconTouchSize, mItemPadding);
+                    new Size(mIconTouchSize, mIconTouchSize), mItemPadding);
         }
     }
 
@@ -294,13 +338,22 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         int spaceForBubbleBar =
                 Math.round(mControllerCallbacks.getBubbleBarMaxCollapsedWidthIfVisible());
 
-        // Reserve space required for edge margins, or for navbar if shown. If task bar needs to be
-        // center aligned with nav bar shown, reserve space on both sides.
+        // TODO: b/535692818 - Revisit taking max of margin and bubble bar space for desktops.
+        int edgeMarginWithBubbleBar = mActivityContext.isTaskbarShowingDesktopTasks()
+                ? defaultEdgeMargin + spaceForBubbleBar
+                // For non-desktop bubble bar, allow it to be in the edge margins if it fits.
+                // Otherwise, its width and margin will replace the default.
+                : Math.max(
+                        defaultEdgeMargin,
+                        spaceForBubbleBar + mControllerCallbacks.getBubbleBarHorizontalMargin());
+
+        // Reserve space required for edge margins, or for navbar or bubble bar if shown.
+        // If Taskbar needs to be center aligned with nav bar shown, reserve space on both sides.
         availableWidth -= Math.max(
-                defaultEdgeMargin + spaceForBubbleBar,
+                edgeMarginWithBubbleBar,
                 deviceProfile.getHotseatProfile().getBarEndOffset());
         availableWidth -= Math.max(
-                defaultEdgeMargin + (mShouldTryStartAlign ? 0 : spaceForBubbleBar),
+                mShouldTryStartAlign ? defaultEdgeMargin : edgeMarginWithBubbleBar,
                 mShouldTryStartAlign ? 0 : deviceProfile.getHotseatProfile().getBarEndOffset());
 
         // The space taken by an item icon used during layout.
@@ -308,12 +361,11 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
 
         int additionalIcons = 0;
 
-        if (mTaskbarDividerContainer != null) {
-            // Space for divider icon is reduced during layout compared to normal icon size, reserve
-            // space for the divider separately.
-            availableWidth -= iconSize - 4 * mItemMarginLeftRight;
-            ++additionalIcons;
-        }
+        // Space for divider icon is reduced during layout compared to normal icon size, reserve
+        // space for the divider separately.
+        availableWidth -= iconSize - 4 * mItemMarginLeftRight;
+        ++additionalIcons;
+
 
         // All apps icon takes less space compared to normal icon size, reserve space for the icon
         // separately.
@@ -323,7 +375,14 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
                         forceTransientTaskbarSize || mActivityContext.isTransientTaskbar()));
         ++additionalIcons;
 
-        int maxIcons = Math.floorDiv(availableWidth, iconSize) + additionalIcons;
+        // Account for inward icon translation for pinned -> transient animation.
+        int iconSpacingOffset =
+                mActivityContext.isPinnedTaskbar() && canTransitionToTransientTaskbar()
+                        ? mControllerCallbacks.getIconSpacingOffsetForPinnedNonDesktop()
+                        : 0;
+        int effectiveIconSize = iconSize - iconSpacingOffset;
+
+        int maxIcons = Math.floorDiv(availableWidth, effectiveIconSize) + additionalIcons;
         return Math.min(maxIcons,
                 mMaxNumIconsLimitForTest > 0 ? mMaxNumIconsLimitForTest : maxIcons);
     }
@@ -345,8 +404,16 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
     boolean updateMaxNumIcons() {
         int oldMaxNumIcons = mMaxNumIcons;
         mMaxNumIcons = calculateMaxNumIcons();
-        return oldMaxNumIcons != mMaxNumIcons
-                && (mIdealNumIcons > oldMaxNumIcons || mIdealNumIcons > mMaxNumIcons);
+        if (oldMaxNumIcons == mMaxNumIcons) return false;
+
+        if (mIdealNumIcons > oldMaxNumIcons || mIdealNumIcons > mMaxNumIcons) {
+            // Either the old or new layout had more ideal icons than could fit, meaning icons need
+            // to transition to or from the overflow container.
+            return true;
+        }
+
+        // Should update if there is now room for icons that were previously excluded.
+        return mMaxNumIcons > oldMaxNumIcons && mIgnoreTaskbarIconCount > 0;
     }
 
     /**
@@ -360,8 +427,8 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         int numStaticViews = 1;
         addView(mAllAppsButtonContainer);
 
-        if (mHotseatIconsContainer != null) {
-            addView(mHotseatIconsContainer, mIsRtl ? 0 : numStaticViews);
+        if (enableTaskbarRemoteApps() && mShowRemoteAppsButton) {
+            addView(mRemoteAppsButtonContainer, mIsRtl ? 0 : numStaticViews);
             numStaticViews++;
         }
 
@@ -371,6 +438,11 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
             numStaticViews++;
         }
         return numStaticViews;
+    }
+
+    @Override
+    public void setAlpha(float alpha) {
+        super.setAlpha(alpha);
     }
 
     @Override
@@ -415,20 +487,42 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         // set taskbar pane title so that accessibility service know it window and focuses.
         setAccessibilityPaneTitle(getContext().getString(R.string.taskbar_a11y_title));
         mControllerCallbacks = callbacks;
+        if (enableDesktopTaskbarInFullscreenMode() && mActivityContext.isPinnedTaskbar()) {
+            setOnHoverListener(mControllerCallbacks.getTaskbarHoverListener());
+        }
         mIconClickListener = mControllerCallbacks.getIconOnClickListener();
         mIconLongClickListener = mControllerCallbacks.getIconOnLongClickListener();
 
         mAllAppsButtonContainer.setUpCallbacks(callbacks);
+        setHoverListenerForIcon(mAllAppsButtonContainer);
+        setFocusListenerForIcon(mAllAppsButtonContainer);
+        if (mRemoteAppsButtonContainer != null) {
+            mRemoteAppsButtonContainer.setUpCallbacks(callbacks);
+            setHoverListenerForIcon(mRemoteAppsButtonContainer);
+            setFocusListenerForIcon(mRemoteAppsButtonContainer);
+        }
+        setHoverListenerForIcon(mTaskbarDividerContainer);
+        setHoverListenerForIcon(mTaskbarRecentsDividerContainer);
+
         if (mTaskbarRecentsOverflowView != null) {
             mTaskbarRecentsOverflowView.setOnClickListener(
                     mControllerCallbacks.getRecentsOverflowOnClickListener());
             mTaskbarRecentsOverflowView.setOnLongClickListener(
                     mControllerCallbacks.getRecentsOverflowOnLongClickListener());
             setHoverListenerForIcon(mTaskbarRecentsOverflowView);
+            setFocusListenerForIcon(mTaskbarRecentsOverflowView);
         }
 
         if (mHotseatIconsContainer != null) {
             mHotseatIconsContainer.setUpCallbacks(callbacks);
+        }
+
+        if (mTaskbarHandoffSuggestionContainer != null) {
+            mTaskbarHandoffSuggestionContainer.setUpCallbacks(callbacks);
+        }
+
+        if (mRecentsAppIconContainer != null) {
+            mRecentsAppIconContainer.setUpCallbacks(callbacks);
         }
 
         if (mTaskbarPinnedOverflowView != null) {
@@ -437,11 +531,14 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
             mTaskbarPinnedOverflowView.setOnLongClickListener(
                     mControllerCallbacks.getPinnedOverflowOnLongClickListener());
             setHoverListenerForIcon(mTaskbarPinnedOverflowView);
+            // Register focus listener to draw the focus ring when pinned overflow gets focused
+            setFocusListenerForIcon(mTaskbarPinnedOverflowView);
         }
 
         mMaxNumIcons = calculateMaxNumIcons();
 
-        mDragDelegate = new PinnedAppsDragHelper(getContext(), this, mIconTouchSize) {
+        mDragDelegate = new PinnedAppsDragHelper(getContext(), this,
+                 new Size(mIconTouchSize, mIconTouchSize)) {
             @Nullable
             @Override
             public BubbleTextView createViewForItem(@NonNull ItemInfo item) {
@@ -453,6 +550,17 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
                 getHitRectForPinRelativeToDragLayer(sTmpRect);
                 // RTL in HotseatIconsContainer has different logic in TaskbarView.
                 int direction = (mIsRtl && mHotseatIconsContainer != null) ? -1 : 1;
+                int slotWidth = mIconTouchSize + (2 * mItemMarginLeftRight);
+
+                // When the overflow icon is visible, it should not be a valid drop target for
+                // reordering. Inset sTmpRect to exclude overflow view.
+                if (isOverflowViewShowing()) {
+                    if (direction == -1) {
+                        sTmpRect.left += (slotWidth + mPinnedHitRectBuffer);
+                    } else {
+                        sTmpRect.right -= (slotWidth + mPinnedHitRectBuffer);
+                    }
+                }
 
                 int iconAreaStartX = direction == -1 ? (sTmpRect.right - mPinnedHitRectBuffer)
                         : (sTmpRect.left + mPinnedHitRectBuffer);
@@ -461,15 +569,15 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
                 }
                 int clampedX = Math.max(sTmpRect.left, Math.min(sTmpRect.right, onScreenLocationX));
                 int relativeX = (clampedX - iconAreaStartX) * direction;
-                int slotWidth = mIconTouchSize + (2 * mItemMarginLeftRight);
 
                 return Math.max(0, relativeX / slotWidth);
             }
 
             @NonNull
             @Override
-            public ViewGroup.LayoutParams createGhostViewLayoutParams(int iconSize) {
-                TaskbarLayoutParams lp = new TaskbarLayoutParams(iconSize, iconSize);
+            public ViewGroup.LayoutParams createGhostViewLayoutParams(Size iconSize) {
+                LayoutParams lp = new LayoutParams(iconSize.getWidth(),
+                        iconSize.getHeight());
                 lp.setMargins(mItemMarginLeftRight, 0, mItemMarginLeftRight, 0);
                 return lp;
             }
@@ -483,7 +591,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
 
                 int maxIndex = indexOfChild(mTaskbarPinnedOverflowView);
                 if (maxIndex < 0 && dividerIndex > dropSpotOffset) {
-                    maxIndex =  dividerIndex;
+                    maxIndex = dividerIndex;
                 } else if (maxIndex < 0) {
                     maxIndex = getChildCount();
                 }
@@ -525,6 +633,11 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
             public void getHitRectForPinRelativeToDragLayer(@Nullable Rect outRect) {
                 TaskbarView.this.getHitRectForPinRelativeToDragLayer(outRect);
             }
+
+            @Override
+            public int getNumberOfVisibleHotseatItems() {
+                return getNumOfVisibleIconsInPinnedSection();
+            }
         };
     }
 
@@ -536,8 +649,9 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
             }
 
             // Move the first icon in the overflow icon to the end of the pinned section.
-            icon.setLayoutParams(new TaskbarLayoutParams(mIconTouchSize, mIconTouchSize));
-            icon.setPadding(mItemPadding, mItemPadding, mItemPadding, mItemPadding);
+            icon.setLayoutParams(new LayoutParams(mIconTouchSize, mIconTouchSize));
+            icon.setPadding(mItemPadding.left, mItemPadding.top, mItemPadding.right,
+                    mItemPadding.bottom);
             setClickAndLongClickListenersForIcon(icon);
             setHoverListenerForIcon(icon);
             return btv;
@@ -609,10 +723,11 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
     void updatePinningPopupEventHandlers() {
         boolean supportsPinningPopup =
                 mActivityContext.getTaskbarFeatureEvaluator().getSupportsPinningPopup();
-        if (mTaskbarDividerContainer != null) {
-            mTaskbarDividerContainer.setUpCallbacks(
-                    supportsPinningPopup ? mControllerCallbacks : null);
-        }
+
+        TaskbarViewCallbacks taskbarViewCallbacks =
+                supportsPinningPopup ? mControllerCallbacks : null;
+        mTaskbarDividerContainer.setUpCallbacks(taskbarViewCallbacks);
+        mTaskbarRecentsDividerContainer.setUpCallbacks(taskbarViewCallbacks);
 
         setOnTouchListener(
                 supportsPinningPopup ? mControllerCallbacks.getTaskbarTouchListener() : null);
@@ -632,11 +747,109 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         view.setTag(null);
     }
 
-    protected void updateItems(
+    /**
+     * Updates the items in the taskbar.
+     */
+    @VisibleForTesting
+    public void updateItems(
             ItemInfo[] hotseatItemInfos,
             List<GroupTask> recentTasks,
             List<HandoffSuggestion> handoffSuggestions) {
         updateItems(hotseatItemInfos, recentTasks, handoffSuggestions, false);
+    }
+
+    private void updateItemsWithIconContainers(ItemInfo[] hotseatItemInfos,
+            List<GroupTask> recentTasks, List<HandoffSuggestion> handoffSuggestions,
+            boolean forceUpdateHotseat) {
+        if (mHotseatIconsContainer != null) {
+            mHotseatIconsContainer.prepareForOverflow(Arrays.asList(hotseatItemInfos));
+        }
+        if (mRecentsAppIconContainer != null) {
+            mRecentsAppIconContainer.prepareForOverflow(recentTasks);
+        }
+        if (mTaskbarIconContainersCoordinator != null) {
+            mTaskbarIconContainersCoordinator.coordinateOverflow(mNumbersOfTaskbarIconsOverflowing);
+        }
+        boolean hasRecentsOrHandoff = !recentTasks.isEmpty() || !handoffSuggestions.isEmpty();
+        if (!mIsRtl) {
+            addAllAppsButtonContainer();
+            addRemoteAppsButtonContainer();
+            addAllAppsDividerButtonContainer(hasRecentsOrHandoff);
+            addHotseatContainer(hotseatItemInfos, forceUpdateHotseat);
+            addRecentsDividerButtonContainer(hasRecentsOrHandoff);
+            addRecentsContainer(recentTasks);
+            addHandoffSuggestionsContainer(handoffSuggestions);
+        } else {
+            addHandoffSuggestionsContainer(handoffSuggestions);
+            addRecentsContainer(recentTasks.reversed());
+            addRecentsDividerButtonContainer(hasRecentsOrHandoff);
+            addHotseatContainer(hotseatItemInfos, forceUpdateHotseat);
+            addAllAppsDividerButtonContainer(hasRecentsOrHandoff);
+            addRemoteAppsButtonContainer();
+            addAllAppsButtonContainer();
+        }
+
+        if (!hasRecentsOrHandoff && hotseatItemInfos.length == 0) {
+            mTaskbarDividerContainer.setVisibility(GONE);
+        }
+        mIdealNumIcons = mTaskbarIconContainersCoordinator.getNumberOfTaskbarItems();
+    }
+
+    private void addRemoteAppsButtonContainer() {
+        if (mRemoteAppsButtonContainer != null && mRemoteAppsButtonContainer.getParent() == null) {
+            addView(mRemoteAppsButtonContainer);
+        }
+
+        if (mRemoteAppsButtonContainer == null || !enableTaskbarRemoteApps()) {
+            return;
+        }
+
+        mRemoteAppsButtonContainer.setVisibility(mShowRemoteAppsButton ? VISIBLE : GONE);
+    }
+
+    private void addHandoffSuggestionsContainer(List<HandoffSuggestion> handoffSuggestions) {
+        if (mTaskbarHandoffSuggestionContainer.getParent() == null) {
+            addView(mTaskbarHandoffSuggestionContainer);
+        }
+        mTaskbarHandoffSuggestionContainer.updateIcons(handoffSuggestions);
+    }
+
+    private void addRecentsContainer(List<GroupTask> recentTasks) {
+        if (mRecentsAppIconContainer.getParent() == null) {
+            addView(mRecentsAppIconContainer);
+        }
+        mRecentsAppIconContainer.updateIcons(recentTasks);
+    }
+
+    private void addRecentsDividerButtonContainer(boolean hasRecents) {
+        if (mTaskbarRecentsDividerContainer.getParent() == null) {
+            addView(mTaskbarRecentsDividerContainer);
+        }
+
+        mTaskbarRecentsDividerContainer.setVisibility(hasRecents ? VISIBLE : GONE);
+
+    }
+
+    private void addHotseatContainer(ItemInfo[] hotseatItemInfos, boolean forceUpdateHotseat) {
+        if (mHotseatIconsContainer.getParent() == null) {
+            addView(mHotseatIconsContainer);
+        }
+
+        mHotseatIconsContainer.updateIcons(Arrays.asList(hotseatItemInfos), forceUpdateHotseat);
+    }
+
+    private void addAllAppsDividerButtonContainer(boolean hasRecents) {
+        if (mTaskbarDividerContainer.getParent() == null) {
+            addView(mTaskbarDividerContainer);
+        }
+
+        mTaskbarDividerContainer.setVisibility(hasRecents ? GONE : VISIBLE);
+    }
+
+    private void addAllAppsButtonContainer() {
+        if (mAllAppsButtonContainer.getParent() == null) {
+            addView(mAllAppsButtonContainer);
+        }
     }
 
     /**
@@ -652,19 +865,49 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
 
         if (mActivityContext.isDestroyed()) return;
 
-        traceBegin(TRACE_TAG_APP, "TaskbarView#updateItems");
+        Trace.beginSection("TaskbarView#updateItems");
+        try {
+            updateItemsTraced(hotseatItemInfos, recentTasks, handoffSuggestions,
+                    forceUpdateHotseat);
+        } finally {
+            Trace.endSection();
+        }
+    }
 
+    private void updateItemsTraced(
+            ItemInfo[] hotseatItemInfos,
+            List<GroupTask> recentTasks,
+            List<HandoffSuggestion> handoffSuggestions,
+            boolean forceUpdateHotseat) {
         // Filter out unsupported items.
         hotseatItemInfos = Arrays.stream(hotseatItemInfos)
                 .filter(Objects::nonNull)
                 .toArray(ItemInfo[]::new);
         recentTasks = recentTasks.stream()
-                .filter(it -> it instanceof SingleTask || it instanceof SplitTask)
+                .filter(it -> it instanceof SingleTask
+                        || it instanceof SplitTask
+                        || it instanceof DesktopTask)
                 .toList();
 
-        mNumbersOfTaskbarIconsOverflowing = Math.min(
-                (hotseatItemInfos.length + recentTasks.size() + NUM_ALWAYS_VISIBLE_TASKBAR_ICONS)
-                        - mMaxNumIcons, 0);
+        mNumbersOfTaskbarIconsOverflowing =
+            Math.max(0,
+                hotseatItemInfos.length
+                + recentTasks.size()
+                + handoffSuggestions.size()
+                + NUM_ALWAYS_VISIBLE_TASKBAR_ICONS
+                + (mShowRemoteAppsButton ? 1 : 0)
+                - mMaxNumIcons);
+
+        mIgnoreTaskbarIconCount = getIgnoreCountForTaskbarIcons(
+                recentTasks.size(),
+                hotseatItemInfos.length,
+                handoffSuggestions.size());
+
+        if (enableTaskbarIconContainer()) {
+            updateItemsWithIconContainers(hotseatItemInfos, recentTasks, handoffSuggestions,
+                    forceUpdateHotseat);
+            return;
+        }
 
         if (mNumStaticViews == 0) {
             mNumStaticViews = addStaticViews();
@@ -675,9 +918,6 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         if (getChildAt(mNextViewIndex) == mTaskbarDividerContainer && !mAddedDividerForRecents) {
             mNextViewIndex++;
         }
-
-        mIgnoreTaskbarIconCount = getIgnoreCountForTaskbarIcons(recentTasks.size(),
-                hotseatItemInfos.length);
 
         // If pinned apps overflows, the maximum length of hotseat is still the same where the
         // last item is replaced by the overflow icon.
@@ -690,19 +930,13 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         if (mIsRtl) {
             updateHandoffSuggestions(handoffSuggestions);
             updateRecents(recentTasks.reversed(), hotseatItemLength);
-        } else if (mHotseatIconsContainer == null) {
-            updateHotseatItems(hotseatItemInfos, forceUpdateHotseat);
         } else {
-            // TODO(b/315355128) : remove the logic for ignore icon when container overflow is
-            //  enabled in future.
-            mHotseatIconsContainer.updateIcons(
-                    getItemInfoListForPinnedIconsContainer(Arrays.asList(hotseatItemInfos)),
-                    forceUpdateHotseat);
+            updateHotseatItems(hotseatItemInfos, forceUpdateHotseat);
         }
 
 
         // Now at theoretical position for recent apps divider.
-        updateRecentsDivider(!recentTasks.isEmpty());
+        updateRecentsDivider(!recentTasks.isEmpty() || !handoffSuggestions.isEmpty());
         if (getChildAt(mNextViewIndex) == mTaskbarDividerContainer) {
             mNextViewIndex++;
         }
@@ -710,12 +944,6 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         // Update right section.
         if (mIsRtl && mHotseatIconsContainer == null) {
             updateHotseatItems(hotseatItemInfos, forceUpdateHotseat);
-        } else if (mIsRtl && mHotseatIconsContainer != null) {
-            // TODO(b/315355128) : remove the logic for ignore icon when container overflow is
-            //  enabled in future.
-            mHotseatIconsContainer.updateIcons(
-                    getItemInfoListForPinnedIconsContainer(Arrays.asList(hotseatItemInfos)),
-                    forceUpdateHotseat);
         } else {
             updateRecents(recentTasks, hotseatItemLength);
             updateHandoffSuggestions(handoffSuggestions);
@@ -727,15 +955,6 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         }
 
         mAllAppsButtonContainer.updateTaskbarMinimalState(isTaskbarInMinimalState());
-        traceEnd(TRACE_TAG_APP);
-    }
-
-    private List<ItemInfo> getItemInfoListForPinnedIconsContainer(List<ItemInfo> itemInfos) {
-        // Mainly done for testing
-        if (TaskbarPopupController.canPinAppsOverflow()) {
-            return itemInfos;
-        }
-        return itemInfos.subList(0, itemInfos.size() - mIgnoreTaskbarIconCount);
     }
 
     public int getNumbersOfTaskbarIconsOverflowing() {
@@ -773,10 +992,8 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
             return;
         }
 
-        boolean hasAtLeastOneIcon = mHotseatIconsContainer == null
-                ? getChildCount() >= mNumStaticViews + 1
-                : getChildCount() - mNumStaticViews == 0
-                        && mHotseatIconsContainer.getChildCount() > 0;
+        boolean hasAtLeastOneIcon = getChildCount() >= mNumStaticViews + 1;
+
         if (hasAtLeastOneIcon) {
             // Static views with at least one app icon so add divider. For RTL, add it after the
             // icon that is at the expected index.
@@ -794,14 +1011,13 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         } else {
             return mIsRtl
                     ? getChildCount() - mNumStaticViews
-                    : mNumStaticViews - 1; // -1 to exclude mHotseatIconsContainer
+                    : mNumStaticViews;
         }
     }
 
-    /**
-     * Calculate how many icon we need to not show in Taskbar that are present in hotseat.
-     */
-    private int getIgnoreCountForTaskbarIcons(int recentsIcons, int hotseatIcons) {
+    /** Calculate how many icon we need to not show in Taskbar that are present in hotseat. */
+    private int getIgnoreCountForTaskbarIcons(
+            int recentsIcons, int hotseatIcons, int handoffSuggestionsIcons) {
         if (TaskbarPopupController.canPinAppsOverflow()) {
             return 0;
         }
@@ -809,12 +1025,22 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         // Add icon for all apps and divider line.
         int icons = 2;
 
-        int effectiveRecentIconsCount = ENABLE_TASKBAR_OVERFLOW.isTrue() ? Math.min(recentsIcons, 1)
-                : recentsIcons;
+        if (mShowRemoteAppsButton) {
+            icons += 1;
+        }
+
+        int effectiveRecentIconsCount =
+                ENABLE_TASKBAR_OVERFLOW.isTrue() && mActivityContext.isTaskbarShowingDesktopTasks()
+                        ? Math.min(recentsIcons, 1)
+                        : recentsIcons;
+
+        int effectiveIconsCount =
+                icons + effectiveRecentIconsCount + hotseatIcons + handoffSuggestionsIcons;
+
         return Math.min(
                 // Ensure at least one hotseat icon is left.
                 Math.max(hotseatIcons, 1) - 1,
-                Math.max(0, icons + effectiveRecentIconsCount + hotseatIcons - mMaxNumIcons));
+                Math.max(0, effectiveIconsCount - mMaxNumIcons));
     }
 
     private void updateHotseatItems(ItemInfo[] hotseatItemInfos, boolean forceUpdate) {
@@ -931,19 +1157,13 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
                 } else {
                     hotseatView = inflate(expectedLayoutResId);
                 }
-                LayoutParams lp = new TaskbarLayoutParams(mIconTouchSize, mIconTouchSize);
-                hotseatView.setPadding(mItemPadding, mItemPadding, mItemPadding, mItemPadding);
+                LayoutParams lp = new LayoutParams(mIconTouchSize, mIconTouchSize);
+                hotseatView.setPadding(mItemPadding.left, mItemPadding.top, mItemPadding.right,
+                        mItemPadding.bottom);
                 addView(hotseatView, mNextViewIndex, lp);
             } else if (hotseatView instanceof FolderIcon fi) {
                 fi.onItemsChanged(false);
                 fi.getFolder().reapplyItemInfo();
-            }
-
-            if (hotseatView.getLayoutParams() instanceof TaskbarLayoutParams tlp) {
-                tlp.bindInfo = new CellInfo(hotseatView,
-                        hotseatItemInfo.screenId, hotseatItemInfo.container,
-                        hotseatItemInfo.cellX, hotseatItemInfo.cellY,
-                        hotseatItemInfo.spanX, hotseatItemInfo.spanY);
             }
 
             // Apply the Hotseat ItemInfos, or hide the view if there is none for a given index.
@@ -1048,8 +1268,10 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
                     recentTasks.subList(startIndex, endIndex));
             if (mIsRtl) Collections.reverse(overflownRecents);
             mTaskbarRecentsOverflowView.setItems(
-                    overflownRecents.stream().map(
-                            t -> new TaskWrapper(mActivityContext, ((SingleTask) t))).toList());
+                    overflownRecents.stream()
+                            .filter(t -> t instanceof SingleTask)
+                            .map(t -> new TaskWrapper(mActivityContext, (SingleTask) t))
+                            .toList());
             overflownRecentsSet = new ArraySet<>(overflownRecents);
         } else {
             overflownRecentsSet = Collections.emptySet();
@@ -1067,7 +1289,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
             boolean isCollection = false;
             if (!(task instanceof SingleTask)) {
                 if (task.taskViewType == TaskViewType.DESKTOP) {
-                    expectedLayoutResId = -1;
+                    expectedLayoutResId = R.layout.taskbar_app_icon;
                 } else {
                     expectedLayoutResId = R.layout.app_pair_icon;
                 }
@@ -1120,9 +1342,12 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
                             this, st.toAppPairInfo(), DISPLAY_TASKBAR);
                     ((AppPairIcon) recentIcon).getTitleTextView().setContainerTextVisibility(false);
                     recentIcon.setTag(task);
+                } else if (task instanceof DesktopTask) {
+                    recentIcon = inflate(expectedLayoutResId);
                 }
-                LayoutParams lp = new TaskbarLayoutParams(mIconTouchSize, mIconTouchSize);
-                recentIcon.setPadding(mItemPadding, mItemPadding, mItemPadding, mItemPadding);
+                LayoutParams lp = new LayoutParams(mIconTouchSize, mIconTouchSize);
+                recentIcon.setPadding(mItemPadding.left, mItemPadding.top, mItemPadding.right,
+                        mItemPadding.bottom);
                 addView(recentIcon, mNextViewIndex, lp);
                 if (mPrevOverflowTasks.contains(task)) {
                     isFromOverflow = true;
@@ -1137,7 +1362,11 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
                             recentIcon, (SingleTask) task, indexOfIconInOverfow);
                     indexOfIconInOverfow = 0;
                 }
-                applyGroupTaskToBubbleTextView(btv, task);
+                if (task instanceof SingleTask st) {
+                    applySingleTaskToBubbleTextView(btv, st);
+                } else if (task instanceof DesktopTask dt) {
+                    applyDesktopTaskToBubbleTextView(btv, dt);
+                }
             }
             setClickAndLongClickListenersForIcon(recentIcon);
             setHoverListenerForIcon(recentIcon);
@@ -1168,6 +1397,21 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
     }
 
     private void updateHandoffSuggestions(List<HandoffSuggestion> handoffSuggestions) {
+        if (enableTaskbarIconContainer() && mTaskbarHandoffSuggestionContainer != null) {
+            if (!handoffSuggestions.isEmpty()) {
+                // Only add container if we haven't before.
+                if (mTaskbarHandoffSuggestionContainer.getParent() == null) {
+                    addView(mTaskbarHandoffSuggestionContainer);
+                }
+                mTaskbarHandoffSuggestionContainer.updateIcons(handoffSuggestions);
+            } else {
+                // Suggestions are empty remove the container.
+                removeView(mTaskbarHandoffSuggestionContainer);
+            }
+            return;
+        }
+
+        // Non-container based adding of handoff suggestions.
         Set<HandoffSuggestion> tasksToAdd = new HashSet<>(handoffSuggestions);
         while (isNextViewInSection(HandoffSuggestion.class)) {
             View view = getChildAt(mNextViewIndex);
@@ -1180,25 +1424,61 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         }
 
         for (HandoffSuggestion handoffSuggestion : tasksToAdd) {
-            View recentIcon = inflate(R.layout.taskbar_app_icon);
-            LayoutParams lp = new TaskbarLayoutParams(mIconTouchSize, mIconTouchSize);
-            recentIcon.setPadding(mItemPadding, mItemPadding, mItemPadding, mItemPadding);
+            View recentIcon = inflate(R.layout.taskbar_predicted_app_icon);
+            LayoutParams lp = new LayoutParams(mIconTouchSize, mIconTouchSize);
+            recentIcon.setPadding(mItemPadding.left, mItemPadding.top, mItemPadding.right,
+                    mItemPadding.bottom);
             addView(recentIcon, mNextViewIndex++, lp);
-            applyHandoffSuggestionToBubbleTextView((BubbleTextView) recentIcon, handoffSuggestion);
+            applyHandoffSuggestionToPredictedAppIcon(
+                (PredictedAppIcon) recentIcon, handoffSuggestion);
             setClickAndLongClickListenersForIcon(recentIcon);
         }
     }
 
-    public void applyHandoffSuggestionToBubbleTextView(
-        BubbleTextView bubbleTextView,
+    public void applyHandoffSuggestionToPredictedAppIcon(
+        PredictedAppIcon predictedAppIcon,
         HandoffSuggestion handoffSuggestion) {
 
         ItemInfoWithIcon itemInfoWithIcon = handoffSuggestion.getItemInfoWithIcon();
         if (itemInfoWithIcon != null) {
-            bubbleTextView.applyFromItemInfoWithIcon(itemInfoWithIcon);
+            predictedAppIcon.applyFromItemInfoWithIcon(itemInfoWithIcon);
         }
 
-        bubbleTextView.setTag(handoffSuggestion);
+        predictedAppIcon.setTag(handoffSuggestion);
+    }
+
+    void setRemoteAppsButtonShown(boolean show) {
+        if (!enableTaskbarRemoteApps() || mRemoteAppsButtonContainer == null) {
+            return;
+        }
+
+        if (mShowRemoteAppsButton == show) {
+            return;
+        }
+
+        mShowRemoteAppsButton = show;
+
+        if (mNumStaticViews == 0 && !enableTaskbarIconContainer()) {
+            // Wait for initial layout to add the icon in addStaticViews().
+            return;
+        }
+
+        if (enableTaskbarIconContainer()) {
+            addRemoteAppsButtonContainer();
+            return;
+        }
+
+        if (show) {
+            int index = indexOfChild(mAllAppsButtonContainer);
+            if (index != -1) {
+                int indexToAdd = mIsRtl ? index : index + 1;
+                addView(mRemoteAppsButtonContainer, indexToAdd);
+                mNumStaticViews++;
+            }
+        } else {
+            removeView(mRemoteAppsButtonContainer);
+            mNumStaticViews--;
+        }
     }
 
     private void animateToOverflowOnOverlay(View icon, int indexOfIconInOverfow) {
@@ -1212,7 +1492,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         }
 
         BubbleTextView ghostIcon = createGhostIcon(
-                (GroupTask) icon.getTag(), icon.getX(), icon.getY(), 1.0f);
+                (SingleTask) icon.getTag(), icon.getX(), icon.getY(), 1.0f);
 
         // Add a PreDrawListener to the target view to ensure the animation will not run
         // until the overflow view layout is ready.
@@ -1289,10 +1569,11 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
                 });
     }
 
-    private BubbleTextView createGhostIcon(GroupTask task, float x, float y, float scale) {
+    private BubbleTextView createGhostIcon(SingleTask task, float x, float y, float scale) {
         BubbleTextView ghostIcon = (BubbleTextView) inflate(R.layout.taskbar_app_icon);
-        ghostIcon.setPadding(mItemPadding, mItemPadding, mItemPadding, mItemPadding);
-        applyGroupTaskToBubbleTextView(ghostIcon, task);
+        ghostIcon.setPadding(mItemPadding.left, mItemPadding.top, mItemPadding.right,
+                mItemPadding.bottom);
+        applySingleTaskToBubbleTextView(ghostIcon, task);
         ghostIcon.measure(
                 MeasureSpec.makeMeasureSpec(mIconTouchSize, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(mIconTouchSize, MeasureSpec.EXACTLY));
@@ -1338,27 +1619,31 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         final int itemCount = parent.getChildCount();
         for (int itemIdx = 0; itemIdx < itemCount; itemIdx++) {
             View item = parent.getChildAt(itemIdx);
-            if (item instanceof TaskbarPinnedAppIconContainer tic) {
-                mapOverItems(tic, op);
+            if (item instanceof TaskbarContainer container && container.isGroupIconContainer()) {
+                mapOverItems((ViewGroup) container, op);
             }
-            if (item.getTag() instanceof ItemInfo itemInfo && op.evaluate(itemInfo, item)) {
-                return item;
+            if (item.getTag() instanceof ItemInfo itemInfo) {
+                // Evaluate may compare the item info to the original item info associated with the
+                // view (e.g. when item in model are updated, evaluate reapplies the new item state
+                // to the view if item info is in the "updated" set) - for those comparisons to
+                // pass in the original item for TaskItemInfos.
+                ItemInfo toEvaluate = itemInfo instanceof TaskItemInfo taskInfo
+                        ? taskInfo.getItemInfo() : itemInfo;
+                if (op.evaluate(toEvaluate, item)) {
+                    return item;
+                }
             }
         }
         return null;
     }
 
     /** Binds the SingleTask to the BubbleTextView to be ready to present to the user. */
-    public void applyGroupTaskToBubbleTextView(BubbleTextView btv, GroupTask groupTask) {
-        if (!(groupTask instanceof SingleTask singleTask)) {
-            return;
-        }
-        traceBegin(TRACE_TAG_APP, "TaskbarView#applyGroupTaskToBubbleTextView");
-
+    public void applySingleTaskToBubbleTextView(BubbleTextView btv, SingleTask singleTask) {
+        traceBegin(TRACE_TAG_APP, "TaskbarView#applySingleTaskToBubbleTextView");
         Task task = singleTask.getTask();
         // TODO(b/344038728): use FastBitmapDrawable instead of Drawable, to get disabled state
         //  while dragging.
-        BitmapInfo bitmapInfo = groupTask.getBitmapInfos().get(0);
+        BitmapInfo bitmapInfo = singleTask.getBitmapInfos().get(0);
         ThemeManager themeManager = ThemeManager.INSTANCE.get(mActivityContext);
         @DrawableCreationFlags int creationFlags =
                 themeManager.isIconThemeEnabled() ? FLAG_THEMED : 0;
@@ -1368,8 +1653,33 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
                 .map(bi -> bi.newIcon(mActivityContext, creationFlags, iconShape))
                 .orElse(null);
 
+        if (taskIcon instanceof FastBitmapDrawable fbd) {
+            fbd.setHoverScaleEnabledForDisplay(false);
+        }
         btv.applyIconAndLabel(taskIcon, task.title, task.titleDescription);
         btv.setTag(singleTask);
+        traceEnd(TRACE_TAG_APP);
+    }
+
+    /** Binds the DesktopTask to the BubbleTextView to be ready to present to the user. */
+    public void applyDesktopTaskToBubbleTextView(BubbleTextView btv, DesktopTask desktopTask) {
+        traceBegin(TRACE_TAG_APP, "TaskbarView#applyDesktopTaskToBubbleTextView");
+        ThemeManager themeManager = ThemeManager.INSTANCE.get(mActivityContext);
+        final Drawable taskIcon = Optional.ofNullable(desktopTask.getIcon())
+                .map(bi -> bi.newIcon(
+                        mActivityContext,
+                        /* creationFlags= */ 0,
+                        enableLauncherIconShapes()
+                                ? themeManager.getIconShapeData().getValue()
+                                : null))
+                .orElse(null);
+
+        String label = mActivityContext.getString(R.string.recent_task_desktop);
+        if (taskIcon instanceof FastBitmapDrawable fbd) {
+            fbd.setHoverScaleEnabledForDisplay(false);
+        }
+        btv.applyIconAndLabel(taskIcon, label, label);
+        btv.setTag(desktopTask);
         traceEnd(TRACE_TAG_APP);
     }
 
@@ -1379,6 +1689,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
     public void setClickAndLongClickListenersForIcon(View icon) {
         icon.setOnClickListener(mIconClickListener);
         icon.setOnLongClickListener(mIconLongClickListener);
+        setFocusListenerForIcon(icon);
         if (enableCursorDrivenWorkflows()) {
             if (icon instanceof CustomTouchDelegate customTouchDelegate) {
                 customTouchDelegate.setCustomActionsListener(
@@ -1388,8 +1699,10 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
             // Add right-click support to btv icons.
             icon.setOnTouchListener((v, event) -> {
                 if (event.isFromSource(InputDevice.SOURCE_MOUSE)
-                        && (event.getButtonState() & MotionEvent.BUTTON_SECONDARY) != 0
-                        && (v instanceof BubbleTextView || v instanceof FolderIcon)) {
+                        && (event.getButtonState() & BUTTON_SECONDARY) != 0
+                        && (v instanceof BubbleTextView || v instanceof FolderIcon)
+                        && !mActivityContext.getInteractionPolicyController()
+                                .getDisallowRightClick()) {
                     mActivityContext.showPopupMenuForIcon(v);
                     return true;
                 }
@@ -1408,6 +1721,12 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         }
         icon.setOnHoverListener(mControllerCallbacks.getIconOnHoverListener(icon));
         icon.setTag(R.id.taskbar_icon_has_hover_listener, true);
+    }
+
+    private void setFocusListenerForIcon(View icon) {
+        if (!enableFocusRings()) return;
+        // Register focus listener to draw the focus ring when this icon gets focused.
+        icon.setOnFocusChangeListener(mActivityContext.getDragLayer().getFocusIndicatorHelper());
     }
 
     /** Updates taskbar icons accordingly to the new bubble bar location. */
@@ -1532,16 +1851,26 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
                 int iconStart = iconEnd - mAllAppsButtonContainer.getSpaceNeeded();
                 child.layout(iconStart, mIconLayoutBounds.top, iconEnd, mIconLayoutBounds.bottom);
                 iconEnd = iconStart - mItemMarginLeftRight;
-            } else if (child == mTaskbarDividerContainer) {
-                iconEnd += mItemMarginLeftRight;
-                int iconStart = iconEnd - mTaskbarDividerContainer.getSpaceNeeded();
-                child.layout(iconStart, mIconLayoutBounds.top, iconEnd, mIconLayoutBounds.bottom);
-                iconEnd = iconStart + mItemMarginLeftRight;
-            } else if (child instanceof TaskbarPinnedAppIconContainer tic) {
+            } else if (child == mRemoteAppsButtonContainer) {
                 iconEnd -= mItemMarginLeftRight;
-                int iconStart = iconEnd - tic.getSpaceNeeded();
+                int iconStart = iconEnd - mRemoteAppsButtonContainer.getSpaceNeeded();
                 child.layout(iconStart, mIconLayoutBounds.top, iconEnd, mIconLayoutBounds.bottom);
                 iconEnd = iconStart - mItemMarginLeftRight;
+            } else if (child instanceof TaskbarDividerContainer tdc) {
+                iconEnd += mItemMarginLeftRight;
+                int iconStart = iconEnd - tdc.getSpaceNeeded();
+                child.layout(iconStart, mIconLayoutBounds.top, iconEnd, mIconLayoutBounds.bottom);
+                iconEnd = iconStart + mItemMarginLeftRight;
+            } else if (child instanceof TaskbarContainer tic && tic.isGroupIconContainer()) {
+                if (tic.getShownItemCount() > 0) {
+                    iconEnd -= mItemMarginLeftRight;
+                    int iconStart = iconEnd - tic.getSpaceNeeded();
+                    child.layout(
+                            iconStart, mIconLayoutBounds.top, iconEnd, mIconLayoutBounds.bottom);
+                    iconEnd = iconStart - mItemMarginLeftRight;
+                } else {
+                    child.layout(iconEnd, mIconLayoutBounds.top, iconEnd, mIconLayoutBounds.bottom);
+                }
             } else {
                 iconEnd -= mItemMarginLeftRight;
                 int iconStart = iconEnd - mIconTouchSize;
@@ -1567,6 +1896,8 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
             mIconLayoutBounds.right = center + distanceFromCenter;
             mIconLayoutBounds.left = center - distanceFromCenter;
         }
+
+        mControllerCallbacks.onPostLayoutChildren();
 
         if (!sTmpRect.equals(mIconLayoutBounds)) {
             mControllerCallbacks.notifyIconLayoutBoundsChanged();
@@ -1629,37 +1960,51 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
     public int getTotalNumberOfIcons() {
         int numContainers = 0;
         int numIconsInContainers = 0;
+        int numInvisibleChild = 0;
         for (int i = getChildCount() - 1; i >= 0; --i) {
-            if (getChildAt(i) instanceof TaskbarPinnedAppIconContainer tic) {
+            if (getChildAt(i) instanceof TaskbarContainer container
+                    && container.isGroupIconContainer()) {
+                ViewGroup tic = (ViewGroup) getChildAt(i);
                 numContainers++;
                 numIconsInContainers += tic.getChildCount();
+            }
+            if (getChildAt(i).getVisibility() == GONE) {
+                numInvisibleChild++;
             }
         }
 
         int count = getChildCount()
                 - numContainers
+                - numInvisibleChild
                 + numIconsInContainers;
-        if (mActivityContext.getDeviceProfile().getHotseatProfile().isQsbInline()) {
+        if (indexOfChild(mQsb) >= 0) {
             count--; // Exclude QSB
         }
         // count can be negative if views aren't added
         return Math.max(0, count);
     }
+
     /**
      * Returns the space used by the icons.
      */
     private int getIconLayoutWidth() {
-        return getIconLayoutWidth(getNumberOfVisibleIcons());
-    }
-
-    /**
-     * Return the space needed based on the number of taskbar icons supplied vs existing children.
-     */
-    private int getIconLayoutWidth(int expectedNumberOfTaskbarIcons) {
+        // Determine total taskbar content width by summing the width and margins of all
+        // visible icons. getNumberOfVisibleIcons() is guaranteed to return 0 or greater.
+        final int visibleIconCount = getNumberOfVisibleIcons();
         int iconLayoutBoundsWidth =
-                expectedNumberOfTaskbarIcons * (mItemMarginLeftRight * 2 + mIconTouchSize);
+                visibleIconCount * (mItemMarginLeftRight * 2 + mIconTouchSize);
 
-        if (expectedNumberOfTaskbarIcons > 1) {
+        // Checking for != View.GONE is correct here as INVISIBLE views still impact layout size.
+        // The All Apps button is likely always visible or gone, but this is a good defensive check.
+        if (mAllAppsButtonContainer.getVisibility() != View.GONE) {
+            // The All Apps button may have a different width/spacing than a standard icon.
+            // We remove the generic icon size assumed in the initial calculation and add
+            // the actual space required by the All Apps button container.
+            iconLayoutBoundsWidth = iconLayoutBoundsWidth - mIconTouchSize
+                    + mAllAppsButtonContainer.getSpaceNeeded();
+        }
+
+        if (visibleIconCount > 1) {
             // We are removing 4 * mItemMarginLeftRight as there should be no space between
             // All Apps icon, divider icon, and first app icon in taskbar
             iconLayoutBoundsWidth -= mItemMarginLeftRight * 4;
@@ -1670,6 +2015,11 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         iconLayoutBoundsWidth -= mAllAppsButtonTranslationOffset;
 
         return iconLayoutBoundsWidth;
+    }
+
+    @VisibleForTesting
+    int getItemMarginLeftRight() {
+        return mItemMarginLeftRight;
     }
 
     /** Returns the number of visible icons in the taskbar. **/
@@ -1688,6 +2038,37 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
     }
 
     /**
+     * Return all the container that taskbar hosts when taskbar icon container is enabled.
+     */
+    public List<TaskbarContainer> getTaskbarIconContainers() {
+        final List<TaskbarContainer> containers = new ArrayList<>();
+        if (!enableTaskbarIconContainer()) return containers;
+        for (int i = 0; i < getChildCount(); i++) {
+            if (getChildAt(i) instanceof TaskbarContainer container
+                    && getChildAt(i).getVisibility() != GONE) {
+                containers.add(container);
+            }
+        }
+        return containers;
+    }
+
+    /**
+     * Returns all group icon containers created by TaskbarView.
+     */
+    public List<TaskbarContainer> getGroupIconContainers() {
+        final List<TaskbarContainer> containers = new ArrayList<>();
+        if (!enableTaskbarIconContainer()) return containers;
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child instanceof TaskbarContainer container
+                    && container.isGroupIconContainer()) {
+                containers.add(container);
+            }
+        }
+        return containers;
+    }
+
+    /**
      * Returns the app icons currently shown in the taskbar. The returned list does not include qsb,
      * but it includes all apps button and icon divider views.
      */
@@ -1700,8 +2081,10 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         View[] icons = new View[totalCount];
         int insertionPoint = 0;
         for (int i = 0; i < count; i++) {
-            if (getChildAt(i) == mQsb) continue;
-            if (getChildAt(i) instanceof TaskbarPinnedAppIconContainer tic) {
+            if (getChildAt(i) == mQsb || getChildAt(i).getVisibility() == GONE) continue;
+            if (getChildAt(i) instanceof TaskbarContainer container
+                    && container.isGroupIconContainer()) {
+                ViewGroup tic = (ViewGroup) getChildAt(i);
                 int ticCount = tic.getChildCount();
                 if (mIsRtl) {
                     for (int j = ticCount - 1; j >= 0; j--) {
@@ -1758,11 +2141,27 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
     }
 
     /**
-     * Returns the taskbar divider in the taskbar.
+     * Returns the remote apps button in the taskbar.
      */
     @Nullable
+    public TaskbarRemoteAppsButtonContainer getRemoteAppsButtonContainer() {
+        return mRemoteAppsButtonContainer;
+    }
+
+    /**
+     * Returns the taskbar divider in the taskbar.
+     */
     public TaskbarDividerContainer getTaskbarDividerViewContainer() {
         return mTaskbarDividerContainer;
+    }
+
+    public TaskbarDividerContainer getTaskbarRecentsDividerViewContainer() {
+        return mTaskbarRecentsDividerContainer;
+    }
+
+    public TaskbarDividerContainer getVisibleTaskbarDividerViewContainer() {
+        return mTaskbarDividerContainer.getVisibility() == VISIBLE ? mTaskbarDividerContainer
+                : mTaskbarRecentsDividerContainer;
     }
 
     /**
@@ -1770,6 +2169,9 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
      */
     @Nullable
     public TaskbarOverflowView getTaskbarRecentsOverflowView() {
+        if (mRecentsAppIconContainer != null) {
+            return mRecentsAppIconContainer.getOverflowView();
+        }
         return mTaskbarRecentsOverflowView;
     }
 
@@ -1790,6 +2192,14 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
     @Nullable
     public TaskbarPinnedAppIconContainer getTaskbarHotseatIconsContainer() {
         return mHotseatIconsContainer;
+    }
+
+    /**
+     * Returns the taskbar recents apps container view.
+     */
+    @Nullable
+    public TaskbarRecentsAppsIconContainer getRecentsAppIconContainer() {
+        return mRecentsAppIconContainer;
     }
 
     /**
@@ -1881,21 +2291,6 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
     }
 
     @Override
-    protected ViewGroup.LayoutParams generateLayoutParams(ViewGroup.LayoutParams lp) {
-        return new TaskbarLayoutParams(lp);
-    }
-
-    @Override
-    public LayoutParams generateLayoutParams(AttributeSet attrs) {
-        return new TaskbarLayoutParams(getContext(), attrs);
-    }
-
-    @Override
-    protected boolean checkLayoutParams(ViewGroup.LayoutParams p) {
-        return p instanceof TaskbarLayoutParams;
-    }
-
-    @Override
     public void reserveDropSlotForDragLocation(int x) {
         mDragDelegate.reserveDropSlotForDragLocation(x);
     }
@@ -1938,13 +2333,6 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
 
     @Override
     public int getPinIndex(int startingIndex) {
-        // RTL in HotseatIconsContainer has different logic so the index starts from right to left.
-        if (mIsRtl && mHotseatIconsContainer != null
-                && mDragDelegate.getPinIndex(startingIndex) != -1) {
-            return mHotseatIconsContainer.getVisibleChildCount()
-                    - mDragDelegate.getPinIndex(startingIndex) - 1;
-        }
-
         return mDragDelegate.getPinIndex(startingIndex);
     }
 
@@ -2024,22 +2412,5 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
             return mHotseatIconsContainer.updateForDroppedItem(item);
         }
         return mDragDelegate.updateForDroppedItem(item);
-    }
-
-    public static class TaskbarLayoutParams extends FrameLayout.LayoutParams {
-
-        @Nullable public CellInfo bindInfo;
-
-        public TaskbarLayoutParams(Context context, AttributeSet attrs) {
-            super(context, attrs);
-        }
-
-        public TaskbarLayoutParams(ViewGroup.LayoutParams source) {
-            super(source);
-        }
-
-        public TaskbarLayoutParams(int width, int height) {
-            super(width, height);
-        }
     }
 }

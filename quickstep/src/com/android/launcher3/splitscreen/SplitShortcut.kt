@@ -16,77 +16,94 @@
 
 package com.android.launcher3.splitscreen
 
-import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.Drawable
-import android.util.Log
 import android.view.View
 import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.model.data.ItemInfoWithIcon
 import com.android.launcher3.model.data.WorkspaceItemInfo
-import com.android.launcher3.popup.QuickstepSystemShortcut
+import com.android.launcher3.popup.PopupCategory
+import com.android.launcher3.popup.PopupData
+import com.android.launcher3.popup.PopupDataMapper
 import com.android.launcher3.popup.SystemShortcut
 import com.android.launcher3.util.SplitConfigurationOptions
-import com.android.launcher3.util.SplitConfigurationOptions.SplitPositionOption
 import com.android.launcher3.util.SplitConfigurationOptions.SplitSelectSource
 import com.android.launcher3.views.ActivityContext
+import javax.inject.Inject
 
-/**
- * Shortcut to allow starting split. Default interaction for [onClick] is to launch split selection
- * mode
- */
-abstract class SplitShortcut<T>(
-    iconResId: Int,
-    labelResId: Int,
-    target: T,
-    itemInfo: ItemInfo?,
-    originalView: View?,
-    protected val position: SplitPositionOption,
-) : SystemShortcut<T>(iconResId, labelResId, target, itemInfo, originalView) where
-T : Context?,
-T : ActivityContext? {
-    private val TAG = "SplitShortcut"
+/** Shortcut to allow starting split. */
+class SplitShortcut @Inject constructor(private val activity: ActivityContext) : PopupDataMapper {
 
-    // Initiate splitscreen from the Home screen or Home All Apps
-    protected val splitSelectSource: SplitSelectSource?
-        get() {
-            // Initiate splitscreen from the Home screen or Home All Apps
-            val intent: Intent
-            val drawable: Drawable
-            when (mItemInfo) {
-                is WorkspaceItemInfo -> {
-                    val workspaceItemInfo = mItemInfo
-                    drawable = workspaceItemInfo.newIcon(mOriginalView.context)
-                    intent = workspaceItemInfo.intent
-                }
-                is com.android.launcher3.model.data.AppInfo -> {
-                    val appInfo = mItemInfo
-                    drawable = appInfo.newIcon(mOriginalView.context)
-                    intent = appInfo.intent
-                }
-                else -> {
-                    Log.e(TAG, "unknown item type")
-                    return null
+    override fun getPopupDataByItemInfo(itemInfo: ItemInfo): List<PopupData>? {
+        val parsedInfo = resolveParsedItemInfo(itemInfo) ?: return null
+        val position = activity.supportedSplitPosition ?: return null
+
+        return listOf(
+            PopupData(
+                iconResId = position.iconResId,
+                labelResId = position.textResId,
+                category = PopupCategory.SYSTEM_SHORTCUT,
+                type = "split_screen",
+                popupAction = { _, _, view ->
+                    activity.startSplitSelection(
+                        SplitSelectSource(
+                            view,
+                            parsedInfo.iconProvider.newIcon(activity.asContext()),
+                            parsedInfo.intent,
+                            position,
+                            itemInfo,
+                            SplitConfigurationOptions.getLogEventForPosition(position.stagePosition),
+                        )
+                    )
+                },
+            )
+        )
+    }
+
+    private data class ParsedItemInfo(val intent: Intent, val iconProvider: ItemInfoWithIcon)
+
+    companion object {
+
+        private fun resolveParsedItemInfo(itemInfo: ItemInfo): ParsedItemInfo? =
+            when (itemInfo) {
+                is WorkspaceItemInfo -> ParsedItemInfo(itemInfo.intent, itemInfo)
+                is com.android.launcher3.model.data.AppInfo ->
+                    ParsedItemInfo(itemInfo.intent, itemInfo)
+                else -> null
+            }
+
+        @JvmField
+        val SHORTCUT_FACTORY: SystemShortcut.Factory<ActivityContext> =
+            SystemShortcut.Factory { activity, item, view ->
+                val parsedInfo = resolveParsedItemInfo(item) ?: return@Factory null
+                val position = activity.supportedSplitPosition ?: return@Factory null
+                object :
+                    SystemShortcut<ActivityContext>(
+                        position.iconResId,
+                        position.textResId,
+                        activity,
+                        item,
+                        view,
+                    ) {
+
+                    override fun onClick(v: View?) {
+                        activity.startSplitSelection(
+                            SplitSelectSource(
+                                mOriginalView,
+                                parsedInfo.iconProvider.newIcon(activity.asContext()),
+                                parsedInfo.intent,
+                                position,
+                                mItemInfo,
+                                SplitConfigurationOptions.getLogEventForPosition(
+                                    position.stagePosition
+                                ),
+                            )
+                        )
+                    }
                 }
             }
-            val splitEvent =
-                SplitConfigurationOptions.getLogEventForPosition(position.stagePosition)
-            return SplitSelectSource(
-                mOriginalView,
-                drawable,
-                intent,
-                position,
-                mItemInfo,
-                splitEvent,
-            )
-        }
 
-    /** Starts split selection on the provided [mTarget] */
-    override fun onClick(view: View?) {
-        val splitSelectSource = splitSelectSource
-        if (splitSelectSource == null) {
-            Log.w(QuickstepSystemShortcut.TAG, "no split selection source")
-            return
-        }
-        mTarget!!.startSplitSelection(splitSelectSource)
+        @JvmStatic
+        fun <T : ActivityContext> getShortcutFactory(): SystemShortcut.Factory<T> =
+            SHORTCUT_FACTORY as SystemShortcut.Factory<T>
     }
 }

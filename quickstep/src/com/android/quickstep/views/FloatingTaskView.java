@@ -18,12 +18,14 @@ package com.android.quickstep.views;
 import static com.android.app.animation.Interpolators.LINEAR;
 import static com.android.app.animation.Interpolators.clampToProgress;
 import static com.android.launcher3.AbstractFloatingView.TYPE_TASK_MENU;
+import static com.android.quickstep.util.RadiusUtils.get8FloatRadii;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
@@ -47,6 +49,7 @@ import com.android.quickstep.orientation.RecentsPagedOrientationHandler;
 import com.android.quickstep.split.SplitAnimationTimings;
 import com.android.quickstep.util.AnimUtils;
 import com.android.quickstep.util.MultiValueUpdateListener;
+import com.android.quickstep.util.SplitCornerRadiusUtil;
 import com.android.quickstep.util.TaskCornerRadius;
 import com.android.systemui.shared.system.QuickStepContract;
 
@@ -96,6 +99,8 @@ public class FloatingTaskView extends FrameLayout {
     private RecentsPagedOrientationHandler mOrientationHandler;
     @SplitConfigurationOptions.StagePosition
     private int mStagePosition;
+    private boolean mIsTopLeft;
+    private boolean mIsLeftRightSplit;
     private final Rect mTmpRect = new Rect();
 
     public FloatingTaskView(Context context) {
@@ -211,7 +216,8 @@ public class FloatingTaskView extends FrameLayout {
         float scaleX = bounds.width() / lp.width;
         float scaleY = bounds.height() / lp.height;
 
-        mFullscreenParams.updateParams(bounds, progress, scaleX, scaleY);
+        mFullscreenParams.updateParams(
+                bounds, progress, scaleX, scaleY, mIsLeftRightSplit, mIsTopLeft);
 
         setTranslationX(dX);
         setTranslationY(dY);
@@ -303,6 +309,13 @@ public class FloatingTaskView extends FrameLayout {
         SplitOverlayProperties prop = new SplitOverlayProperties(endBounds,
                 startingBounds, dragLayerBounds[0], dragLayerBounds[1]);
 
+        mIsLeftRightSplit = endBounds.width() < endBounds.height();
+        if (mIsLeftRightSplit) {
+            mIsTopLeft = endBounds.left < dragLayer.getWidth() / 2;
+        } else {
+            mIsTopLeft = endBounds.top < dragLayer.getHeight() / 2;
+        }
+
         ValueAnimator transitionAnimator = ValueAnimator.ofFloat(0, 1);
         animation.add(transitionAnimator);
         RectF floatingTaskViewBounds = new RectF();
@@ -349,6 +362,10 @@ public class FloatingTaskView extends FrameLayout {
                     clampToProgress(timings.getStagedRectScaleYInterpolator(),
                     timings.getStagedRectSlideStartOffset(),
                     timings.getStagedRectSlideEndOffset()));
+            final FloatProp mRadiusProgress = new FloatProp(0f, 1f,
+                    clampToProgress(LINEAR,
+                            timings.getStagedRectSlideStartOffset(),
+                            timings.getStagedRectSlideEndOffset()));
             @Override
             public void onUpdate(float percent, boolean initOnly) {
                 // Calculate the icon position.
@@ -357,7 +374,7 @@ public class FloatingTaskView extends FrameLayout {
                 Utilities.scaleRectFAboutCenter(floatingTaskViewBounds, mTaskViewScaleX.value,
                         mTaskViewScaleY.value);
 
-                update(floatingTaskViewBounds, percent);
+                update(floatingTaskViewBounds, mRadiusProgress.value);
             }
         };
 
@@ -383,10 +400,7 @@ public class FloatingTaskView extends FrameLayout {
             return;
         }
 
-        canvas.drawRoundRect(0, 0, getMeasuredWidth(), getMeasuredHeight(),
-                mFullscreenParams.mCurrentDrawnCornerRadius / mFullscreenParams.mScaleX,
-                mFullscreenParams.mCurrentDrawnCornerRadius / mFullscreenParams.mScaleY,
-                paint);
+        canvas.drawPath(mFullscreenParams.mPath, paint);
     }
 
     /**
@@ -448,25 +462,70 @@ public class FloatingTaskView extends FrameLayout {
 
         private final float mCornerRadius;
         private final float mWindowCornerRadius;
+        private final float mDividerRadius;
         public boolean mIsStagedTask;
         public final RectF mBounds = new RectF();
-        public float mCurrentDrawnCornerRadius;
+        public float[] mRadii = new float[8];
+        public final Path mPath = new Path();
         public float mScaleX = 1;
         public float mScaleY = 1;
 
         public FullscreenDrawParams(Context context) {
             mCornerRadius = TaskCornerRadius.get(context);
             mWindowCornerRadius = QuickStepContract.getWindowCornerRadius(context);
+            mDividerRadius = SplitCornerRadiusUtil.INSTANCE.getDividerInnerCornerRadius(context);
 
-            mCurrentDrawnCornerRadius = mCornerRadius;
+            updateRadii(mCornerRadius);
         }
 
-        public void updateParams(RectF bounds, float progress, float scaleX, float scaleY) {
+        /**
+         * Updates the drawing parameters for the fullscreen view, calculating corner radii
+         * and path based on split configuration and progress.
+         *
+         * @param bounds The target bounds for the view.
+         * @param progress The animation progress from 0 to 1.
+         * @param scaleX The current X scale of the view.
+         * @param scaleY The current Y scale of the view.
+         * @param isLeftRightSplit Whether the split is horizontal (left-right).
+         * @param isTopLeft Whether this task is the top or left task in the split.
+         */
+        public void updateParams(RectF bounds, float progress, float scaleX, float scaleY,
+                boolean isLeftRightSplit, boolean isTopLeft) {
             mBounds.set(bounds);
             mScaleX = scaleX;
             mScaleY = scaleY;
-            mCurrentDrawnCornerRadius = mIsStagedTask ? mWindowCornerRadius :
+
+            float outerRadius = mIsStagedTask ? mWindowCornerRadius :
                     Utilities.mapRange(progress, mCornerRadius, mWindowCornerRadius);
+
+            float innerRadius = mIsStagedTask
+                    ? Utilities.mapRange(progress, mWindowCornerRadius, mDividerRadius) :
+                    Utilities.mapRange(progress, mCornerRadius, mDividerRadius);
+
+            float[] cornerRadii = SplitCornerRadiusUtil.INSTANCE.getSplitCornerRadii(
+                    isLeftRightSplit, isTopLeft, outerRadius, innerRadius);
+            mRadii = get8FloatRadii(
+                    cornerRadii,
+                    1f /* scaleX */,
+                    1f /* scaleY */,
+                    0f /* offsetX */,
+                    0f /* offsetY */);
+
+            float width = bounds.width() / scaleX;
+            float height = bounds.height() / scaleY;
+
+            mPath.reset();
+            float[] scaledRadii = new float[8];
+            for (int i = 0; i < 8; i++) {
+                scaledRadii[i] = mRadii[i] / (i % 2 == 0 ? scaleX : scaleY);
+            }
+            mPath.addRoundRect(new RectF(0, 0, width, height), scaledRadii, Path.Direction.CW);
+        }
+
+        private void updateRadii(float radius) {
+            for (int i = 0; i < 8; i++) {
+                mRadii[i] = radius;
+            }
         }
 
         public void setIsStagedTask(boolean isStagedTask) {

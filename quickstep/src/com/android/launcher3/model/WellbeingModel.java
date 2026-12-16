@@ -38,6 +38,7 @@ import android.util.Log;
 import android.view.View;
 
 import androidx.annotation.MainThread;
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
 
@@ -162,10 +163,8 @@ public final class WellbeingModel implements SafeCloseable {
         updateAllPackages();
     }
 
-    @MainThread
-    private SystemShortcut getShortcutForApp(String packageName, int userId,
-            Context context, ItemInfo info, View originalView) {
-        Preconditions.assertUIThread();
+    /** Returns the remote action to pause an app if it is available */
+    public RemoteAction getActionForApp(String packageName, int userId) {
         // Work profile apps are not recognized by digital wellbeing.
         if (userId != UserHandle.myUserId()) {
             if (DEBUG) Log.w(TAG, "getShortcutForApp [" + packageName + "]: not current user");
@@ -174,18 +173,25 @@ public final class WellbeingModel implements SafeCloseable {
 
         synchronized (mModelLock) {
             String actionId = mPackageToActionId.get(packageName);
-            final RemoteAction action = actionId != null ? mActionIdMap.get(actionId) : null;
-            if (action == null) {
-                if (DEBUG) Log.w(TAG, "getShortcutForApp [" + packageName + "]: no action");
-                return null;
-            }
-            if (DEBUG) {
-                Log.w(TAG,
-                        "getShortcutForApp [" + packageName + "]: action: '" + action.getTitle()
-                                + "'");
-            }
-            return new RemoteActionShortcut(action, context, info, originalView);
+            return actionId != null ? mActionIdMap.get(actionId) : null;
         }
+    }
+
+    @MainThread
+    private <T extends ActivityContext> SystemShortcut<T> getShortcutForApp(String packageName,
+            int userId, T context, ItemInfo info, View originalView) {
+        Preconditions.assertUIThread();
+        final RemoteAction action = getActionForApp(packageName, userId);
+        if (action == null) {
+            if (DEBUG) Log.w(TAG, "getShortcutForApp [" + packageName + "]: no action");
+            return null;
+        }
+        if (DEBUG) {
+            Log.w(TAG,
+                    "getShortcutForApp [" + packageName + "]: action: '" + action.getTitle()
+                            + "'");
+        }
+        return new RemoteActionShortcut<>(action, context, info, originalView);
     }
 
     private Uri.Builder apiBuilder() {
@@ -316,16 +322,26 @@ public final class WellbeingModel implements SafeCloseable {
 
     /**
      * Shortcut factory for generating wellbeing action
+     *
+     * @param <T> type of ActivityContext
      */
-    public static final SystemShortcut.Factory<ActivityContext> SHORTCUT_FACTORY =
-            (context, info, originalView) -> (info.getTargetComponent() == null)
+    public static class WellbeingShortcutFactory<T extends ActivityContext>
+            implements SystemShortcut.Factory<T> {
+        @Override
+        public SystemShortcut<T> getShortcut(T context, ItemInfo info, @NonNull View originalView) {
+            return (info.getTargetComponent() == null)
                     ? null
                     : INSTANCE.get(originalView.getContext()).getShortcutForApp(
                             info.getTargetComponent().getPackageName(),
                             info.user.getIdentifier(),
-                            ActivityContext.lookupContext(originalView.getContext()),
+                            context,
                             info,
                             originalView);
+        }
+    }
+
+    public static final SystemShortcut.Factory<ActivityContext> SHORTCUT_FACTORY =
+            new WellbeingShortcutFactory<>();
 
     /** Returns the content-provider authority for the wellbeing API */
     public static String getApiAuthority(String wellbeingPkg) {

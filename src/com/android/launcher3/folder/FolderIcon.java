@@ -31,6 +31,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
@@ -45,6 +46,7 @@ import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
 import com.android.app.animation.Interpolators;
 import com.android.launcher3.Alarm;
@@ -69,6 +71,7 @@ import com.android.launcher3.dragndrop.BaseItemDragListener;
 import com.android.launcher3.dragndrop.DragLayer;
 import com.android.launcher3.dragndrop.DragView;
 import com.android.launcher3.dragndrop.DraggableView;
+import com.android.launcher3.dragndrop.SystemDragItemInfo;
 import com.android.launcher3.graphics.ThemeManager;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils;
 import com.android.launcher3.icons.DotRenderer;
@@ -85,7 +88,6 @@ import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.popup.IconViewController;
 import com.android.launcher3.popup.Poppable;
 import com.android.launcher3.popup.PoppableType;
-import com.android.launcher3.touch.CustomActionsListener;
 import com.android.launcher3.touch.CustomEventsTouchHandler;
 import com.android.launcher3.touch.CustomTouchDelegate;
 import com.android.launcher3.touch.WorkspaceItemCustomActionsListener;
@@ -99,6 +101,7 @@ import com.android.launcher3.widget.PendingAddShortcutInfo;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Predicate;
 
 /**
@@ -186,8 +189,15 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         }, this::shouldIgnoreTouchDown);
         mPreviewLayoutRule = new ClippedFolderIconLayoutRule();
         mPreviewItemManager = new PreviewItemManager(this);
+
         mDotParams = new DotRenderer.DrawParams();
+
+        // Using themed outline color if icon theme is enabled.
+        int outlineColor = ThemeManager.INSTANCE.get(context).isIconThemeEnabled()
+            ? context.getColor(R.color.notification_dot_outline_themed) : Color.WHITE;
+
         mDotParams.setDotColor(Themes.getAttrColor(context, R.attr.notificationDotColor));
+        mDotParams.setOutlineColor(outlineColor);
         mDotParams.shapeInfo = ThemeManager.INSTANCE.get(context).getIconState().getIconShapeInfo();
     }
 
@@ -277,12 +287,18 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         return mFolder;
     }
 
-    private void setFolder(Folder folder) {
+    @VisibleForTesting
+    public void setFolder(Folder folder) {
         mFolder = folder;
     }
 
     private boolean willAcceptItem(ItemInfo item) {
-        return (willAcceptItemType(item.itemType) && item != mInfo && !mFolder.isOpen());
+        final int itemType =
+                item instanceof SystemDragItemInfo systemDragItem
+                    ? Objects.requireNonNullElse(systemDragItem.getItemTypeHint(), item.itemType)
+                    : item.itemType;
+
+        return (willAcceptItemType(itemType) && item != mInfo && !mFolder.isOpen());
     }
 
     public boolean acceptDrop(ItemInfo dragInfo) {
@@ -797,22 +813,29 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     public String getAccessiblityTitle(CharSequence title) {
         if (title == null) {
             // Avoids "Talkback -> Folder: null" announcement.
-            title = getContext().getString(R.string.unnamed_folder);
+            title = getContext().getString(
+                    HomeScreenFilesUtils.isFeatureEnabled() ? R.string.unnamed_app_group
+                            : R.string.unnamed_folder);
         }
         int size = mInfo.getContents().size();
-        String folder_type = getContext().getString(
-                HomeScreenFilesUtils.isFeatureEnabled() ? R.string.app_folder_type_name
-                        : R.string.folder_type_name);
         if (size < MAX_NUM_ITEMS_IN_PREVIEW) {
-            return getContext().getString(hasDot()
-                            ? R.string.apps_folder_name_format_exact_with_dot
-                            : R.string.apps_folder_name_format_exact,
-                    folder_type, title, size);
+            return getContext().getString(HomeScreenFilesUtils.isFeatureEnabled()
+                    ? (hasDot()
+                            ? R.string.app_group_name_format_exact_with_dot
+                            : R.string.app_group_name_format_exact)
+                    : (hasDot()
+                            ? R.string.folder_name_format_exact_with_dot
+                            : R.string.folder_name_format_exact),
+                    title, size);
         } else {
-            return getContext().getString(hasDot()
-                            ? R.string.apps_folder_name_format_overflow_with_dot
-                            : R.string.apps_folder_name_format_overflow,
-                    folder_type, title, MAX_NUM_ITEMS_IN_PREVIEW);
+            return getContext().getString(HomeScreenFilesUtils.isFeatureEnabled()
+                    ? (hasDot()
+                            ? R.string.app_group_name_format_overflow_with_dot
+                            : R.string.app_group_name_format_overflow)
+                    : (hasDot()
+                            ? R.string.folder_name_format_overflow_with_dot
+                            : R.string.folder_name_format_overflow),
+                    title, MAX_NUM_ITEMS_IN_PREVIEW);
         }
     }
 
@@ -834,19 +857,8 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     }
 
     @Override
-    public boolean onDelegateTouchEvent(@NonNull MotionEvent event) {
-        return mCustomEventsTouchHandler.onDelegateTouchEvent(event);
-    }
-
-    @Nullable
-    @Override
-    public CustomActionsListener getCustomActionsListener() {
-        return mCustomEventsTouchHandler.getCustomActionsListener();
-    }
-
-    @Override
-    public void setCustomActionsListener(@Nullable CustomActionsListener listener) {
-        mCustomEventsTouchHandler.setCustomActionsListener(listener);
+    public CustomEventsTouchHandler getCustomTouchHandler() {
+        return mCustomEventsTouchHandler;
     }
 
     /**

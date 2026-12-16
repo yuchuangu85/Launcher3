@@ -16,8 +16,11 @@
 package com.android.launcher3.taskbar
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Insets
 import android.graphics.Rect
 import android.util.AttributeSet
+import android.util.Size
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -28,8 +31,10 @@ import androidx.core.view.setPadding
 import androidx.core.view.updatePadding
 import com.android.launcher3.BubbleTextView
 import com.android.launcher3.Flags.enableCursorDrivenWorkflows
+import com.android.launcher3.Flags.enableFocusRings
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
+import com.android.launcher3.keyboard.ViewGroupFocusHelper
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.popup.ArrowPopup
@@ -48,26 +53,34 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     private lateinit var content: LinearLayout
     private var overflownApps = emptyList<ItemInfo>()
     private val viewCache = ViewCache()
+    private val focusIndicatorHelper = if (enableFocusRings()) ViewGroupFocusHelper(this) else null
 
     private val spacing: Int =
         resources.getDimensionPixelSize(R.dimen.overflown_apps_container_spacing)
 
-    private val iconViewSize =
-        Utilities.dpToPx(
-            mActivityContext.taskbarSpecsEvaluator.taskbarIconTouchSize,
-            mActivityContext,
-        )
-    private val iconPadding =
-        Utilities.dpToPx(
-            mActivityContext.taskbarSpecsEvaluator.taskbarIconPadding,
-            mActivityContext,
-        )
+    private val iconViewSize: Size by lazy {
+        val size =
+            Utilities.dpToPx(
+                mActivityContext.taskbarSpecsEvaluator.taskbarIconTouchSize,
+                mActivityContext,
+            )
+        Size(size, size)
+    }
+    private val iconPadding: Insets by lazy {
+        val padding =
+            Utilities.dpToPx(
+                mActivityContext.taskbarSpecsEvaluator.taskbarIconPadding,
+                mActivityContext,
+            )
+        Insets.of(padding, padding, padding, padding)
+    }
 
     val overflownAppIcons: List<BubbleTextView>
         get() = content.children.filterIsInstance<BubbleTextView>().toList()
 
     fun init(icon: TaskbarOverflowView, callbacks: TaskbarViewCallbacks) {
         isFocusableInTouchMode = true
+        defaultFocusHighlightEnabled = false
         overflowIcon = icon
         viewCallbacks = callbacks
         content = findViewById(R.id.overflown_content)
@@ -80,6 +93,11 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             right = spacing / 2,
             bottom = spacing,
         )
+
+        // Configure as a polite live region so that state description updates
+        // (e.g., "Overflow panel opened") are announced by accessibility services
+        // without requiring focus to jump away from the currently dragged item.
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
 
     fun setOverflownApps(list: List<ItemInfo>) {
@@ -87,6 +105,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             iconView.setOnClickListener(null)
             iconView.setOnLongClickListener(null)
             iconView.setOnHoverListener(null)
+            iconView.setOnFocusChangeListener(null)
             iconView.tag = null
 
             viewCache.recycleView(iconView.sourceLayoutResId, iconView)
@@ -108,23 +127,31 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         }
         icon.applyFromWorkspaceItem(item)
         icon.setContainerTextVisibility(false)
-        icon.setPadding(iconPadding)
+        icon.setPadding(iconPadding.left, iconPadding.top, iconPadding.right, iconPadding.bottom)
 
         icon.setOnClickListener(viewCallbacks.iconOnClickListener)
         icon.setOnLongClickListener(viewCallbacks.iconOnLongClickListener)
         icon.setOnHoverListener(TaskbarHoverToolTipController(mActivityContext, this, icon))
+        if (enableFocusRings()) {
+            icon.setOnFocusChangeListener(focusIndicatorHelper)
+        }
         if (enableCursorDrivenWorkflows()) {
             (icon as? CustomTouchDelegate)?.customActionsListener =
                 viewCallbacks.iconCustomActionsListener
         }
 
         icon.layoutParams =
-            LayoutParams(iconViewSize, iconViewSize).apply {
+            LayoutParams(iconViewSize.width, iconViewSize.height).apply {
                 marginStart = spacing / 2
                 marginEnd = spacing / 2
             }
 
         return icon
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        focusIndicatorHelper?.draw(canvas)
     }
 
     private fun inflateApps() {
@@ -202,7 +229,18 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         pivotY = measuredHeight.toFloat()
     }
 
-    override fun requestFocusOnOpened() = true
+    // During a drag, we don't want the overflow panel to automatically take focus
+    // when it opens, as the user is still interacting with the dragged icon.
+    override fun requestFocusOnOpened() = !mActivityContext.dragController.isDragging
+
+    override fun announceAccessibilityChanges() {
+        // Suppress window state change announcements during a drag to prevent TalkBack
+        // from jumping focus away from the dragged icon to the newly opened overflow panel.
+        if (mActivityContext.dragController.isDragging) {
+            return
+        }
+        super.announceAccessibilityChanges()
+    }
 
     override fun getHitRectForPinRelativeToDragLayer(outRect: Rect?) {
         mActivityContext.dragLayer.getDescendantRectRelativeToSelf(this, outRect)
@@ -231,10 +269,12 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     }
 
     override fun updateItemViewVisibilityForDragState(itemView: View, isDragged: Boolean): Boolean {
-        if (dragDelegate.updateItemViewVisibilityForDragState(itemView, isDragged)) {
-            if (isDragged) {
-                overflowIcon.onOverflowItemDragged(itemView.tag as ItemInfo)
-            }
+        // Let OverflownAppsContainerView handle the dragged item view instead of delegating to
+        // PinnedAppsDragHelper, since overflow container will get updated when drag state for
+        // overflow icon changes, and the dragged item view will be removed when dragging an
+        // overflown app.
+        if (isDragged && content.indexOfChild(itemView) != -1) {
+            overflowIcon.onOverflowItemDragged(itemView.tag as ItemInfo)
             return true
         }
         return false
@@ -245,8 +285,14 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             override fun calculateGhostViewIndex(onScreenLocationX: Int): Int {
                 val tempRect = Rect()
                 mActivityContext.dragLayer.getDescendantRectRelativeToSelf(content, tempRect)
-                val relativeX = onScreenLocationX - tempRect.left
-                val itemWidth = iconSize + spacing
+                val isRtl = Utilities.isRtl(mActivityContext.resources)
+                val relativeX =
+                    if (isRtl) {
+                        tempRect.right - onScreenLocationX
+                    } else {
+                        onScreenLocationX - tempRect.left
+                    }
+                val itemWidth = iconSize.width + spacing
 
                 val clampedX = relativeX.coerceIn(0, tempRect.width())
 
@@ -258,8 +304,8 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                 return (clampedX / itemWidth).coerceAtMost(maxIndex)
             }
 
-            override fun createGhostViewLayoutParams(iconSize: Int): ViewGroup.LayoutParams {
-                return LayoutParams(iconSize, iconSize).apply {
+            override fun createGhostViewLayoutParams(iconSize: Size): ViewGroup.LayoutParams {
+                return LayoutParams(iconSize.width, iconSize.height).apply {
                     marginStart = spacing / 2
                     marginEnd = spacing / 2
                 }

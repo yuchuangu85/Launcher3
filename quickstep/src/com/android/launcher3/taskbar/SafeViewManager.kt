@@ -20,6 +20,7 @@ import android.util.Log
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowManager.BadTokenException
+import android.view.WindowManager.InvalidDisplayException
 import android.view.WindowManager.LayoutParams
 import com.android.launcher3.util.RetryingExecutor
 
@@ -40,6 +41,9 @@ class SafeViewManager(
                 true
             } catch (e: BadTokenException) {
                 Log.d(TAG, "Failed to add window, tryCount=$tryCount", e)
+                false
+            } catch (e: InvalidDisplayException) {
+                Log.d(TAG, "Failed to add window (invalid display), tryCount=$tryCount", e)
                 false
             }
         }

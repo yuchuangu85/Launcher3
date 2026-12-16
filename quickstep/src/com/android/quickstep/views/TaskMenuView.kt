@@ -161,6 +161,10 @@ constructor(context: Context?, attrs: AttributeSet?, defStyleAttr: Int = 0) :
         val menuOptionView =
             recentsViewContainer.layoutInflater.inflate(R.layout.task_view_menu_option, this, false)
                 as LinearLayout
+        val viewId = menuOption.menuOptionViewId
+        if (viewId != View.NO_ID) {
+            menuOptionView.id = viewId
+        }
         menuOptionView.background =
             ResourcesCompat.getDrawable(resources, R.drawable.app_chip_menu_item_bg, context.theme)
         menuOption.setIconAndLabelFor(
@@ -498,6 +502,14 @@ constructor(context: Context?, attrs: AttributeSet?, defStyleAttr: Int = 0) :
 
             return nextFocus?.requestFocus() ?: super.dispatchKeyEvent(event)
         }
+    }
+
+    fun focusFirstOption() {
+        optionLayout.getChildAt(0)?.requestFocus()
+    }
+
+    fun focusLastOption() {
+        optionLayout.getChildAt(optionLayout.childCount - 1)?.requestFocus()
     }
 
     companion object {

@@ -23,20 +23,39 @@ import android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_SEARCHBOX
 import android.appwidget.AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL
 import android.appwidget.AppWidgetProviderInfo.WIDGET_FEATURE_HIDE_FROM_PICKER
 import android.content.ComponentName
+import android.platform.test.annotations.EnableFlags
+import android.platform.test.flag.junit.SetFlagsRule
 import android.platform.test.rule.LimitDevicesRule
 import android.platform.test.rule.SkipOnDeviceless
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
+import com.android.launcher3.DeviceProfile
+import com.android.launcher3.Flags
+import com.android.launcher3.InMemoryLauncherPrefs
+import com.android.launcher3.InvariantDeviceProfile
+import com.android.launcher3.LauncherPrefs
+import com.android.launcher3.LauncherPrefs.Companion.SHOW_QSB_ON_HOMESCREEN
+import com.android.launcher3.dagger.LauncherAppComponent
+import com.android.launcher3.deviceprofile.DeviceProperties
+import com.android.launcher3.deviceprofile.HotseatProfile
+import com.android.launcher3.deviceprofile.TaskbarConfiguration
+import com.android.launcher3.display.DisplayController
+import com.android.launcher3.display.LauncherDisplayInfo
 import com.android.launcher3.graphics.theme.ThemePreference
 import com.android.launcher3.qsb.OSEManager.Companion.OSE_LOOPER
 import com.android.launcher3.qsb.OSEManager.OSEInfo
-import com.android.launcher3.util.DaggerSingletonTracker
+import com.android.launcher3.util.Executors.MAIN_EXECUTOR
+import com.android.launcher3.util.MutableDiffAwareRef
 import com.android.launcher3.util.MutableListenableRef
 import com.android.launcher3.util.RoboApiWrapper
+import com.android.launcher3.util.SafeCloseable
 import com.android.launcher3.util.SandboxApplication
 import com.android.launcher3.util.TestUtil
 import com.android.launcher3.util.WidgetUtils
 import com.android.launcher3.widget.util.WidgetSizeHandler
+import com.android.tools.dagger.mutation.annotations.BindValue
+import com.android.tools.dagger.mutation.annotations.MutatedComponent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Before
@@ -46,28 +65,46 @@ import org.junit.runner.RunWith
 import org.mockito.Mock
 import org.mockito.junit.MockitoJUnit
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.isNull
+import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
 @SmallTest
 @RunWith(AndroidJUnit4::class)
+@MutatedComponent(target = LauncherAppComponent::class)
 class OseWidgetManagerTest {
 
     @get:Rule val context = SandboxApplication()
     @get:Rule val widgetsPermission = RoboApiWrapper.grantShortcutsPermissionRule()
     @get:Rule val mockitoRule = MockitoJUnit.rule()
-    @get:Rule var mlimitDevicesRule: LimitDevicesRule = LimitDevicesRule()
+    @get:Rule val limitDevicesRule: LimitDevicesRule = LimitDevicesRule()
+    @get:Rule val flags = SetFlagsRule()
 
-    @Mock lateinit var oseManager: OSEManager
-    @Mock lateinit var widgetHost: QsbAppWidgetHost
-    @Mock lateinit var sizeHandler: WidgetSizeHandler
-    @Mock lateinit var tracker: DaggerSingletonTracker
+    @BindValue @Mock lateinit var oseManager: OSEManager
+    @BindValue @Mock lateinit var widgetHost: QsbAppWidgetHost
+    @BindValue @Mock lateinit var sizeHandler: WidgetSizeHandler
+    @BindValue val prefs: LauncherPrefs = InMemoryLauncherPrefs(context)
+
+    private val mockDisplayInfo: LauncherDisplayInfo = mock {
+        on { showDesktopTaskbarForFreeformDisplay } doReturn false
+    }
+    private val mockDisplayInfoStream =
+        MutableDiffAwareRef<LauncherDisplayInfo, Int>(mockDisplayInfo)
+
+    @BindValue
+    val displayController: DisplayController = mock {
+        on { info } doReturn mockDisplayInfo
+        on { listenable } doReturn mockDisplayInfoStream.asListenable()
+    }
+
+    @BindValue val idp: InvariantDeviceProfile = mock()
+
     private lateinit var widgetManager: AppWidgetManager
-    private lateinit var themePreference: ThemePreference
 
     private val mockOseInfo = MutableListenableRef(OSEInfo(TEST_PKG))
     private val executor = OSE_LOOPER
@@ -75,9 +112,11 @@ class OseWidgetManagerTest {
     @Before
     fun setup() {
         widgetManager = context.spyService(AppWidgetManager::class.java)
-        themePreference = context.appComponent.themePreference
         doReturn(mockOseInfo).whenever(oseManager).oseInfo
         doReturn(true).whenever(widgetManager).bindAppWidgetIdIfAllowed(any(), any())
+        doReturn(SafeCloseable {}).whenever(widgetHost).addCallbacks(any())
+
+        context.initDaggerComponent(mutatedComponentBuilder())
     }
 
     @Test
@@ -187,7 +226,9 @@ class OseWidgetManagerTest {
 
     @Test
     fun recreates_widget_when_ose_changes() {
+        Log.d("b/489294679", "test start")
         val widgetInfo = WidgetUtils.findWidgetProvider(false)
+        Log.d("b/489294679", "found widget provider")
         val currentWidgetId = 1
 
         doReturn(listOf(widgetInfo))
@@ -195,26 +236,36 @@ class OseWidgetManagerTest {
             .getInstalledProvidersForPackage(eq(TEST_PKG), any())
         doReturn(widgetInfo).whenever(widgetManager).getAppWidgetInfo(eq(currentWidgetId))
         doReturn(currentWidgetId).whenever(widgetHost).getBoundWidgetId()
+        Log.d("b/489294679", "mocks set up")
 
         createOseWidgetManager()
+        Log.d("b/489294679", "oseWidgetManager created")
         TestUtil.runOnExecutorSync(executor) {}
+        Log.d("b/489294679", "executor sync 1 done")
         verify(widgetHost).setActiveWidget(eq(currentWidgetId), eq(widgetInfo))
 
+        Log.d("b/489294679", "verified active widget")
         val newWidgetId = 2
         val newPackage = "something_new"
         val newWidgetInfo =
             WidgetUtils.findWidgetProvider(true).apply {
                 widgetFeatures = WIDGET_FEATURE_CONFIGURATION_OPTIONAL
             }
+        Log.d("b/489294679", "new widget info created")
         assertNotEquals(newWidgetInfo, widgetInfo)
         doReturn(newWidgetId).whenever(widgetHost).allocateAppWidgetId()
         doReturn(listOf(newWidgetInfo))
             .whenever(widgetManager)
             .getInstalledProvidersForPackage(eq(newPackage), any())
 
+        Log.d("b/489294679", "more mocks set up")
+
         mockOseInfo.dispatchValue(OSEInfo(newPackage))
+        Log.d("b/489294679", "dispatched value")
         TestUtil.runOnExecutorSync(executor) {}
+        Log.d("b/489294679", "executor sync 2 done")
         verify(widgetHost).setActiveWidget(eq(newWidgetId), eq(newWidgetInfo))
+        Log.d("b/489294679", "verified active widget 2")
     }
 
     @Test
@@ -304,6 +355,7 @@ class OseWidgetManagerTest {
         doReturn(widgetId).whenever(widgetHost).allocateAppWidgetId()
         doReturn(widgetId).whenever(widgetHost).getActiveWidgetId()
 
+        val themePreference = context.appComponent.themePreference
         themePreference.setValue(null)
         createOseWidgetManager()
         TestUtil.runOnExecutorSync(executor) {}
@@ -316,16 +368,74 @@ class OseWidgetManagerTest {
         verify(sizeHandler, times(3)).updateHotseatQsbSizeRangesAsync(eq(widgetId), eq(executor))
     }
 
-    private fun createOseWidgetManager() =
-        OseWidgetManager(
-            context,
-            oseManager,
-            widgetHost,
-            sizeHandler,
-            context.appComponent.idp,
-            tracker,
-            themePreference,
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_FIXED_QSB_AT_BOTTOM)
+    fun set_to_invalid_when_qsb_hidden() {
+        prefs.putSync(SHOW_QSB_ON_HOMESCREEN to false)
+
+        val widgetInfo = WidgetUtils.findWidgetProvider(false)
+        doReturn(listOf(widgetInfo))
+            .whenever(widgetManager)
+            .getInstalledProvidersForPackage(eq(TEST_PKG), any())
+        doReturn(widgetInfo).whenever(widgetManager).getAppWidgetInfo(any())
+
+        createOseWidgetManager()
+        TestUtil.runOnExecutorSync(executor) {}
+        verify(widgetHost).setActiveWidget(eq(INVALID_APPWIDGET_ID), isNull())
+
+        // Setting the pref to true causes rebind
+        val newWidgetId = 2
+        doReturn(newWidgetId).whenever(widgetHost).allocateAppWidgetId()
+
+        prefs.putSync(SHOW_QSB_ON_HOMESCREEN to true)
+        TestUtil.runOnExecutorSync(MAIN_EXECUTOR) {}
+        TestUtil.runOnExecutorSync(executor) {}
+
+        verify(widgetHost).setActiveWidget(eq(newWidgetId), any())
+    }
+
+    @Test
+    fun set_to_invalid_when_taskbar_shown_on_home() {
+        val mockDeviceProperties: DeviceProperties = mock {
+            on { taskbarConfiguration } doReturn TaskbarConfiguration(true)
+        }
+        val mockHotseatProfile: HotseatProfile = mock { on { isQsbInline } doReturn true }
+        val mockDeviceProfile: DeviceProfile = mock {
+            on { deviceProperties } doReturn mockDeviceProperties
+            on { hotseatProfile } doReturn mockHotseatProfile
+        }
+        whenever(idp.getDeviceProfile(anyOrNull())).doReturn(mockDeviceProfile)
+
+        whenever(mockDisplayInfo.showDesktopTaskbarForFreeformDisplay).thenReturn(true)
+
+        val widgetInfo = WidgetUtils.findWidgetProvider(false)
+        doReturn(listOf(widgetInfo))
+            .whenever(widgetManager)
+            .getInstalledProvidersForPackage(eq(TEST_PKG), any())
+        doReturn(widgetInfo).whenever(widgetManager).getAppWidgetInfo(any())
+
+        createOseWidgetManager()
+        TestUtil.runOnExecutorSync(executor) {}
+
+        verify(widgetHost).setActiveWidget(eq(INVALID_APPWIDGET_ID), isNull())
+
+        // Disabling taskbar on home causes rebind
+        val newWidgetId = 2
+        doReturn(newWidgetId).whenever(widgetHost).allocateAppWidgetId()
+
+        whenever(mockDisplayInfo.showDesktopTaskbarForFreeformDisplay).thenReturn(false)
+        mockDisplayInfoStream.dispatchValue(
+            mockDisplayInfo,
+            LauncherDisplayInfo.CHANGE_SHOW_DESKTOP_FIRST_TASKBAR,
         )
+
+        TestUtil.runOnExecutorSync(MAIN_EXECUTOR) {}
+        TestUtil.runOnExecutorSync(executor) {}
+
+        verify(widgetHost).setActiveWidget(eq(newWidgetId), any())
+    }
+
+    private fun createOseWidgetManager() = context.appComponent.oseWidgetManager
 
     companion object {
         private const val TEST_PKG = "test"

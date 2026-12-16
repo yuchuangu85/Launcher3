@@ -2,6 +2,7 @@
 plugins {
     id 'com.android.library'
     id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
     id 'org.jetbrains.kotlin.plugin.parcelize'
 }
 android {
@@ -24,16 +25,54 @@ android {
     }
     sourceSets {
         main {
-            java.srcDirs = ['src']
+            java.srcDirs = ['src', 'gradle-src']
+            res.srcDirs = ['res']
             manifest.srcFile 'AndroidManifest.xml'
         }
     }
-
+    buildFeatures {
+        compose = true
+    }
 }
+
+// SystemUI.jar also bundles ACE, IconLoader and AndroidX; use only the platform helpers here.
+def cueBarPlatformHelpers = tasks.register('packageCueBarPlatformHelpers', Jar) {
+    archiveFileName = 'cuebar-platform-helpers.jar'
+    destinationDirectory = layout.buildDirectory.dir('platform-helpers')
+    from(zipTree("${rootProject.FRAMEWORK_PREBUILTS_DIR}/SystemUI.jar")) {
+        // QPR2 calls this 1.6 API; the rest comes from Window Core 1.5.1.
+        include 'androidx/window/core/layout/WindowSizeClassGridCreator.class'
+        include 'com/android/compose/modifiers/ConditionalModifiersKt.class'
+        include 'com/android/compose/ui/graphics/painter/**'
+        include 'com/android/compose/windowsizeclass/**'
+        include 'com/android/systemui/plugins/annotations/**'
+        include 'META-INF/PlatformComposeCore__*.kotlin_module'
+        include 'META-INF/PluginAnnotationLib__*.kotlin_module'
+    }
+}
+
 dependencies {
-    rootProject.addFrameworkJarFor(project, "framework-android17.jar")
-    rootProject.addPlatformJarsFor(project, ['SystemUI.jar'])
+    rootProject.addFrameworkJarFor(project, 'framework-android17.jar')
+    implementation files(cueBarPlatformHelpers)
+    compileOnly files("${rootProject.FRAMEWORK_PREBUILTS_DIR}/com_android_systemui_shared_flags_lib.jar",
+            "${rootProject.FRAMEWORK_PREBUILTS_DIR}/com_android_systemui_flags_lib.jar")
+
+    api project(':iconloaderlib')
+    api project(':aceclient') // Also exports :acecommon.
+    implementation project(':dynamiccolors') // Education drawable uses dynamic color resources.
+    implementation project(':tracinglib') // PlatformTheme trace sections.
+
+    implementation platform(libs.androidx.compose.bom)
+    implementation libs.androidx.compose.animation
+    implementation libs.androidx.compose.foundation
+    implementation libs.androidx.compose.material3
+    implementation libs.androidx.compose.material.icons.extended
+    implementation libs.androidx.compose.runtime
+    implementation libs.androidx.compose.ui
+
     implementation libs.androidx.core.ktx
     implementation libs.androidx.annotation
-
+    implementation "androidx.window:window-core-android:${libs.versions.window.get()}"
+    implementation libs.dagger
+    implementation libs.kotlinx.coroutines.android
 }

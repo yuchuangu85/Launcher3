@@ -18,6 +18,8 @@ package com.android.launcher3.testing.shared;
 
 import android.util.Log;
 
+import java.util.function.Supplier;
+
 /**
  * Protocol for custom accessibility events for communication with UI Automation tests.
  */
@@ -49,6 +51,11 @@ public final class TestProtocol {
     public static final String SEQUENCE_MAIN = "Main";
     public static final String SEQUENCE_TIS = "TIS";
     public static final String SEQUENCE_PILFER = "Pilfer";
+
+    // Tags for temporary debug tracing.
+    public static final String TAG_PS_LOCK_FLAKY = "b/505883467";
+    public static final String TAG_REMOVE_OBSERVER_CRASH = "b/531577713";
+    public static final String TAG_KEYBOARD_QUICKSWITCH_FLAKY = "b/489845927";
 
     public static String stateOrdinalToString(int ordinal) {
         switch (ordinal) {
@@ -124,10 +131,13 @@ public final class TestProtocol {
     public static final String REQUEST_REINITIALIZE_DATA = "reinitialize-data";
     public static final String REQUEST_CLEAR_DATA = "clear-data";
     public static final String REQUEST_HOTSEAT_ICON_NAMES = "get-hotseat-icon-names";
+    public static final String REQUEST_PINNED_TASKBAR_ICON_NAMES = "get-pinned-taskbar-icon-names";
+    public static final String REQUEST_PINNED_HOTSEAT_ICON_NAMES = "get-pinned-hotseat-icon-names";
     public static final String INJECT_TEST_INSIGHTS = "inject-test-insights";
     public static final String REQUEST_SHOULD_SHOW_HOME_BEHIND_DESKTOP =
             "should-show-home-behind-desktop";
-    public static final String REQUEST_IS_TABLET = "is-tablet";
+    public static final String REQUEST_IS_DESKTOP = "is-desktop";
+    public static final String REQUEST_IS_LARGE_SCREEN = "is-large-screen";
     public static final String REQUEST_IS_PREDICTIVE_BACK_SWIPE_ENABLED =
             "is-predictive-back-swipe-enabled";
     public static final String REQUEST_TASKBAR_SHOWN_ON_HOME =
@@ -144,7 +154,6 @@ public final class TestProtocol {
     public static final String REQUEST_TASKBAR_ALL_APPS_TOP_PADDING =
             "taskbar-all-apps-top-padding";
     public static final String REQUEST_ALL_APPS_TOP_PADDING = "all-apps-top-padding";
-    public static final String REQUEST_ALL_APPS_BOTTOM_PADDING = "all-apps-bottom-padding";
     public static final String REQUEST_REFRESH_OVERVIEW_TARGET = "refresh-overview-target";
 
     public static final String REQUEST_WORKSPACE_CELL_LAYOUT_SIZE = "workspace-cell-layout-size";
@@ -159,6 +168,7 @@ public final class TestProtocol {
     public static final String REQUEST_GET_OVERVIEW_TASK_SIZE = "get-overivew-task-size";
     public static final String REQUEST_GET_OVERVIEW_GRID_TASK_SIZE = "get-overivew-grid-task-size";
     public static final String REQUEST_GET_OVERVIEW_PAGE_SPACING = "get-overview-page-spacing";
+    public static final String REQUEST_FINISH_RECENTS_ANIMATION = "finish-recents-animation";
 
     public static final String REQUEST_GET_BUBBLE_BAR_DROP_TARGET_SIZE =
             "request-get-bubble-bar-drop-target-size";
@@ -174,6 +184,7 @@ public final class TestProtocol {
     public static final String REQUEST_MODEL_QUEUE_CLEARED = "model-queue-cleared";
 
     public static boolean sDebugTracing = false;
+
     public static final String REQUEST_ENABLE_DEBUG_TRACING = "enable-debug-tracing";
     public static final String REQUEST_DISABLE_DEBUG_TRACING = "disable-debug-tracing";
 
@@ -187,13 +198,13 @@ public final class TestProtocol {
 
     public static final String REQUEST_GET_ACTIVE_DESK_ID = "get-active-desk-id";
 
+    public static final String REQUEST_IS_RUNNING_TASK_DESKTOP = "is-running-task-desktop";
+
     public static final String REQUEST_GET_DESK_ID = "get-desk-id";
 
-    public static final String REQUEST_GET_DESK_COUNT = "get-desk-count";
-
-    public static final String REQUEST_IS_LAUNCHER_RECENTS_WINDOW_ENABLED =
+    public static final String REQUEST_IS_LAUNCHER_RECENTS_SURFACE_ENABLED =
             "launcher-recents-window-enabled";
-    public static final String REQUEST_IS_FALLBACK_RECENTS_WINDOW_ENABLED =
+    public static final String REQUEST_IS_FALLBACK_RECENTS_SURFACE_ENABLED =
             "fallback-recents-window-enabled";
 
     public static final String REQUEST_UNSTASH_BUBBLE_BAR_IF_STASHED =
@@ -235,5 +246,60 @@ public final class TestProtocol {
             return;
         }
         Log.d(tag, message);
+    }
+
+    /**
+     * Evaluates a string lambda safely.
+     * This will help to make sure that we don't crash the launcher with tracing code.
+     *
+     * @param supplier The lambda to evaluate.
+     * @return The result of the lambda, or the exception converted to a string if it fails.
+     */
+    public static String getSafeString(Supplier<Object> supplier) {
+        try {
+            return String.valueOf(supplier.get());
+        } catch (Throwable t) {
+            return t.toString();
+        }
+    }
+
+    /**
+     * Returns a string representation of the current stack trace.
+     */
+    public static String getStackTrace() {
+        StringBuilder sb = new StringBuilder();
+        StackTraceElement[] stackTraceElements = Thread.currentThread().getStackTrace();
+        int startIndex = 0;
+        for (int i = 0; i < stackTraceElements.length; i++) {
+            StackTraceElement s = stackTraceElements[i];
+            if (s.getClassName().equals(TestProtocol.class.getName())
+                    && s.getMethodName().equals("getStackTrace")) {
+                startIndex = i + 1;
+                break;
+            }
+        }
+        if (startIndex == 0) {
+            startIndex = 2; // Fallback if not found.
+        }
+        int endIndex = Math.min(stackTraceElements.length, startIndex + 20); // max 20 entries.
+        sb.append("[");
+        for (int i = startIndex; i < endIndex; i++) {
+            StackTraceElement s = stackTraceElements[i];
+            String fullClassName = s.getClassName();
+            String simpleClassName = fullClassName.substring(fullClassName.lastIndexOf('.') + 1);
+            sb.append(simpleClassName)
+                    .append(".")
+                    .append(s.getMethodName())
+                    .append("(")
+                    .append(s.getFileName())
+                    .append(":")
+                    .append(s.getLineNumber())
+                    .append(")");
+            if (i < endIndex - 1) {
+                sb.append(" <- ");
+            }
+        }
+        sb.append("]");
+        return sb.toString();
     }
 }

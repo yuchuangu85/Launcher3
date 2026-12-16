@@ -56,7 +56,7 @@ class LauncherUnfoldTransitionController(
     }
 
     override fun onDeviceProfileChanged(dp: DeviceProfile) {
-        if (isLargeScreen != null && dp.getDeviceProperties().isLargeScreen != isLargeScreen) {
+        if (isLargeScreen != null && dp.deviceProperties.isLargeScreen != isLargeScreen) {
             // We should preemptively start the animation only if:
             // - We changed to the unfolded screen
             // - SystemUI IPC connection is alive, so we won't end up in a situation that we won't
@@ -67,7 +67,7 @@ class LauncherUnfoldTransitionController(
             //   change only after we went back to home screen and we don't want to start the
             //   animation in this case.
             if (
-                dp.getDeviceProperties().isLargeScreen &&
+                dp.deviceProperties.isLargeScreen &&
                     progressProvider.isActive &&
                     !hasUnfoldTransitionStarted
             ) {
@@ -77,13 +77,13 @@ class LauncherUnfoldTransitionController(
                 Trace.beginAsyncSection("$TAG#startedPreemptively", 0)
                 timeoutAlarm.setAlarm(PREEMPTIVE_UNFOLD_TIMEOUT_MS)
             }
-            if (!dp.getDeviceProperties().isLargeScreen) {
+            if (!dp.deviceProperties.isLargeScreen) {
                 // Reset unfold transition status when folded
                 hasUnfoldTransitionStarted = false
             }
         }
 
-        isLargeScreen = dp.getDeviceProperties().isLargeScreen
+        isLargeScreen = dp.deviceProperties.isLargeScreen
     }
 
     override fun onTransitionStarted() {

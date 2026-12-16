@@ -32,8 +32,6 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import com.android.launcher3.util.MultiScalePropertyFactory;
-import com.android.launcher3.views.ScrimColors;
-import com.android.launcher3.views.ScrimView;
 
 import java.util.function.Function;
 
@@ -234,19 +232,6 @@ public class LauncherAnimUtils {
         float totalYDiff = Math.abs(start.centerY() - target.centerY());
         return totalYDiff > totalXDiff ? RectF::centerY : RectF::centerX;
     }
-
-    public static final Property<ScrimView, ScrimColors> SCRIM_COLORS =
-            new Property<ScrimView, ScrimColors>(ScrimColors.class, "scrimColors") {
-                @Override
-                public void set(ScrimView scrimView, ScrimColors scrimColors) {
-                    scrimView.setScrimColors(scrimColors);
-                }
-
-                @Override
-                public ScrimColors get(ScrimView scrimView) {
-                    return scrimView.getScrimColors();
-                }
-            };
 
     public static final FloatProperty<ImageView> ROTATION_DRAWABLE_PERCENT =
             new FloatProperty<ImageView>("drawableRotationPercent") {

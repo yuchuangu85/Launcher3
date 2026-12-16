@@ -17,6 +17,7 @@
 package com.google.android.msdl.domain
 
 import android.os.Vibrator
+import android.os.multisensory.MultisensoryManager
 import android.util.Log
 import com.google.android.msdl.data.model.FeedbackLevel
 import com.google.android.msdl.data.model.HapticComposition
@@ -99,12 +100,39 @@ interface MSDLPlayer {
             return MSDLPlayerImpl(repository, vibrator, executor, shouldUseFallbackForToken)
         }
 
+        /**
+         * Create a new [MSDLPlayer] that leverages the [MultisensoryManager] service for playback.
+         *
+         * @param[multisensoryManager] The [MultisensoryManager] that plays tokenized audio-haptic
+         *   feedback.
+         * @param[vibrator] The [Vibrator] this player will use for haptic playback.
+         * @param[executor] An [Executor] to schedule haptic playback.
+         */
+        @JvmStatic
+        @JvmOverloads
+        fun createDelegatePlayer(
+            multisensoryManager: MultisensoryManager,
+            vibrator: Vibrator?,
+            executor: Executor = Executors.newSingleThreadExecutor(),
+        ): MSDLPlayer {
+            if (vibrator == null) {
+                Log.w(
+                    "MSDLPlayer",
+                    "A null vibrator was used to create a MSDLPlayer. An empty player was created",
+                )
+                return EmptyMSDLPlayer()
+            } else {
+                return MultisensoryDelegate(multisensoryManager, vibrator, executor)
+            }
+        }
+
         private fun createHapticFallbackDecisionMap(
             vibrator: Vibrator,
             repository: MSDLRepository,
         ): Map<MSDLToken, Boolean> {
-            val supportedPrimitives =
-                REQUIRED_PRIMITIVES.associateWith { vibrator.arePrimitivesSupported(it).first() }
+            val supportedPrimitives = REQUIRED_PRIMITIVES.associateWith {
+                vibrator.arePrimitivesSupported(it).first()
+            }
             return MSDLToken.entries.associateWith { token ->
                 // For each token, determine if the haptic data from the repository
                 // should use the fallback effect.

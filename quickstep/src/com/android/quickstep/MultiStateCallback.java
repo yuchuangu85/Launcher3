@@ -25,7 +25,6 @@ import android.util.SparseArray;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import com.android.launcher3.config.FeatureFlags;
 import com.android.quickstep.util.ActiveGestureErrorDetector;
 import com.android.quickstep.util.ActiveGestureLog;
 import com.android.quickstep.util.ActiveGestureProtoLogProxy;
@@ -167,9 +166,6 @@ public class MultiStateCallback {
             final LinkedList<Runnable> callbacks;
             if (mCallbacks.indexOfKey(stateMask) >= 0) {
                 callbacks = mCallbacks.get(stateMask);
-                if (FeatureFlags.IS_STUDIO_BUILD && callbacks.contains(callback)) {
-                    throw new IllegalStateException("Existing callback for state found");
-                }
             } else {
                 callbacks = new LinkedList<>();
                 mCallbacks.put(stateMask, callbacks);

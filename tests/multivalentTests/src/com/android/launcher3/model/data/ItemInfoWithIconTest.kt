@@ -20,6 +20,7 @@ import android.os.Process
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FILE_SYSTEM_FILE
+import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FILE_SYSTEM_FOLDER
 import com.android.launcher3.automation.AutomationRepository
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.graphics.ThemeManager
@@ -133,6 +134,15 @@ class ItemInfoWithIconTest {
 
     @Test
     fun newIcon_usesFileShapeDataForFileSystemFiles() {
+        newIcon_usesFileShapeDataForItemType(ITEM_TYPE_FILE_SYSTEM_FILE)
+    }
+
+    @Test
+    fun newIcon_usesFileShapeDataForFileSystemFolders() {
+        newIcon_usesFileShapeDataForItemType(ITEM_TYPE_FILE_SYSTEM_FOLDER)
+    }
+
+    private fun newIcon_usesFileShapeDataForItemType(itemType: Int) {
         val fileBitmapInfo = mock<BitmapInfo>()
         val fileShapeData = mock<IconShape>()
         val fileIcon = mock<FastBitmapDrawable>()
@@ -141,7 +151,7 @@ class ItemInfoWithIconTest {
         whenever(themeManager.fileShapeData).thenReturn(fileShapeData)
 
         itemInfoWithIcon.bitmap = fileBitmapInfo
-        itemInfoWithIcon.itemType = ITEM_TYPE_FILE_SYSTEM_FILE
+        itemInfoWithIcon.itemType = itemType
         Truth.assertThat(itemInfoWithIcon.newIcon(app)).isSameInstanceAs(fileIcon)
     }
 

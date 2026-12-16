@@ -34,6 +34,8 @@ import com.android.app.animation.Interpolators.LINEAR
 import com.android.app.animation.Interpolators.OVERSHOOT_0_75
 import com.android.app.animation.Interpolators.OVERSHOOT_1_2
 import com.android.app.animation.Interpolators.clampToProgress
+import com.android.launcher3.InvariantDeviceProfile
+import com.android.launcher3.InvariantDeviceProfile.TYPE_DESKTOP
 import com.android.launcher3.LauncherState.ALL_APPS
 import com.android.launcher3.LauncherState.HINT_STATE
 import com.android.launcher3.LauncherState.HINT_STATE_TWO_BUTTON
@@ -193,6 +195,7 @@ open class RecentsAtomicAnimationFactory<CONTAINER, STATE_TYPE : BaseState<STATE
         val isPinnedTaskbar = container.activityComponent.getTaskbarFeatureEvaluator().isPinned
         val isThreeButton =
             (DisplayController.getNavigationMode(container) == NavigationMode.THREE_BUTTONS)
+        val isDesktop = InvariantDeviceProfile.INSTANCE.get(container).deviceType == TYPE_DESKTOP
         if ((fromState == OVERVIEW || fromState == OVERVIEW_SPLIT_SELECT) && toState == NORMAL) {
             applyOverviewToHomeAnimConfig(
                 fromState,
@@ -241,9 +244,9 @@ open class RecentsAtomicAnimationFactory<CONTAINER, STATE_TYPE : BaseState<STATE
             config.duration =
                 max(config.duration, getHintToNormalAnimationDuration(toState).toLong())
         } else if (fromState == ALL_APPS && toState == NORMAL) {
-            AllAppsSwipeController.applyAllAppsToNormalConfig(config)
+            AllAppsSwipeController.applyAllAppsToNormalConfig(config, isDesktop)
         } else if (fromState == NORMAL && toState == ALL_APPS) {
-            AllAppsSwipeController.applyNormalToAllAppsAnimConfig(config)
+            AllAppsSwipeController.applyNormalToAllAppsAnimConfig(config, isDesktop)
         } else if (fromState == OVERVIEW && toState == OVERVIEW_SPLIT_SELECT) {
             val timings =
                 if (container.deviceProfile.deviceProperties.isLargeScreen)

@@ -57,7 +57,6 @@ import com.android.launcher3.util.DaggerSingletonTracker;
 import com.android.launcher3.util.EventLogArray;
 import com.android.launcher3.util.SettingsCache;
 import com.android.launcher3.util.SimpleBroadcastReceiver;
-import com.android.quickstep.DeviceConfigWrapper;
 import com.android.quickstep.SystemUiProxy;
 import com.android.quickstep.TopTaskTracker;
 
@@ -127,7 +126,11 @@ public class ContextualSearchStateManager  {
                     return null;
                 }));
 
-        systemUiProxy.addOnStateChangeListener(mSysUiStateChangeListener);
+        // Post registration to ensure subclass constructor finishes first before listener is
+        // invoked.
+        UI_HELPER_EXECUTOR.post(() -> {
+            systemUiProxy.addOnStateChangeListener(mSysUiStateChangeListener);
+        });
 
         lifeCycle.addCloseable(() -> {
             mContextualSearchPackageReceiver.close();

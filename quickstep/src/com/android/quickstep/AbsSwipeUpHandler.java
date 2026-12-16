@@ -25,14 +25,18 @@ import static android.widget.Toast.LENGTH_SHORT;
 import static com.android.app.animation.Interpolators.ACCELERATE_DECELERATE;
 import static com.android.app.animation.Interpolators.DECELERATE;
 import static com.android.app.animation.Interpolators.EMPHASIZED;
-import static com.android.app.animation.Interpolators.LINEAR;
 import static com.android.app.animation.Interpolators.OVERSHOOT_1_2;
 import static com.android.launcher3.BaseActivity.EVENT_DESTROYED;
 import static com.android.launcher3.BaseActivity.EVENT_STARTED;
 import static com.android.launcher3.BaseActivity.INVISIBLE_BY_STATE_HANDLER;
 import static com.android.launcher3.BaseActivity.STATE_HANDLER_INVISIBILITY_FLAGS;
+import static com.android.launcher3.Flags.enablePreviouslyAppearedTaskViewCheck;
+import static com.android.launcher3.Flags.enableSwipeHandlerStateManagerTransitionHandling;
 import static com.android.launcher3.Flags.enableSwipeUpMagneticDetach;
-import static com.android.launcher3.Flags.msdlFeedback;
+import static com.android.launcher3.Flags.gesturePapercutsPart1;
+import static com.android.launcher3.Flags.updateTrackpadGestureOverviewTransition;
+import static com.android.launcher3.OverviewFlags.delayHandoffRecentsTargets;
+import static com.android.launcher3.OverviewFlags.enableRecentsTransitionTuning;
 import static com.android.launcher3.PagedView.INVALID_PAGE;
 import static com.android.launcher3.logging.StatsLogManager.LAUNCHER_STATE_BACKGROUND;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.IGNORE;
@@ -47,8 +51,8 @@ import static com.android.launcher3.testing.shared.TestProtocol.OVERVIEW_STATE_O
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
 import static com.android.launcher3.util.SystemUiController.UI_STATE_FULLSCREEN_TASK;
-import static com.android.launcher3.util.VibratorWrapper.OVERVIEW_HAPTIC;
 import static com.android.launcher3.util.window.RefreshRateTracker.getSingleFrameMs;
+import static com.android.mechanics.haptics.SpringTensionHapticPlayerKt.springTensionHapticPlayer;
 import static com.android.quickstep.BaseContainerInterface.AnimationFactory;
 import static com.android.quickstep.GestureState.GestureEndTarget.HOME;
 import static com.android.quickstep.GestureState.GestureEndTarget.LAST_TASK;
@@ -57,16 +61,19 @@ import static com.android.quickstep.GestureState.GestureEndTarget.RECENTS;
 import static com.android.quickstep.GestureState.GestureEndTarget.REJECT_HOME;
 import static com.android.quickstep.GestureState.STATE_END_TARGET_ANIMATION_FINISHED;
 import static com.android.quickstep.GestureState.STATE_END_TARGET_SET;
+import static com.android.quickstep.GestureState.STATE_GESTURE_ENDED;
 import static com.android.quickstep.GestureState.STATE_RECENTS_ANIMATION_CANCELED;
 import static com.android.quickstep.GestureState.STATE_RECENTS_ANIMATION_STARTED;
 import static com.android.quickstep.GestureState.STATE_RECENTS_SCROLLING_FINISHED;
 import static com.android.quickstep.GestureState.displaySupportsHomeGesture;
 import static com.android.quickstep.MultiStateCallback.DEBUG_STATES;
-import static com.android.quickstep.TaskViewUtils.extractTargetsAndStates;
 import static com.android.quickstep.util.ActiveGestureErrorDetector.GestureEvent.EXPECTING_TASK_APPEARED;
+import static com.android.quickstep.util.ActiveGestureErrorDetector.GestureEvent.ON_INVALID_STATE_REACHED;
 import static com.android.quickstep.views.RecentsView.UPDATE_SYSUI_FLAGS_THRESHOLD;
 import static com.android.systemui.shared.system.ActivityManagerWrapper.CLOSE_SYSTEM_WINDOWS_REASON_RECENTS;
-import static com.android.window.flags.Flags.betterDeskDeactivationInRecentsTransition;
+import static com.android.window.flags.Flags.gestureNavFlingToRecents;
+import static com.android.window.flags.Flags.navbarRecentsHandleFade;
+import static com.android.wm.shell.Flags.enableShellTopTaskTracking;
 import static com.android.wm.shell.shared.ShellSharedConstants.KEY_EXTRA_SHELL_CAN_HAND_OFF_ANIMATION;
 
 import android.animation.Animator;
@@ -89,7 +96,6 @@ import android.util.TimeUtils;
 import android.view.Choreographer;
 import android.view.MotionEvent;
 import android.view.RemoteAnimationTarget;
-import android.view.SurfaceControl;
 import android.view.View;
 import android.view.View.OnApplyWindowInsetsListener;
 import android.view.ViewGroup;
@@ -98,19 +104,19 @@ import android.view.ViewTreeObserver.OnScrollChangedListener;
 import android.view.WindowInsets;
 import android.view.animation.Interpolator;
 import android.widget.Toast;
-import android.window.DesktopModeFlags;
 import android.window.PictureInPictureSurfaceTransaction;
 import android.window.TransitionInfo;
 import android.window.WindowAnimationState;
 
-import androidx.annotation.CallSuper;
 import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.OptIn;
 import androidx.annotation.UiThread;
 import androidx.annotation.VisibleForTesting;
 
 import com.android.internal.jank.Cuj;
+import com.android.internal.util.ArrayUtils;
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Flags;
@@ -128,6 +134,7 @@ import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.logging.StatsLogManager.StatsLogger;
 import com.android.launcher3.statehandlers.DesktopVisibilityController;
 import com.android.launcher3.statemanager.BaseState;
+import com.android.launcher3.statemanager.StateManager;
 import com.android.launcher3.statemanager.StatefulContainer;
 import com.android.launcher3.taskbar.TaskbarInteractor;
 import com.android.launcher3.taskbar.TaskbarThresholdUtils;
@@ -138,14 +145,15 @@ import com.android.launcher3.util.NavigationMode;
 import com.android.launcher3.util.SafeCloseable;
 import com.android.launcher3.util.ThreadedAnimator;
 import com.android.launcher3.util.TraceHelper;
-import com.android.launcher3.util.VibratorWrapper;
 import com.android.mechanics.MotionValue;
+import com.android.mechanics.haptics.HapticsExperimentalApi;
 import com.android.mechanics.spec.InputDirection;
 import com.android.mechanics.spec.MotionSpec;
 import com.android.mechanics.view.DistanceGestureContext;
 import com.android.mechanics.view.ViewMotionValue;
 import com.android.quickstep.GestureState.GestureEndTarget;
 import com.android.quickstep.RemoteTargetGluer.RemoteTargetHandle;
+import com.android.quickstep.fallback.RecentsStateUtilsKt;
 import com.android.quickstep.util.ActiveGestureErrorDetector;
 import com.android.quickstep.util.ActiveGestureLog;
 import com.android.quickstep.util.ActiveGestureProtoLogProxy;
@@ -161,14 +169,11 @@ import com.android.quickstep.util.SurfaceTransaction;
 import com.android.quickstep.util.SurfaceTransactionApplier;
 import com.android.quickstep.util.SwipePipToHomeAnimator;
 import com.android.quickstep.util.TaskViewSimulator;
-import com.android.quickstep.util.TransformParams;
-import com.android.quickstep.views.DesktopTaskView;
 import com.android.quickstep.views.RecentsView;
 import com.android.quickstep.views.RecentsViewContainer;
 import com.android.quickstep.views.TaskContainer;
 import com.android.quickstep.views.TaskView;
 import com.android.quickstep.views.TaskViewType;
-import com.android.quickstep.window.RecentsWindowManager;
 import com.android.systemui.contextualeducation.GestureType;
 import com.android.systemui.shared.recents.model.ThumbnailData;
 import com.android.systemui.shared.system.ActivityManagerWrapper;
@@ -189,12 +194,14 @@ import kotlin.Unit;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -212,6 +219,11 @@ public abstract class AbsSwipeUpHandler<
     // Fraction of the scroll and transform animation in which the current task fades out
     private static final float KQS_TASK_FADE_ANIMATION_FRACTION = 0.4f;
 
+    private static final float MAX_ANGLE_FOR_QUICK_SWITCH = 15.0f;
+    private static final float MAX_ANGLE_FOR_RECENTS = 45.0f;
+
+    private static final long FADE_OUT_DURATION = 250;
+
     protected final RecentsAnimationDeviceState mDeviceState;
     protected final BaseContainerInterface<STATE, RECENTS_CONTAINER> mContainerInterface;
     protected final InputConsumerProxy mInputConsumerProxy;
@@ -219,6 +231,25 @@ public abstract class AbsSwipeUpHandler<
     // Callbacks to be made once the recents animation starts
     private final ArrayList<Runnable> mRecentsAnimationStartCallbacks = new ArrayList<>();
     private final OnScrollChangedListener mOnRecentsScrollListener = this::onRecentsViewScroll;
+
+    private final StateManager.StateListener<STATE> mStateListener =
+            new StateManager.StateListener<>() {
+                @Override
+                public void onStateTransitionComplete(STATE finalState) {
+                    StateManager.StateListener.super.onStateTransitionComplete(finalState);
+                    if (!enableSwipeHandlerStateManagerTransitionHandling()) {
+                        return;
+                    }
+                    GestureEndTarget endTarget = mGestureState.getEndTarget();
+                    if (endTarget == null) {
+                        return;
+                    }
+                    if (!endTarget.allowedStates.contains(
+                            RecentsStateUtilsKt.toRecentsState(finalState))) {
+                        onInvalidStateReached(endTarget, finalState);
+                    }
+                }
+            };
 
     // Null if the recents animation hasn't started yet or has been canceled or finished.
     protected @Nullable RecentsAnimationController mRecentsAnimationController;
@@ -294,6 +325,7 @@ public abstract class AbsSwipeUpHandler<
             STATE_LAUNCHER_PRESENT | STATE_LAUNCHER_DRAWN | STATE_LAUNCHER_STARTED;
 
     public static final long MAX_SWIPE_DURATION = 350;
+    public static final long RECENTS_ATOMIC_LAUNCHING_DURATION = 500;
 
     public static final float MIN_PROGRESS_FOR_OVERVIEW = 0.7f;
     private static final float SWIPE_DURATION_MULTIPLIER =
@@ -335,6 +367,7 @@ public abstract class AbsSwipeUpHandler<
     protected int mDeferLifecycleOnDestroyFlags = HANDLER_VALID;
 
     protected TaskAnimationManager mTaskAnimationManager;
+    protected final TaskViewUtils mTaskViewUtils;
     // Either RectFSpringAnim (if animating home) or ObjectAnimator (from mCurrentShift) otherwise
     private RunningWindowAnim[] mRunningWindowAnim;
     // Possible second animation running at the same time as mRunningWindowAnim
@@ -351,7 +384,7 @@ public abstract class AbsSwipeUpHandler<
     private AnimatorControllerWithResistance mLauncherTransitionController;
     private boolean mHasEndedLauncherTransition;
 
-    private AnimationFactory mAnimationFactory = (t, b) -> { };
+    private AnimationFactory mAnimationFactory = (t, b, i) -> { };
 
     private boolean mWasLauncherAlreadyVisible;
 
@@ -397,10 +430,13 @@ public abstract class AbsSwipeUpHandler<
 
     private final DistanceGestureContext mDistanceGestureContext;
     private final ViewMotionValue mMagneticEffectDisplacement;
-    private final MotionSpec mMagneticEffectSpec;
 
     private float mMagneticEffectShiftValue;
+    protected final DesktopVisibilityController mDesktopVisibilityController;
 
+    private final ActivityRestartAttemptListener mActivityRestartListener;
+
+    @OptIn(markerClass = HapticsExperimentalApi.class)
     public AbsSwipeUpHandler(Context context,
             TaskAnimationManager taskAnimationManager,
             RecentsAnimationDeviceState deviceState,
@@ -409,8 +445,11 @@ public abstract class AbsSwipeUpHandler<
             boolean continuingLastGesture,
             InputConsumerController inputConsumer,
             MSDLPlayerWrapper msdlPlayerWrapper,
-            int displayId) {
+            int displayId,
+            DesktopVisibilityController desktopVisibilityController,
+            TaskViewUtils taskViewUtils) {
         super(context, gestureState, rotationTouchHelper);
+        mTaskViewUtils = taskViewUtils;
         mContainerInterface = gestureState.getContainerInterface();
         mContextInitListener =
                 mContainerInterface.createActivityInitListener(this::onActivityInit);
@@ -471,15 +510,16 @@ public abstract class AbsSwipeUpHandler<
             mMagneticEffectDisplacement = new ViewMotionValue(
                     /* initialInput= */ 0f,
                     mDistanceGestureContext,
-                    GestureMotionSpecUtils.generateMotionSpec(context.getResources()),
+                    GestureMotionSpecUtils.generateMagneticDetachSpec(context.getResources()),
                     /* label= */ null,
-                    /* stableThreshold= */ MotionValue.StableThresholdEffect);
-            mMagneticEffectSpec = mMagneticEffectDisplacement.getSpec();
+                    /* stableThreshold= */ MotionValue.StableThresholdEffect,
+                    springTensionHapticPlayer(context));
         } else {
             mDistanceGestureContext = null;
             mMagneticEffectDisplacement = null;
-            mMagneticEffectSpec = null;
         }
+        mDesktopVisibilityController = desktopVisibilityController;
+        mActivityRestartListener = new ActivityRestartAttemptListener(this);
     }
 
     @Nullable
@@ -510,7 +550,7 @@ public abstract class AbsSwipeUpHandler<
                 this::onLauncherPresentAndGestureStarted);
 
         mStateCallback.runOnceAtState(STATE_LAUNCHER_DRAWN | STATE_GESTURE_STARTED,
-                this::initializeLauncherAnimationController);
+                this::buildAnimationController);
 
         mStateCallback.runOnceAtState(STATE_LAUNCHER_PRESENT | STATE_LAUNCHER_STARTED
                         | STATE_GESTURE_CANCELLED,
@@ -598,6 +638,7 @@ public abstract class AbsSwipeUpHandler<
         }
         mWasLauncherAlreadyVisible = isHomeStarted;
         mContainer = container;
+
         // Override the visibility of the activity until the gesture actually starts and we swipe
         // up, or until we transition home and the home animation is composed
         if (isHomeStarted) {
@@ -610,6 +651,7 @@ public abstract class AbsSwipeUpHandler<
         mRecentsView.setOnPageTransitionEndCallback(null);
 
         mStateCallback.setState(STATE_LAUNCHER_PRESENT);
+        mContainer.getStateManager().addStateListener(mStateListener);
         if (isHomeStarted) {
             onLauncherStart();
         } else {
@@ -676,7 +718,9 @@ public abstract class AbsSwipeUpHandler<
         if (shouldPrepareRecents) {
             Runnable initAnimFactory = () -> {
                 mAnimationFactory = mContainerInterface.prepareRecentsUI(
-                        mWasLauncherAlreadyVisible, this::onAnimatorPlaybackControllerCreated);
+                        container,
+                        mWasLauncherAlreadyVisible,
+                        this::onAnimatorPlaybackControllerCreated);
                 maybeUpdateRecentsAttachedState(false /* animate */);
                 if (mGestureState.getEndTarget() != null) {
                     // Update the end target in case the gesture ended before we init.
@@ -762,7 +806,8 @@ public abstract class AbsSwipeUpHandler<
 
     protected void notifyGestureAnimationStartToRecents() {
         int[] splitTaskIds = mIsSwipeForSplit
-                ? TopTaskTracker.INSTANCE.get(mContext).getRunningSplitTaskIds()
+                ? TopTaskTracker.INSTANCE.get(mContext).getRunningSplitTaskIds(
+                        mGestureState.getDisplayId())
                 : null;
         GroupedTaskInfo groupedTaskInfo =
                 mGestureState.getRunningTask().getPlaceholderGroupedTaskInfo(splitTaskIds);
@@ -784,15 +829,6 @@ public abstract class AbsSwipeUpHandler<
         }
     }
 
-    private void initializeLauncherAnimationController() {
-        buildAnimationController();
-
-        // This method is only called when STATE_GESTURE_STARTED is set, so we can enable the
-        // high-res thumbnail loader here once we are sure that we will end up in an overview state
-        RecentsModel.INSTANCE.get(mContext).getThumbnailCache()
-                .getHighResLoadingState().setVisible(true);
-    }
-
     public MotionPauseDetector.OnMotionPauseListener getMotionPauseListener() {
         return new MotionPauseDetector.OnMotionPauseListener() {
             @Override
@@ -801,16 +837,14 @@ public abstract class AbsSwipeUpHandler<
                 maybeUpdateRecentsAttachedState(true/* animate */, true/* moveRunningTask */);
                 Optional.ofNullable(mContainerInterface.getTaskbarInteractor())
                         .ifPresent(TaskbarInteractor::startTranslationSpring);
-                performHapticFeedback();
+                if (!enableSwipeUpMagneticDetach()) {
+                    performHapticFeedback();
+                }
             }
 
             @Override
             public void onMotionPauseChanged(boolean isPaused) {
                 mIsMotionPaused = isPaused;
-                if (enableSwipeUpMagneticDetach()) {
-                    mMagneticEffectDisplacement.setSpec(
-                            isPaused ? IDENTITY_MOTION_SPEC : mMagneticEffectSpec);
-                }
             }
         };
     }
@@ -935,7 +969,8 @@ public abstract class AbsSwipeUpHandler<
         mAnimationFactory.createContainerInterface(
                 mTransitionDragLength,
                 mGestureState.getRunningTask() != null
-                        && mGestureState.getRunningTask().isHomeTask());
+                        && mGestureState.getRunningTask().isHomeTask(),
+                mGestureState.isThreeFingerTrackpadGesture());
     }
 
     /**
@@ -984,10 +1019,7 @@ public abstract class AbsSwipeUpHandler<
     }
 
     public Intent getLaunchIntent() {
-        // todo differentiate intent based on if we are on home or in app for overview in window
-        boolean useHomeIntentForWindow =
-                mContainerInterface.getCreatedContainer() instanceof RecentsWindowManager;
-        return useHomeIntentForWindow ? getHomeIntent() : mGestureState.getOverviewIntent();
+        return mGestureState.getLaunchIntent();
     }
 
     private void finishMagneticEffect() {
@@ -1003,11 +1035,7 @@ public abstract class AbsSwipeUpHandler<
 
     @Override
     protected float getCurrentShiftValue() {
-        boolean shouldUseMagneticEffectShift = enableSwipeUpMagneticDetach()
-                && isGestureOngoing()
-                && (!mIsMotionPaused || !mMagneticEffectDisplacement.isStable());
-
-        return shouldUseMagneticEffectShift
+        return enableSwipeUpMagneticDetach() && isGestureOngoing()
                 ? mMagneticEffectShiftValue : super.getCurrentShiftValue();
     }
 
@@ -1037,8 +1065,7 @@ public abstract class AbsSwipeUpHandler<
         }
         mLauncherTransitionController.setProgress(
                 // Immediately finish the grid transition
-                isKeyboardTaskFocusPending()
-                        ? 1f : Math.max(getCurrentShiftValue(), getScaleProgressDueToScroll()),
+                Math.max(getCurrentShiftValue(), getScaleProgressDueToScroll()),
                 mDragLengthFactor);
     }
 
@@ -1087,7 +1114,8 @@ public abstract class AbsSwipeUpHandler<
                 forDesktop = false;
             }
         if (forDesktop) {
-            mRemoteTargetHandles = mTargetGluer.assignTargetsForDesktop(targets, transitionInfo);
+            mRemoteTargetHandles = mTargetGluer.assignTargetsForDesktop(
+                    targets, transitionInfo, /* desktopTask= */ null);
         } else {
             int untrimmedAppCount = mRemoteTargetHandles.length;
             mRemoteTargetHandles = mTargetGluer.assignTargetsForSplitScreen(targets);
@@ -1113,7 +1141,7 @@ public abstract class AbsSwipeUpHandler<
             RecentsOrientedState orientationState = mRemoteTargetHandles[0].getTaskViewSimulator()
                     .getOrientationState();
             DeviceProfile dp = orientationState.getLauncherDeviceProfile(
-                    mGestureState.getDisplayId()).copy();
+                    mGestureState.getDisplayId()).deepCopy();
             dp.updateInsets(targets.homeContentInsets);
             initTransitionEndpoints(dp);
         }
@@ -1150,7 +1178,7 @@ public abstract class AbsSwipeUpHandler<
         // Defer clearing the controller and the targets until after we've updated the state
         mRecentsAnimationController = null;
         mRecentsAnimationTargets = null;
-        if (mRecentsView != null) {
+        if (mRecentsView != null && !delayHandoffRecentsTargets()) {
             mRecentsView.setRecentsAnimationTargets(null, null);
         }
         if (!mGestureState.useSyntheticRecentsTransition()) {
@@ -1161,7 +1189,7 @@ public abstract class AbsSwipeUpHandler<
     @UiThread
     public void onGestureStarted(boolean isLikelyToStartNewTask) {
         mContainerInterface.closeOverlay();
-        TaskUtils.closeSystemWindowsAsync(CLOSE_SYSTEM_WINDOWS_REASON_RECENTS);
+        TaskUtils.INSTANCE.closeSystemWindowsAsync(CLOSE_SYSTEM_WINDOWS_REASON_RECENTS);
 
         if (mRecentsView != null) {
             final View rv = mRecentsView;
@@ -1193,6 +1221,23 @@ public abstract class AbsSwipeUpHandler<
         }
         mStateCallback.setStateOnUiThread(STATE_GESTURE_STARTED);
         mGestureStarted = true;
+    }
+
+    private void onInvalidStateReached(@NonNull GestureEndTarget endTarget, @NonNull STATE state) {
+        ActiveGestureLog.INSTANCE.trackEvent(ON_INVALID_STATE_REACHED);
+        if (mRecentsAnimationController != null) {
+            mRecentsAnimationController.finish(
+                    /* toHome= */ false,
+                    /* onFinishComplete= */ null,
+                    /* reason= */ new ActiveGestureLog.CompoundString(
+                            "AbsSwipeUpHandler.onInvalidStateReached: "
+                                    + "endTarget=%s, state=%s (%s), allowedStates=%s",
+                            endTarget,
+                            state,
+                            RecentsStateUtilsKt.toRecentsState(state),
+                            endTarget.allowedStates.toString()));
+        }
+        reset();
     }
 
     /**
@@ -1239,17 +1284,39 @@ public abstract class AbsSwipeUpHandler<
                 /* isFling= */ false,
                 /* velocityPxPerMs= */ new PointF(),
                 /* isCancel= */ true,
-                /* horizontalTouchSlopPassed= */ false);
+                /* horizontalTouchSlopPassed= */ false,
+                /* gestureAngle= */ 0f);
+    }
+
+    /**
+     * @see #onGestureEnded(float, PointF, boolean, PointF)
+     */
+    @UiThread
+    public void onGestureEnded(
+            float endVelocityPxPerMs, PointF velocityPxPerMs, boolean horizontalTouchSlopPassed) {
+        onGestureEnded(endVelocityPxPerMs, velocityPxPerMs, horizontalTouchSlopPassed, null);
     }
 
     /**
      * @param endVelocityPxPerMs The velocity in the direction of the nav bar to the middle of the
      *                           screen.
      * @param velocityPxPerMs The x and y components of the velocity when the gesture ends.
+     * @param horizontalTouchSlopPassed Whether the horizontal touch slop was passed.
+     * @param totalDisplacement The total displacement vector of the gesture drag path.
      */
     @UiThread
     public void onGestureEnded(
-            float endVelocityPxPerMs, PointF velocityPxPerMs, boolean horizontalTouchSlopPassed) {
+            float endVelocityPxPerMs,
+            PointF velocityPxPerMs,
+            boolean horizontalTouchSlopPassed,
+            @Nullable PointF totalDisplacement) {
+        final float absVelocityX = Math.abs(velocityPxPerMs.x);
+        final float absVelocityY = Math.abs(endVelocityPxPerMs);
+        final float velocityAngle = (float) Math.toDegrees(Math.atan2(absVelocityY, absVelocityX));
+        final float gestureAngle = totalDisplacement != null
+                ? (float) Math.toDegrees(
+                        Math.atan2(Math.abs(totalDisplacement.y), Math.abs(totalDisplacement.x)))
+                : velocityAngle;
         float flingThreshold = mContext.getResources()
                 .getDimension(R.dimen.quickstep_fling_threshold_speed);
         boolean isFling = mGestureStarted && !mIsMotionPaused
@@ -1266,7 +1333,8 @@ public abstract class AbsSwipeUpHandler<
                 isFling,
                 velocityPxPerMs,
                 /* isCancel= */ false,
-                horizontalTouchSlopPassed);
+                horizontalTouchSlopPassed,
+                gestureAngle);
         if (mRecentsView != null) {
             mRecentsView.runOnPageScrollsInitialized(handleNormalGestureEndCallback);
         } else {
@@ -1275,6 +1343,11 @@ public abstract class AbsSwipeUpHandler<
     }
 
     private void endRunningWindowAnim(boolean cancel) {
+        if (mParallelRunningAnim != null) {
+            // Unlike the window animation below, the parallel animation won't have anything to
+            // take up the work if it's canceled, so just end it instead.
+            mParallelRunningAnim.end();
+        }
         if (mRunningWindowAnim != null) {
             if (cancel) {
                 for (RunningWindowAnim r : mRunningWindowAnim) {
@@ -1289,11 +1362,6 @@ public abstract class AbsSwipeUpHandler<
                     }
                 }
             }
-        }
-        if (mParallelRunningAnim != null) {
-            // Unlike the above animation, the parallel animation won't have anything to take up
-            // the work if it's canceled, so just end it instead.
-            mParallelRunningAnim.end();
         }
     }
 
@@ -1313,6 +1381,12 @@ public abstract class AbsSwipeUpHandler<
                 hideDimLayer(/*immediate*/ true);
                 break;
             case RECENTS:
+                if (gesturePapercutsPart1() && navbarRecentsHandleFade()) {
+                    // Early detach the nav bar if endTarget is determined as RECENTS
+                    if (mRecentsAnimationController != null) {
+                        mRecentsAnimationController.detachNavigationBarFromApp(true);
+                    }
+                }
                 hideDimLayer(/*immediate*/ false);
                 break;
             case NEW_TASK:
@@ -1388,7 +1462,8 @@ public abstract class AbsSwipeUpHandler<
             float endVelocityPxPerMs,
             boolean isFlingY,
             boolean isCancel,
-            boolean horizontalTouchSlopPassed) {
+            boolean horizontalTouchSlopPassed,
+            float gestureAngle) {
         ActiveGestureProtoLogProxy.logOnCalculateEndTarget(
                 dpiFromPx(velocityPxPerMs.x),
                 dpiFromPx(velocityPxPerMs.y),
@@ -1414,11 +1489,11 @@ public abstract class AbsSwipeUpHandler<
         } else if (isFlingY) {
             potentialReason.append("isFlingY = true -> used calculateEndTargetForFlingY -> ");
             endTarget = calculateEndTargetForFlingY(
-                    velocityPxPerMs, endVelocityPxPerMs, potentialReason);
+                    velocityPxPerMs, endVelocityPxPerMs, gestureAngle, potentialReason);
         } else {
             potentialReason.append("isFlingY = false -> used calculateEndTargetForNonFling -> ");
             endTarget = calculateEndTargetForNonFling(
-                    velocityPxPerMs, horizontalTouchSlopPassed, potentialReason);
+                    velocityPxPerMs, horizontalTouchSlopPassed, gestureAngle, potentialReason);
         }
 
         if (mDeviceState.isOverviewDisabled() && endTarget == RECENTS) {
@@ -1436,23 +1511,6 @@ public abstract class AbsSwipeUpHandler<
         TaskView currentPageTaskView = mRecentsView != null
                 ? mRecentsView.getCurrentPageTaskView() : null;
 
-        if (DesktopModeStatus.canEnterDesktopMode(mContext)
-                && !DesktopModeFlags.ENABLE_DESKTOP_WINDOWING_WALLPAPER_ACTIVITY.isTrue()) {
-            if ((nextPageTaskView instanceof DesktopTaskView
-                    || currentPageTaskView instanceof DesktopTaskView)
-                    && endTarget == NEW_TASK) {
-                reasonString.append("LAST_TASK", "Desktop mode checks passed and ")
-                        .append((nextPageTaskView instanceof DesktopTaskView)
-                                ? "nextPageTaskView instanceof DesktopTaskView"
-                                : "currentPageTaskView instanceof DesktopTaskView")
-                        .append(" and endTarget == NEW_TASK [")
-                        .append(potentialReason)
-                        .append("]");
-                ActiveGestureProtoLogProxy.logCalculateEndTargetResultAndReason(
-                        "LAST_TASK", reasonString);
-                return LAST_TASK;
-            }
-        }
         ActiveGestureProtoLogProxy.logCalculateEndTargetResultAndReason(
                 endTarget.toString(), potentialReason);
         return endTarget;
@@ -1472,60 +1530,122 @@ public abstract class AbsSwipeUpHandler<
         return REJECT_HOME;
     }
 
+    /**
+     * Calculates the {@link GestureEndTarget} when the user flings the finger. This is used for
+     * high-velocity gestures where the system must choose between switching to a new/previous task
+     * (horizontal intent) or going home/overview (vertical intent) based on the final velocity
+     * vectors and calculated swipe angle.
+     *
+     * @param velocity The X and Y components of the velocity (in px/ms) in the physical screen
+     *                 coordinate system, computed by {@link android.view.VelocityTracker} based
+     *                 on the recent motion points just prior to the moment the gesture ends
+     *                 (e.g. finger release).
+     * @param endVelocity The normalized velocity (in px/ms) along the axis orthogonal to the
+     *                    nav bar, calculated based on the recent motion points just prior to the
+     *                    gesture's end. A negative value indicates movement towards the center
+     *                    of the screen.
+     * @param reasonString The log string to append the classification reason to.
+     */
     private GestureEndTarget calculateEndTargetForFlingY(
-            PointF velocity, float endVelocity, ActiveGestureLog.CompoundString reasonString) {
+            PointF velocity, float endVelocity, float gestureAngle,
+            ActiveGestureLog.CompoundString reasonString) {
         // If swiping at a diagonal, base end target on the faster velocity direction.
         ActiveGestureLog.CompoundString isScrollingToNewTaskReason =
                 ActiveGestureLog.CompoundString.newEmptyString();
-        final boolean isScrollingToNewTask = isScrollingToNewTask(isScrollingToNewTaskReason);
-        final boolean willGoToNewTask =
-                isScrollingToNewTask && Math.abs(velocity.x) > Math.abs(endVelocity);
+        final boolean isScrollingToNewTask =
+                isScrollingToNewTask(velocity, isScrollingToNewTaskReason);
         final boolean isSwipeUp = endVelocity < 0;
 
-        reasonString.append("willGoToNewTask = %b, "
-                        + "isSwipeUp = %b "
+        final float absVelocityX = Math.abs(velocity.x);
+        final float absVelocityY = Math.abs(endVelocity);
+        final boolean willGoToNewTask;
+
+        if (gesturePapercutsPart1() && gestureNavFlingToRecents()) {
+            if (isScrollingToNewTask
+                    && gestureAngle > MAX_ANGLE_FOR_QUICK_SWITCH
+                    && gestureAngle <= MAX_ANGLE_FOR_RECENTS) {
+                reasonString.append("isScrollingToNewTask = true, "
+                        + "diagonal fallback to RECENTS [gestureAngle=%f]", gestureAngle);
+                return RECENTS;
+            }
+
+            willGoToNewTask = isScrollingToNewTask && gestureAngle <= MAX_ANGLE_FOR_QUICK_SWITCH;
+
+            reasonString.append("willGoToNewTask = %b, gestureAngle = %f, ", willGoToNewTask,
+                    gestureAngle);
+        } else {
+            willGoToNewTask = isScrollingToNewTask && absVelocityX > absVelocityY;
+
+            reasonString.append("willGoToNewTask = %b, ", willGoToNewTask);
+        }
+
+        reasonString.append("isSwipeUp = %b "
                         + "[isScrollingToNewTask = %b [",
-                        willGoToNewTask,
                         isSwipeUp,
                         isScrollingToNewTask)
                 .append(isScrollingToNewTaskReason)
                 .append("], "
-                                + "Math.abs(velocity.x) = %fdp/ms, "
-                                + "Math.abs(endVelocity) = %fdp/ms]",
-                        Math.abs(velocity.x),
-                        Math.abs(endVelocity));
+                                + "absVelocityX = %fdp/ms, "
+                                + "absVelocityY = %fdp/ms]",
+                        absVelocityX,
+                        absVelocityY);
 
         if (!isSwipeUp) {
             Integer destinationPage = mRecentsView == null
                     ? null : mRecentsView.getDestinationPage();
             Integer runningTaskIndex = mRecentsView == null
                     ? null : mRecentsView.getRunningTaskIndex();
+            Integer homeTaskIndex = mRecentsView == null
+                    ? null : mRecentsView.getHomeTaskIndex();
+            Integer centeredTaskIndex = mRecentsView == null
+                    ? null : mRecentsView.getPageNearestToCenterOfScreen();
+            final boolean isCenteredOnHomeTask = homeTaskIndex != null
+                    && homeTaskIndex.equals(centeredTaskIndex);
             final boolean isCenteredOnNewTask = destinationPage != null
                     && runningTaskIndex != null
                     && !destinationPage.equals(runningTaskIndex);
-            GestureEndTarget endTarget =
-                    willGoToNewTask || isCenteredOnNewTask ? NEW_TASK : LAST_TASK;
 
-            reasonString.append("; isCenteredOnNewTask = %s "
-                    + "[mRecentsView.getDestinationPage = %s, "
-                    + "mRecentsView.getRunningTaskIndex = %s]",
+            reasonString.append("; isCenteredOnHomeTask = %b, isCenteredOnNewTask = %b "
+                            + "[mRecentsView.getDestinationPage = %d, "
+                            + "mRecentsView.getRunningTaskIndex = %d]",
+                    isCenteredOnHomeTask,
                     isCenteredOnNewTask,
                     destinationPage,
                     runningTaskIndex);
-
-            return endTarget;
+            if (willGoToNewTask) {
+                return NEW_TASK;
+            } else if (isCenteredOnHomeTask) {
+                return getHomeTarget();
+            } else if (isCenteredOnNewTask) {
+                return NEW_TASK;
+            }
+            return LAST_TASK;
         }
-
         return willGoToNewTask ? NEW_TASK : getHomeTarget();
     }
 
+    /**
+     * Calculates the {@link GestureEndTarget} for slow, non-fling gestures (drag and release).
+     * The decision is based on horizontal list movement, motion pauses (Overview intent),
+     * and the calculated swipe angle to prevent accidental task switches.
+     *
+     * @param velocity The X and Y components of the velocity (in px/ms) in the physical screen
+     *                 coordinate system, computed by {@link android.view.VelocityTracker} based
+     *                 on the recent motion points just prior to the moment the gesture ends
+     *                 (e.g. finger release).
+     * @param horizontalTouchSlopPassed Whether the horizontal touch slop was passed during the
+     *                                   gesture.
+     * @param reasonString The log string to append the classification reason to.
+     */
     private GestureEndTarget calculateEndTargetForNonFling(
             PointF velocity,
             boolean horizontalTouchSlopPassed,
+            float gestureAngle,
             ActiveGestureLog.CompoundString reasonString) {
         ActiveGestureLog.CompoundString isScrollingToNewTaskReason =
                 ActiveGestureLog.CompoundString.newEmptyString();
-        final boolean isScrollingToNewTask = isScrollingToNewTask(isScrollingToNewTaskReason);
+        final boolean isScrollingToNewTask =
+                isScrollingToNewTask(velocity, isScrollingToNewTaskReason);
 
         final float thresholdSpeed =
                 mContext.getResources().getDimension(R.dimen.quickstep_fling_threshold_speed);
@@ -1542,23 +1662,65 @@ public abstract class AbsSwipeUpHandler<
                         isFlingX,
                         Math.abs(velocity.x),
                         thresholdSpeed,
-                        horizontalTouchSlopPassed,
-                        mIsMotionPaused);
-        if (isScrollingToNewTask && isFlingX) {
-            // Flinging towards new task takes precedence over mIsMotionPaused (which only
-            // checks y-velocity).
-            return NEW_TASK;
-        } else if (mIsMotionPaused) {
-            return RECENTS;
-        } else if (isScrollingToNewTask) {
-            return NEW_TASK;
+                        horizontalTouchSlopPassed, mIsMotionPaused);
+        final boolean isQuickSwitchCandidate =
+                isScrollingToNewTask && (isFlingX || !mIsMotionPaused);
+
+        if (gesturePapercutsPart1() && gestureNavFlingToRecents()) {
+            if (isQuickSwitchCandidate) {
+                if (gestureAngle <= MAX_ANGLE_FOR_QUICK_SWITCH) {
+                    return NEW_TASK;
+                } else if (gestureAngle <= MAX_ANGLE_FOR_RECENTS) {
+                    reasonString.append(
+                            ", diagonal quick-switch intent fallback to RECENTS [angle=%f]",
+                            gestureAngle);
+                    return RECENTS;
+                } else {
+                    reasonString.append(
+                            ", vertical quick-switch intent fallback to vertical intent [angle=%f]",
+                            gestureAngle);
+                    // Fall through to vertical swipe logic below
+                }
+            }
+            if (mIsMotionPaused) {
+                if (enableSwipeUpMagneticDetach()) {
+                    GestureEndTarget magneticEffectEndTarget = mMagneticEffectDisplacement.get(
+                            GestureMotionSpecUtils.getMagneticDetachStateKey());
+                    reasonString.append(", magneticEffectEndTarget = " + magneticEffectEndTarget);
+                    if (magneticEffectEndTarget != null) {
+                        return magneticEffectEndTarget;
+                    }
+                }
+                return RECENTS;
+            }
+        } else {
+            if (isScrollingToNewTask && isFlingX) {
+                // Flinging towards new task takes precedence over mIsMotionPaused (which only
+                // checks y-velocity).
+                return NEW_TASK;
+            } else if (mIsMotionPaused) {
+                if (enableSwipeUpMagneticDetach()) {
+                    GestureEndTarget magneticEffectEndTarget =
+                            mMagneticEffectDisplacement.get(
+                                    GestureMotionSpecUtils.getMagneticDetachStateKey());
+                    reasonString.append(", magneticEffectEndTarget = " + magneticEffectEndTarget);
+                    if (magneticEffectEndTarget != null) {
+                        return magneticEffectEndTarget;
+                    }
+                }
+                return RECENTS;
+            } else if (isScrollingToNewTask) {
+                return NEW_TASK;
+            }
         }
         reasonString.append(", velocity.y = %fdp/ms, mCanSlowSwipeGoHome = %b",
                 velocity.y, mCanSlowSwipeGoHome);
         return velocity.y < 0 && mCanSlowSwipeGoHome ? getHomeTarget()  : LAST_TASK;
     }
 
-    private boolean isScrollingToNewTask(ActiveGestureLog.CompoundString reasonString) {
+    @VisibleForTesting
+    protected boolean isScrollingToNewTask(
+            @NonNull PointF velocity, ActiveGestureLog.CompoundString reasonString) {
         if (mRecentsView == null) {
             reasonString.append("mRecentsView is null");
             return false;
@@ -1571,11 +1733,27 @@ public abstract class AbsSwipeUpHandler<
         }
         int runningTaskIndex = mRecentsView.getRunningTaskIndex();
         int nextPageIndex = mRecentsView.getNextPage();
+        int homeTaskIndex = mRecentsView.getHomeTaskIndex();
+        int centeredPageIndex = mRecentsView.getPageNearestToCenterOfScreen();
+        boolean isRtl = mRecentsView.isRtl();
 
         reasonString.append(
-                "runningTaskIndex = %d, nextPageIndex = %d", runningTaskIndex, nextPageIndex);
+                "runningTaskIndex = %d, nextPageIndex = %d, homeTaskIndex = %d"
+                        + ", centeredPageIndex = %d, isRtl = %b, velocity.x = %.2f",
+                runningTaskIndex,
+                nextPageIndex,
+                homeTaskIndex,
+                centeredPageIndex,
+                isRtl,
+                velocity.x);
 
-        return runningTaskIndex >= 0 && nextPageIndex != runningTaskIndex;
+        return runningTaskIndex >= 0
+                && runningTaskIndex != nextPageIndex
+                && (homeTaskIndex == INVALID_PAGE
+                        || (homeTaskIndex == centeredPageIndex
+                                && (isRtl ? velocity.x > 0 : velocity.x < 0))
+                        || (nextPageIndex != INVALID_PAGE
+                                && nextPageIndex == centeredPageIndex));
     }
 
     /**
@@ -1596,11 +1774,21 @@ public abstract class AbsSwipeUpHandler<
             boolean isFling,
             PointF velocityPxPerMs,
             boolean isCancel,
-            boolean horizontalTouchSlopPassed) {
-        long duration = MAX_SWIPE_DURATION;
+            boolean horizontalTouchSlopPassed,
+            float gestureAngle) {
+        if (updateTrackpadGestureOverviewTransition()
+                && mGestureState.isThreeFingerTrackpadGesture()
+                && isFling) {
+            mGestureState.setHandlingAtomicEvent(RECENTS);
+        }
         float currentShift = getCurrentShiftValue();
-        final GestureEndTarget endTarget = calculateEndTarget(
-                velocityPxPerMs, endVelocityPxPerMs, isFling, isCancel, horizontalTouchSlopPassed);
+        final GestureEndTarget endTarget = calculateEndTarget(velocityPxPerMs, endVelocityPxPerMs,
+                isFling, isCancel, horizontalTouchSlopPassed, gestureAngle);
+        boolean isLaunchingRecentsAtomically = enableRecentsTransitionTuning()
+                && endTarget == RECENTS && mGestureState.isHandlingAtomicEvent();
+        final long maxDuration = isLaunchingRecentsAtomically
+                ? RECENTS_ATOMIC_LAUNCHING_DURATION : MAX_SWIPE_DURATION;
+        long duration = maxDuration;
         // Set the state, but don't notify until the animation completes
         mGestureState.setEndTarget(endTarget, false /* isAtomic */);
         mAnimationFactory.setEndTarget(endTarget);
@@ -1614,9 +1802,14 @@ public abstract class AbsSwipeUpHandler<
         final float startShift;
         if (!isFling) {
             long expectedDuration = Math.abs(Math.round((endShift - currentShift)
-                    * MAX_SWIPE_DURATION * SWIPE_DURATION_MULTIPLIER));
-            duration = Math.min(MAX_SWIPE_DURATION, expectedDuration);
+                    * maxDuration * SWIPE_DURATION_MULTIPLIER));
+            duration = Math.min(maxDuration, expectedDuration);
             startShift = currentShift;
+        } else if (updateTrackpadGestureOverviewTransition() && isLaunchingRecentsAtomically) {
+            // Only update the startShift variable. Atomic gestures shouldn't have their duration
+            // scaled by the fling speed.
+            startShift = Utilities.boundToRange(currentShift - velocityPxPerMs.y
+                    * getSingleFrameMs(mContext) / mTransitionDragLength, 0, mDragLengthFactor);
         } else {
             startShift = Utilities.boundToRange(currentShift - velocityPxPerMs.y
                     * getSingleFrameMs(mContext) / mTransitionDragLength, 0, mDragLengthFactor);
@@ -1627,12 +1820,12 @@ public abstract class AbsSwipeUpHandler<
                 // which the user flings, so we scale the duration by a value near to the
                 // derivative of the scroll interpolator at zero, ie. 2.
                 long baseDuration = Math.round(Math.abs(distanceToTravel / velocityPxPerMs.y));
-                duration = Math.min(MAX_SWIPE_DURATION, 2 * baseDuration);
+                duration = Math.min(maxDuration, 2 * baseDuration);
             }
         }
         Interpolator interpolator;
         STATE state = mContainerInterface.stateFromGestureEndTarget(endTarget);
-        if (isKeyboardTaskFocusPending()) {
+        if (isLaunchingRecentsAtomically) {
             interpolator = EMPHASIZED;
         } else if (state.displayOverviewTasksAsGrid(mDp)) {
             interpolator = ACCELERATE_DECELERATE;
@@ -1649,8 +1842,8 @@ public abstract class AbsSwipeUpHandler<
             boolean isPinnedTaskbar = !mIsTransientTaskbar;
             boolean isThreeButton = DisplayController.getNavigationMode(mContext)
                     == NavigationMode.THREE_BUTTONS;
-            boolean isNotInDesktop = !DesktopVisibilityController.INSTANCE.get(
-                    mContext).isInDesktopMode(mContext.getDisplayId());
+            boolean isNotInDesktop =
+                    !mDesktopVisibilityController.isInDesktopMode(mContext.getDisplayId());
             duration = mContainer != null
                     && mContainer.getDeviceProfile().getDeviceProperties()
                     .getTaskbarConfiguration()
@@ -1672,16 +1865,22 @@ public abstract class AbsSwipeUpHandler<
                             "RecentsView destination page is invalid",
                             new IllegalStateException());
                 }
-
+                int nextPage = mRecentsView.getNextPage();
                 boolean isScrolling = false;
-                if (mRecentsView.getNextPage() != nearestPage) {
+                if (nextPage != nearestPage) {
                     // We shouldn't really scroll to the next page when swiping up to recents.
                     // Only allow settling on the next page if it's nearest to the center.
-                    mRecentsView.snapToPage(nearestPage, Math.toIntExact(duration));
+                    mRecentsView.snapToPage(nearestPage, Math.toIntExact(gesturePapercutsPart1()
+                            ? Math.max(duration, Math.abs(mRecentsView.getScrollDelta(nearestPage)))
+                            : duration));
                     isScrolling = true;
                 }
-                if (mRecentsView.getScroller().getDuration() > MAX_SWIPE_DURATION) {
-                    mRecentsView.snapToPage(mRecentsView.getNextPage(), (int) MAX_SWIPE_DURATION);
+                if (mRecentsView.getScroller().getDuration() > maxDuration) {
+                    mRecentsView.snapToPage(nextPage, Math.toIntExact(gesturePapercutsPart1()
+                            ? Math.min(
+                            maxDuration,
+                            Math.abs(mRecentsView.getScrollDelta(nextPage)))
+                            : maxDuration));
                     isScrolling = true;
                 }
                 if (!mGestureState.isHandlingAtomicEvent() || isScrolling) {
@@ -1702,25 +1901,13 @@ public abstract class AbsSwipeUpHandler<
             setClampScrollOffset(false);
         };
 
-        if (DesktopModeStatus.canEnterDesktopMode(mContext)
-                && !DesktopModeFlags.ENABLE_DESKTOP_WINDOWING_WALLPAPER_ACTIVITY.isTrue()) {
-            if (mRecentsView != null && (mRecentsView.getCurrentPageTaskView() != null
-                    && !(mRecentsView.getCurrentPageTaskView() instanceof DesktopTaskView))) {
-                ActiveGestureLog.INSTANCE.trackEvent(ActiveGestureErrorDetector.GestureEvent
-                        .SET_ON_PAGE_TRANSITION_END_CALLBACK);
-                mRecentsView.setOnPageTransitionEndCallback(onPageTransitionEnd);
-            } else {
-                onPageTransitionEnd.run();
-            }
+        if (mRecentsView != null) {
+            ActiveGestureLog.INSTANCE.trackEvent(
+                    ActiveGestureErrorDetector
+                            .GestureEvent.SET_ON_PAGE_TRANSITION_END_CALLBACK);
+            mRecentsView.setOnPageTransitionEndCallback(onPageTransitionEnd);
         } else {
-            if (mRecentsView != null) {
-                ActiveGestureLog.INSTANCE.trackEvent(
-                        ActiveGestureErrorDetector
-                                .GestureEvent.SET_ON_PAGE_TRANSITION_END_CALLBACK);
-                mRecentsView.setOnPageTransitionEndCallback(onPageTransitionEnd);
-            } else {
-                onPageTransitionEnd.run();
-            }
+            onPageTransitionEnd.run();
         }
         long finalDuration = duration;
         Interpolator finalInterpolator = interpolator;
@@ -1798,25 +1985,24 @@ public abstract class AbsSwipeUpHandler<
             RemoteAnimationTarget runningTaskTarget,
             @Nullable TaskView targetTaskView);
 
-    private final TaskStackChangeListener mActivityRestartListener = new TaskStackChangeListener() {
-        @Override
-        public void onActivityRestartAttempt(ActivityManager.RunningTaskInfo task,
-                boolean homeTaskVisible, boolean clearedTask, boolean wasVisible) {
-            boolean taskRunningAndNotHome = Arrays.stream(mGestureState
-                            .getRunningTaskIds(true /*getMultipleTasks*/))
-                    .anyMatch(taskId -> task.taskId == taskId
-                            && task.configuration.windowConfiguration.getActivityType()
-                            != ACTIVITY_TYPE_HOME);
-            if (taskRunningAndNotHome) {
-                // Since this is an edge case, just cancel and relaunch with default activity
-                // options (since we don't know if there's an associated app icon to launch from)
-                endRunningWindowAnim(true /* cancel */);
-                TaskStackChangeListeners.getInstance().unregisterTaskStackListener(
-                        mActivityRestartListener);
-                ActivityManagerWrapper.getInstance().startActivityFromRecents(task.taskId, null);
-            }
+    @UiThread
+    @VisibleForTesting
+    void onActivityRestartAttempt(@NonNull ActivityManager.RunningTaskInfo task) {
+        boolean isRunningTask =
+                ArrayUtils.contains(
+                        mGestureState.getRunningTaskIds(/* getMultipleTasks= */ true), task.taskId);
+        boolean isHome =
+                task.configuration.windowConfiguration.getActivityType() == ACTIVITY_TYPE_HOME;
+        if (!isRunningTask || isHome) {
+            return;
         }
-    };
+
+        // Since this is an edge case, just cancel and relaunch with default activity
+        // options (since we don't know if there's an associated app icon to launch from)
+        endRunningWindowAnim(/* cancel= */ true);
+        mActivityRestartListener.unregister();
+        ActivityManagerWrapper.getInstance().startActivityFromRecents(task.taskId, null);
+    }
 
     @UiThread
     private void animateToProgressInternal(float start, float end, long duration,
@@ -1832,24 +2018,24 @@ public abstract class AbsSwipeUpHandler<
                 DragView.removeAllViews(mContainer);
             }
 
-            TaskStackChangeListeners.getInstance().registerTaskStackListener(
-                    mActivityRestartListener);
+            mActivityRestartListener.register();
 
+            final long parallelDuration =
+                    gesturePapercutsPart1()
+                            ? Math.max(duration, FADE_OUT_DURATION) : duration;
             mParallelRunningAnim = mContainerInterface.getParallelAnimationToGestureEndTarget(
-                    mGestureState.getEndTarget(), duration,
+                    mGestureState.getEndTarget(), parallelDuration,
                     mTaskAnimationManager.getCurrentCallbacks());
             if (mParallelRunningAnim != null) {
                 mParallelRunningAnim.addListener(new AnimatorListenerAdapter() {
-                    final DesktopVisibilityController desktopVisibilityController =
-                            DesktopVisibilityController.INSTANCE.get(mContext);
                     final boolean isInDesktopMode =
-                            desktopVisibilityController.isInDesktopMode(mContext.getDisplayId());
+                            mDesktopVisibilityController.isInDesktopMode(mContext.getDisplayId());
                     @Override
                     public void onAnimationStart(Animator animation) {
                         if (isInDesktopMode && mGestureState.getEndTarget() == HOME) {
                             // Set launcher animation started, so we don't notify from
                             // desktop visibility controller
-                            desktopVisibilityController.setLauncherAnimationRunning(true);
+                            mDesktopVisibilityController.setLauncherAnimationRunning(true);
                         }
                     }
 
@@ -1860,7 +2046,7 @@ public abstract class AbsSwipeUpHandler<
                         // Swipe to home animation finished, notify DesktopVisibilityController
                         // to recreate Taskbar
                         if (isInDesktopMode && mGestureState.getEndTarget() == HOME) {
-                            desktopVisibilityController.onLauncherAnimationFromDesktopEnd();
+                            mDesktopVisibilityController.onLauncherAnimationFromDesktopEnd();
                         }
                     }
                 });
@@ -2112,7 +2298,7 @@ public abstract class AbsSwipeUpHandler<
         }
 
         Pair<RemoteAnimationTarget[], WindowAnimationState[]> targetsAndStates =
-                extractTargetsAndStates(
+                mTaskViewUtils.extractTargetsAndStates(
                         mRemoteTargetHandles, timestamp, velocityPxPerMs);
         mRecentsAnimationController.handOffAnimation(
                 targetsAndStates.first, targetsAndStates.second);
@@ -2389,13 +2575,15 @@ public abstract class AbsSwipeUpHandler<
     @UiThread
     private void startNewTask() {
         // Launch the task user scrolled to (mRecentsView.getNextPage()).
-        startNewTask(mRecentsView == null ? null : mRecentsView.getNextPageTaskView());
+        startNewTask(mRecentsView == null ? null : mRecentsView.getNextPageTaskView(),
+                mRecentsView == null ? null : mRecentsView.getRunningTaskView());
     }
 
     @UiThread
-    private void startNewTask(@Nullable TaskView taskToLaunch) {
+    private void startNewTask(
+            @Nullable TaskView taskToLaunch, @Nullable TaskView runningTaskView) {
         doLogGesture(NEW_TASK, taskToLaunch);
-        startNewTask(taskToLaunch, success -> {
+        startNewTask(taskToLaunch, runningTaskView, success -> {
             if (!success) {
                 reset();
                 // We couldn't launch the task, so take user to overview so they can
@@ -2404,26 +2592,6 @@ public abstract class AbsSwipeUpHandler<
                 updateSysUiFlags(1 /* windowProgress == overview */);
             }
         });
-    }
-
-    /**
-     * Called when we successfully startNewTask() on the task that was previously running. Normally
-     * we call resumeLastTask() when returning to the previously running task, but this handles a
-     * specific edge case: if we switch from A to B, and back to A before B appears, we need to
-     * start A again to ensure it stays on top.
-     */
-    @CallSuper
-    protected void onRestartPreviouslyAppearedTask() {
-        // Finish the controller here, since we won't get onTaskAppeared() for a task that already
-        // appeared.
-        if (mRecentsAnimationController != null) {
-            mRecentsAnimationController.finish(
-                    /* toHome= */ false,
-                    /* onfinishComplete= */ null,
-                    /* reason= */ new ActiveGestureLog.CompoundString(
-                            "AbsSwipeUpHandler.onRestartPreviouslyAppearedTask"));
-        }
-        reset();
     }
 
     private void reset() {
@@ -2445,8 +2613,7 @@ public abstract class AbsSwipeUpHandler<
         // Cleanup when switching handlers
         mInputConsumerProxy.unregisterOnTouchDownCallback();
         mContextInitListener.unregister("AbsSwipeUpHandler.cancelCurrentAnimation");
-        TaskStackChangeListeners.getInstance().unregisterTaskStackListener(
-                mActivityRestartListener);
+        mActivityRestartListener.unregister();
         mTaskSnapshotCache.clear();
     }
 
@@ -2463,11 +2630,11 @@ public abstract class AbsSwipeUpHandler<
         }
 
         mContextInitListener.unregister("AbsSwipeUpHandler.invalidateHandler");
-        TaskStackChangeListeners.getInstance().unregisterTaskStackListener(
-                mActivityRestartListener);
+        mActivityRestartListener.unregister();
         mTaskSnapshotCache.clear();
 
         updateDeferStateForFlag(HANDLER_VALID, false);
+        mGestureState.setState(STATE_GESTURE_ENDED);
     }
 
     private void updateDeferStateForFlag(@DeferLifecycleOnDestroyFlag int flag, boolean enabled) {
@@ -2488,7 +2655,8 @@ public abstract class AbsSwipeUpHandler<
         endLauncherTransitionController();
 
         if (mRecentsView != null) {
-            mRecentsView.onGestureAnimationEnd();
+            mRecentsView.onGestureAnimationEnd(mRecentsAnimationController,
+                    mRecentsAnimationTargets, mGestureState.useSyntheticRecentsTransition());
         }
         if (mGestureAnimationEndCallback != null) {
             mGestureAnimationEndCallback.run();
@@ -2522,6 +2690,8 @@ public abstract class AbsSwipeUpHandler<
             mContainer.removeEventCallback(EVENT_DESTROYED, mLauncherOnDestroyCallback);
 
             mContainer.getRootView().setOnApplyWindowInsetsListener(null);
+
+            mContainer.getStateManager().removeStateListener(mStateListener);
         }
         if (mRecentsView != null) {
             mRecentsView.removeOnScrollChangedListener(mOnRecentsScrollListener);
@@ -2601,8 +2771,10 @@ public abstract class AbsSwipeUpHandler<
 
     private void finishCurrentTransitionToRecents() {
         mStateCallback.setStateOnUiThread(STATE_CURRENT_TASK_FINISHED);
-        if (mRecentsAnimationController != null) {
-            mRecentsAnimationController.detachNavigationBarFromApp(true);
+        if (!gesturePapercutsPart1() || !navbarRecentsHandleFade()) {
+            if (mRecentsAnimationController != null) {
+                mRecentsAnimationController.detachNavigationBarFromApp(true);
+            }
         }
     }
 
@@ -2659,7 +2831,8 @@ public abstract class AbsSwipeUpHandler<
                             .setAlpha(0f)
                             .build();
             tx.setShouldDisableCanAffectSystemUiFlags(false);
-            int[] taskIds = TopTaskTracker.INSTANCE.get(mContext).getRunningSplitTaskIds();
+            int[] taskIds = TopTaskTracker.INSTANCE.get(mContext).getRunningSplitTaskIds(
+                    mGestureState.getDisplayId());
             for (int taskId : taskIds) {
                 mRecentsAnimationController.setFinishTaskTransaction(taskId,
                         tx, null /* overlay */);
@@ -2681,9 +2854,6 @@ public abstract class AbsSwipeUpHandler<
         });
         mTaskAnimationManager.enableLiveTileRestartListener();
 
-        if (!betterDeskDeactivationInRecentsTransition()) {
-            SystemUiProxy.INSTANCE.get(mContext).onOverviewShown(false, TAG);
-        }
         doLogGesture(RECENTS, mRecentsView.getCurrentPageTaskView());
         reset();
     }
@@ -2694,11 +2864,7 @@ public abstract class AbsSwipeUpHandler<
     }
 
     protected void performHapticFeedback() {
-        if (msdlFeedback()) {
-            mMSDLPlayerWrapper.playToken(MSDLToken.SWIPE_THRESHOLD_INDICATOR);
-        } else {
-            VibratorWrapper.INSTANCE.get(mContext).vibrate(OVERVIEW_HAPTIC);
-        }
+        mMSDLPlayerWrapper.playToken(MSDLToken.SWIPE_THRESHOLD_INDICATOR);
     }
 
     /**
@@ -2728,35 +2894,25 @@ public abstract class AbsSwipeUpHandler<
                 mRecentsAnimationTargets.addReleaseCheck(applier));
 
         mRecentsView.addOnScrollChangedListener(mOnRecentsScrollListener);
-        runOnRecentsAnimationStart(() -> {
-            if (mRecentsView == null) {
-                return;
-            }
-            mRecentsView.setRecentsAnimationTargets(
-                    mRecentsAnimationController, mRecentsAnimationTargets);
-        });
 
-        if (DesktopModeStatus.canEnterDesktopMode(mContext)
-                && !DesktopModeFlags.ENABLE_DESKTOP_WINDOWING_WALLPAPER_ACTIVITY.isTrue()) {
-            if (mRecentsView.getNextPageTaskView() instanceof DesktopTaskView
-                    || mRecentsView.getCurrentPageTaskView() instanceof DesktopTaskView) {
-                mRecentsViewScrollLinked = false;
-                return;
-            }
+        if (!delayHandoffRecentsTargets()) {
+            runOnRecentsAnimationStart(() -> {
+                if (mRecentsView == null) {
+                    return;
+                }
+                mRecentsView.setRecentsAnimationTargets(
+                        mRecentsAnimationController, mRecentsAnimationTargets);
+            });
         }
 
-        // Disable scrolling in RecentsView for trackpad 3-finger swipe up gesture.
-        if (!mGestureState.isThreeFingerTrackpadGesture()) {
+        // Disable scrolling in RecentsView for atomic transitions.
+        if (!mGestureState.isHandlingAtomicEvent()) {
             mRecentsViewScrollLinked = true;
         }
     }
 
     private boolean shouldLinkRecentsViewScroll() {
-        return mRecentsViewScrollLinked && !isKeyboardTaskFocusPending();
-    }
-
-    private boolean isKeyboardTaskFocusPending() {
-        return mRecentsView != null && mRecentsView.isKeyboardTaskFocusPending();
+        return mRecentsViewScrollLinked;
     }
 
     private void onRecentsViewScroll() {
@@ -2765,7 +2921,10 @@ public abstract class AbsSwipeUpHandler<
         }
     }
 
-    protected void startNewTask(@Nullable TaskView taskToLaunch, Consumer<Boolean> resultCallback) {
+    protected void startNewTask(
+            @Nullable TaskView taskToLaunch,
+            @Nullable TaskView runningTaskView,
+            Consumer<Boolean> resultCallback) {
         if (mAnimationCanceled) {
             ActiveGestureProtoLogProxy.logEarlyExitForCanceledAnimation("startNewTask");
             return;
@@ -2782,7 +2941,7 @@ public abstract class AbsSwipeUpHandler<
             }
             return;
         }
-        int[] taskIds = taskToLaunch.getTaskIds();
+        Set<Integer> taskIds = taskToLaunch.getTaskIdSet();
         ActiveGestureLog.CompoundString nextTaskLog =
                 ActiveGestureLog.CompoundString.newEmptyString();
         for (TaskContainer container : taskToLaunch.getTaskContainers()) {
@@ -2790,11 +2949,21 @@ public abstract class AbsSwipeUpHandler<
                     container.getTask().key.id,
                     container.getTask().key.getPackageName());
         }
-        mGestureState.updateLastStartedTaskIds(taskIds);
-        boolean hasTaskPreviouslyAppeared = Arrays.stream(taskIds).anyMatch(
-                        taskId -> mGestureState.getPreviouslyAppearedTaskIds()
-                                .contains(taskId));
-        if (!hasTaskPreviouslyAppeared) {
+        mGestureState.setLastStartedTasks(taskToLaunch.getGroupTask());
+
+        boolean useSyntheticTransition = mGestureState.useSyntheticRecentsTransition();
+        boolean isLaunchingHome = mTaskViewUtils.isLaunchingHome(taskToLaunch);
+        boolean expectTaskLaunch = !useSyntheticTransition && !isLaunchingHome;
+        boolean hasTaskPreviouslyAppeared =
+                enablePreviouslyAppearedTaskViewCheck() && !enableShellTopTaskTracking()
+                        ? taskIds.stream().anyMatch(taskId ->
+                        runningTaskView != null
+                                && runningTaskView.getTaskIdSet().contains(taskId))
+                        // GestureState.getPreviouslyAppearedTaskIds is only reliable when shell top
+                        // task tracking is enabled (see GestureState.getRunningTaskIds)
+                        : taskIds.stream().anyMatch(taskId ->
+                                mGestureState.getPreviouslyAppearedTaskIds().contains(taskId));
+        if (!hasTaskPreviouslyAppeared && expectTaskLaunch) {
             ActiveGestureLog.INSTANCE.trackEvent(EXPECTING_TASK_APPEARED);
         }
         ActiveGestureProtoLogProxy.logStartNewTask(nextTaskLog);
@@ -2802,8 +2971,30 @@ public abstract class AbsSwipeUpHandler<
         taskToLaunch.launchWithoutAnimation(true, success -> {
             resultCallback.accept(success);
             if (success) {
-                if (hasTaskPreviouslyAppeared) {
-                    onRestartPreviouslyAppearedTask();
+                if (hasTaskPreviouslyAppeared || (!expectTaskLaunch && !mAnimationCanceled)) {
+                    // We do not expect to receive a onTasksAppeared callback for a task that has
+                    // already appeared. Normally, we call resumeLastTask() when returning to the
+                    // previously running task, but this handles a specific edge case: if we switch
+                    // from A to B, and back to A before B appears, we need to start A again to
+                    // ensure it stays on top.
+
+                    // We also do not expect to receive a onTasksAppeared callback when we are not
+                    // expecting a task launch (e.g., synthetic transitions or when launching an
+                    // empty desk). In this case, finish the recents animation to home.
+                    if (mRecentsAnimationController != null) {
+                        mRecentsAnimationController.finish(
+                                /* toHome= */ isLaunchingHome,
+                                /* onFinishComplete= */ null,
+                                new ActiveGestureLog.CompoundString(
+                                        "AbsSwipeUpHandler.startNewTask: "
+                                                + (hasTaskPreviouslyAppeared
+                                                ? "Task has previously appeared"
+                                                : isLaunchingHome
+                                                        ? "Finishing empty desk launch to home"
+                                                        : "Finishing synthetic transition for"
+                                                                + " quick switch")));
+                    }
+                    reset();
                 }
             } else {
                 mContainerInterface.onLaunchTaskFailed();
@@ -2845,14 +3036,13 @@ public abstract class AbsSwipeUpHandler<
     public void onRecentsAnimationFinished(@NonNull RecentsAnimationController controller) {
         mRecentsAnimationController = null;
         mRecentsAnimationTargets = null;
-        if (mRecentsView != null) {
+        if (mRecentsView != null && !delayHandoffRecentsTargets()) {
             mRecentsView.setRecentsAnimationTargets(null, null);
         }
     }
 
     private boolean hasStartedTaskBefore(@NonNull RemoteAnimationTarget[] appearedTaskTargets) {
-        return Arrays.stream(appearedTaskTargets)
-                .anyMatch(mGestureState.getLastStartedTaskIdPredicate());
+        return Arrays.stream(appearedTaskTargets).anyMatch(mGestureState::isTargetLastStarted);
     }
 
     @Override
@@ -2908,7 +3098,7 @@ public abstract class AbsSwipeUpHandler<
         }
         reset();
         RemoteAnimationTarget[] taskTargets = Arrays.stream(appearedTaskTargets)
-                .filter(mGestureState.getLastStartedTaskIdPredicate())
+                .filter(mGestureState::isTargetLastStarted)
                 .toArray(RemoteAnimationTarget[]::new);
         if (taskTargets.length == 0) {
             forceFinishReason.append("No appeared task matching started task id");
@@ -2941,7 +3131,8 @@ public abstract class AbsSwipeUpHandler<
             if (endTarget == NEW_TASK && mRecentsView != null) {
                 int nextTaskIndex = mRecentsView.getCurrentPage() + 1;
                 msg.append(". Attempting to start new task at index %d.", nextTaskIndex);
-                startNewTask(mRecentsView.getTaskViewAt(nextTaskIndex));
+                startNewTask(mRecentsView.getTaskViewAt(nextTaskIndex),
+                        mRecentsView.getRunningTaskView());
             } else if (endTarget == LAST_TASK) {
                 msg.append(". Attempting to resume last task.");
                 resumeLastTask();
@@ -3035,7 +3226,7 @@ public abstract class AbsSwipeUpHandler<
      * but before that task appeared.
      */
     protected boolean hasStartedNewTask() {
-        return mGestureState.getLastStartedTaskIds()[0] != -1;
+        return mGestureState.getLastStartedTasks() != null;
     }
 
     /**
@@ -3046,50 +3237,6 @@ public abstract class AbsSwipeUpHandler<
         RecentsModel.INSTANCE.get(mContext).getTasks(null);
 
         mContextInitListener.register(reasonString);
-    }
-
-    private boolean shouldFadeOutTargetsForKeyboardQuickSwitch(
-            TransformParams transformParams,
-            TaskViewSimulator taskViewSimulator,
-            float progress) {
-        // Do not fade out if the focus isn't changing to a different task.
-        if (mRecentsView != null && mRecentsView.getKeyboardFocusTaskView()
-                == mRecentsView.getCurrentPageTaskView()) {
-            return false;
-        }
-        RemoteAnimationTargets targets = transformParams.getTargetSet();
-        boolean fadeAppTargets = isKeyboardTaskFocusPending()
-                && targets != null
-                && targets.apps != null
-                && targets.apps.length > 0;
-        float fadeProgress = Utilities.mapBoundToRange(
-                progress,
-                /* lowerBound= */ 0f,
-                /* upperBound= */ KQS_TASK_FADE_ANIMATION_FRACTION,
-                /* toMin= */ 0f,
-                /* toMax= */ 1f,
-                LINEAR);
-        if (!fadeAppTargets || Float.compare(fadeProgress, 1f) == 0) {
-            return false;
-        }
-        SurfaceTransaction surfaceTransaction =
-                transformParams.createSurfaceParams(taskViewSimulator);
-        SurfaceControl.Transaction transaction = surfaceTransaction.getTransaction();
-
-        for (RemoteAnimationTarget app : targets.apps) {
-            transaction.setAlpha(app.leash, 1f - fadeProgress);
-            transaction.setPosition(app.leash,
-                    /* x= */ app.startBounds.left
-                            + (
-                            mContainer.getDeviceProfile().getOverviewProfile().getPageSpacing()
-                            * (mRecentsView.isRtl() ? fadeProgress : -fadeProgress)),
-                    /* y= */ 0f);
-            transaction.setScale(app.leash, 1f, 1f);
-            taskViewSimulator.taskPrimaryTranslation.value =
-                    mRecentsView.getScrollOffsetForKeyboardTaskFocus();
-            taskViewSimulator.apply(transformParams, surfaceTransaction);
-        }
-        return true;
     }
 
     /**
@@ -3121,12 +3268,7 @@ public abstract class AbsSwipeUpHandler<
                 if (setRecentsScroll) {
                     taskViewSimulator.setScroll(scrollOffset);
                 }
-                TransformParams transformParams = remoteHandle.getTransformParams();
-                if (shouldFadeOutTargetsForKeyboardQuickSwitch(
-                        transformParams, taskViewSimulator, progress)) {
-                    continue;
-                }
-                taskViewSimulator.apply(transformParams);
+                taskViewSimulator.apply(remoteHandle.getTransformParams());
             }
         }
     }
@@ -3233,5 +3375,48 @@ public abstract class AbsSwipeUpHandler<
     public interface Factory {
         @Nullable
         AbsSwipeUpHandler<?, ?, ?> newHandler(GestureState gestureState, long touchTimeMs);
+    }
+
+    @VisibleForTesting
+    static final class ActivityRestartAttemptListener implements TaskStackChangeListener {
+
+        private final WeakReference<AbsSwipeUpHandler<?, ?, ?>> mHandlerRef;
+
+        @VisibleForTesting
+        ActivityRestartAttemptListener(@NonNull AbsSwipeUpHandler<?, ?, ?> handler) {
+            mHandlerRef = new WeakReference<>(handler);
+        }
+
+        @Override
+        @UiThread
+        public void onActivityRestartAttempt(
+                ActivityManager.RunningTaskInfo task,
+                boolean homeTaskVisible,
+                boolean clearedTask,
+                boolean wasVisible) {
+            final AbsSwipeUpHandler<?, ?, ?> handler = mHandlerRef.get();
+            if (handler == null) {
+                unregister();
+                return;
+            }
+
+            if (task != null) {
+                handler.onActivityRestartAttempt(task);
+            }
+        }
+
+        @UiThread
+        @VisibleForTesting
+        void register() {
+            if (mHandlerRef.get() != null) {
+                TaskStackChangeListeners.getInstance().registerTaskStackListener(this);
+            }
+        }
+
+        @UiThread
+        @VisibleForTesting
+        void unregister() {
+            TaskStackChangeListeners.getInstance().unregisterTaskStackListener(this);
+        }
     }
 }
