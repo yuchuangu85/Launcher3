@@ -10,7 +10,11 @@ android {
             java.exclude 'com/android/systemui/animation/back/FlingOnBackAnimationCallback.java'
         }
     }
-    compileSdk 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
     buildToolsVersion "37.0.0"
     defaultConfig { minSdk 31 }
     compileOptions {

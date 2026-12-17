@@ -26,12 +26,11 @@ def standaloneWmShellRuntimeJar = tasks.register('packageStandaloneWmShellRuntim
         include 'com/android/systemui/unfold/**'
         include 'com/android/systemui/animation/**'
         include 'com/android/app/viewcapture/**'
+        // Motion library used by swipe-up and task-dismiss gestures; only bundled in SystemUI.
+        include 'com/android/mechanics/**'
         // Resource symbols must come from this build, not the platform APK's resource table.
         exclude '**/R.class'
         exclude '**/R$*.class'
-        exclude 'com/android/systemui/animation/RemoteTransitionHelper*.class'
-        exclude 'com/android/systemui/animation/DefaultTransitionHelper*.class'
-        exclude 'com/android/systemui/animation/RemoteTransitionDelegate*.class'
         exclude 'com/android/systemui/animation/back/FlingOnBackAnimationCallback*.class'
         // SystemUISharedLib already supplies some unfold classes.
         ["SystemUISharedLib.jar", "WindowManager-Shell-shared-AOSP.jar",
@@ -58,7 +57,16 @@ dependencies {
             "$FRAMEWORK_PREBUILTS_DIR/com_android_systemui_shared_flags_lib.jar",
             "$FRAMEWORK_PREBUILTS_DIR/com_android_wm_shell_flags_lib.jar",
             "$FRAMEWORK_PREBUILTS_DIR/android.os.multisensory.flags-aconfig-java.jar",
-            "$FRAMEWORK_PREBUILTS_DIR/com_android_window_flags_lib.jar")
+            "$FRAMEWORK_PREBUILTS_DIR/com_android_window_flags_lib.jar",
+            // Not exported on the device boot classpath; referenced directly by Launcher code.
+            "$FRAMEWORK_PREBUILTS_DIR/android.companion.flags-aconfig-java.jar",
+            "$FRAMEWORK_PREBUILTS_DIR/android.content.pm.flags-aconfig-java.jar",
+            "$FRAMEWORK_PREBUILTS_DIR/android.multiuser.flags-aconfig-java.jar",
+            "$FRAMEWORK_PREBUILTS_DIR/android.service.personalcontext.flags-aconfig-java.jar",
+            "$FRAMEWORK_PREBUILTS_DIR/android.view.flags-aconfig-java.jar",
+            "$FRAMEWORK_PREBUILTS_DIR/com.android.hardware.input-aconfig-java.jar",
+            "$FRAMEWORK_PREBUILTS_DIR/mediaprovider_exported_aconfig_flag_lib.jar",
+            "$FRAMEWORK_PREBUILTS_DIR/uilatencystats_flags_core_java_lib.jar")
 
     // SystemUI.jar is a fat AOSP prebuilt containing bundled AndroidX/Kotlin/Okio classes.
     // Package only WMShell classes needed by LauncherRecentsView to avoid duplicate classes.

@@ -63,11 +63,15 @@ public class TrackTracer
  *   is disabled.
  */
 public constructor(
-    @JvmField @PublishedApi internal val track: PerfettoTrack,
+    @JvmField @PublishedApi internal val track: PerfettoTrack?,
     public val traceTag: Long = Trace.TRACE_TAG_APP,
-    public val category: PerfettoTrace.Category? = DEFAULT_CATEGORY,
+    category: PerfettoTrace.Category? = DEFAULT_CATEGORY,
     private val explicitTrackName: String? = null,
 ) {
+
+    /** Null when the platform lacks Perfetto track support, which selects the atrace fallback. */
+    public val category: PerfettoTrace.Category? =
+        if (TraceUtils.PERFETTO_TRACKS_SUPPORTED && track != null) category else null
 
     /** Deprecated constructor. Use the constructor that accepts [PerfettoTrack] instead. */
     @Deprecated(
@@ -97,7 +101,7 @@ public constructor(
     public inline fun instant(s: () -> String) {
         val cat = category
         if (cat != null && cat.isEnabled) {
-            PerfettoTrace.instant(cat, s()).usingTrack(track).emit()
+            PerfettoTrace.instant(cat, s()).usingTrack(track!!).emit()
         } else if (cat == null && Trace.isEnabled()) {
             val name = legacyTrackName ?: return
             Trace.instantForTrack(traceTag, name, s())
@@ -113,11 +117,11 @@ public constructor(
         val cat = category
         if (cat != null && cat.isEnabled) {
             val name = sliceName()
-            PerfettoTrace.begin(cat, name).usingTrack(track).emit()
+            PerfettoTrace.begin(cat, name).usingTrack(track!!).emit()
             try {
                 return block()
             } finally {
-                PerfettoTrace.end(cat).usingTrack(track).emit()
+                PerfettoTrace.end(cat).usingTrack(track!!).emit()
             }
         }
         val name = legacyTrackName ?: return block()
@@ -129,11 +133,11 @@ public constructor(
         contract { callsInPlace(block, InvocationKind.EXACTLY_ONCE) }
         val cat = category
         if (cat != null && cat.isEnabled) {
-            PerfettoTrace.begin(cat, sliceName).usingTrack(track).emit()
+            PerfettoTrace.begin(cat, sliceName).usingTrack(track!!).emit()
             try {
                 return block()
             } finally {
-                PerfettoTrace.end(cat).usingTrack(track).emit()
+                PerfettoTrace.end(cat).usingTrack(track!!).emit()
             }
         }
         val name = legacyTrackName ?: return block()
@@ -144,8 +148,8 @@ public constructor(
     public fun traceAsyncBegin(sliceName: String): Closeable {
         val cat = category
         if (cat != null && cat.isEnabled) {
-            PerfettoTrace.begin(cat, sliceName).usingTrack(track).emit()
-            return Closeable { PerfettoTrace.end(cat).usingTrack(track).emit() }
+            PerfettoTrace.begin(cat, sliceName).usingTrack(track!!).emit()
+            return Closeable { PerfettoTrace.end(cat).usingTrack(track!!).emit() }
         }
         val name = legacyTrackName ?: return Closeable {}
         val cookie = ThreadLocalRandom.current().nextInt()
@@ -208,7 +212,7 @@ public constructor(
             event: () -> String,
             category: PerfettoTrace.Category? = DEFAULT_CATEGORY,
         ) {
-            if (category != null && category.isEnabled) {
+            if (TraceUtils.PERFETTO_TRACKS_SUPPORTED && category != null && category.isEnabled) {
                 val track =
                     trackCache.getOrPut(groupName to trackName) {
                         PerfettoTrack.process(groupName).child(trackName)

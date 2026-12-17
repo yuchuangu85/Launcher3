@@ -49,6 +49,7 @@ import com.android.launcher3.Utilities
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.mx.compat.LauncherAppsCompat
+import com.android.launcher3.mx.compat.PlatformApiCompat
 import com.android.launcher3.proxy.ProxyActivityStarter
 import com.android.launcher3.uioverrides.touchcontrollers.StatusBarTouchController
 import com.android.launcher3.util.ApiWrapper
@@ -201,11 +202,11 @@ open class SystemApiWrapper @Inject constructor(@ApplicationContext context: Con
         DragAndDropPermissions.obtain(event)
 
     override fun hasContentUri(description: ClipDescription?): Boolean? =
-        description?.hasContentUri()
+        PlatformApiCompat.hasContentUri(description)
 
-    override fun getInputSource(event: DragEvent) = event.inputSource
+    override fun getInputSource(event: DragEvent) = PlatformApiCompat.getInputSource(event)
 
-    override fun getMetaState(event: DragEvent) = event.metaState
+    override fun getMetaState(event: DragEvent) = PlatformApiCompat.getMetaState(event)
 
     override fun getExternalStorageProviderAuthority() =
         DocumentsContract.EXTERNAL_STORAGE_PROVIDER_AUTHORITY

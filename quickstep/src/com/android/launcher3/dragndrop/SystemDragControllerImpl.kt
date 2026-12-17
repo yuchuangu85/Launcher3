@@ -28,6 +28,7 @@ import android.view.View.DRAG_FLAG_DISABLE_DEFAULT_POINTER_ICON
 import android.view.View.DRAG_FLAG_OPAQUE
 import android.view.View.DRAG_FLAG_REQUEST_SURFACE_FOR_RETURN_ANIMATION
 import android.widget.ImageView
+import com.android.launcher3.mx.compat.PlatformApiCompat
 import com.android.launcher3.Flags.enableSystemDragOfWrappedItemInfo
 import com.android.launcher3.dragndrop.BaseItemDragListener.hasInternalMimeTypeForItem
 import com.android.launcher3.homescreenfiles.FileOperationServiceProxy
@@ -89,7 +90,10 @@ constructor(
         // NOTE: We currently only support files dragged from other apps. If the home screen files
         // feature is disabled, we won't be able to handle the drag payload so we can safely ignore
         // the event. Note that files are represented as content URIs.
-        if (!isHomeScreenFilesFeatureEnabled || !description.hasContentUri()) {
+        if (
+            !isHomeScreenFilesFeatureEnabled ||
+                PlatformApiCompat.hasContentUri(description) != true
+        ) {
             return false
         }
 

@@ -120,6 +120,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
 
 import com.android.app.viewcapture.ViewCaptureFactory;
+import com.android.launcher3.mx.compat.PlatformApiCompat;
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Flags;
@@ -1430,8 +1431,8 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 : mAppTransitionManager.getActivityLaunchOptions(
                     v, item != null ? item : (ItemInfo) v.getTag());
         if (mLastTouchUpTimeNs > 0) {
-            activityOptions.options.setSourceInfoNanos(ActivityOptions.SourceInfo.TYPE_LAUNCHER,
-                    mLastTouchUpTimeNs);
+            PlatformApiCompat.setSourceInfoNanos(activityOptions.options,
+                    ActivityOptions.SourceInfo.TYPE_LAUNCHER, mLastTouchUpTimeNs);
         }
         if ((item != null && (item.animationType == DEFAULT_NO_ICON
                 || item.animationType == VIEW_BACKGROUND)) || isHomeOrganizerOpenIntent(v, item)) {

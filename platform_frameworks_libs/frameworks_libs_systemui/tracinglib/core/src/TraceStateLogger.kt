@@ -51,7 +51,7 @@ public class TraceStateLogger
  *   is disabled.
  */
 public constructor(
-    private val track: PerfettoTrack,
+    private val track: PerfettoTrack?,
     private val logOnlyIfDifferent: Boolean = true,
     private val instantEvent: Boolean = true,
     private val logcat: Boolean = false,
@@ -90,7 +90,7 @@ public constructor(
 
     private fun selectBackend(): TraceStateBackend {
         val cat = category
-        if (cat != null && cat.isEnabled) {
+        if (TraceUtils.PERFETTO_TRACKS_SUPPORTED && track != null && cat != null && cat.isEnabled) {
             return PerfettoTraceStateBackend(
                 category,
                 track,

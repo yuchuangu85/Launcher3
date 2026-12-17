@@ -106,9 +106,36 @@ internal inline fun <T> traceBlocking(sectionName: String, crossinline block: ()
 public object TraceUtils {
     public const val TAG: String = "TraceUtils"
 
+    /**
+     * Whether the platform provides the Perfetto SDK track API (PerfettoTrack and
+     * PerfettoTrackEventBuilder.usingTrack). API 37.0 builds lack it; callers then fall back to
+     * legacy atrace.
+     */
+    @JvmField public val PERFETTO_TRACKS_SUPPORTED: Boolean = hasPerfettoTrackApi()
+
     @JvmField
-    public val DEFAULT_CATEGORY: PerfettoTrace.Category =
-        android.os.PerfettoCategories.SYSUI_TRACK_GROUPS_CATEGORY
+    public val DEFAULT_CATEGORY: PerfettoTrace.Category? =
+        if (PERFETTO_TRACKS_SUPPORTED) {
+            try {
+                android.os.PerfettoCategories.SYSUI_TRACK_GROUPS_CATEGORY
+            } catch (e: LinkageError) {
+                null
+            }
+        } else {
+            null
+        }
+
+    private fun hasPerfettoTrackApi(): Boolean =
+        try {
+            val track = Class.forName("com.android.internal.dev.perfetto.sdk.PerfettoTrack")
+            Class.forName("com.android.internal.dev.perfetto.sdk.PerfettoTrackEventBuilder")
+                .getMethod("usingTrack", track)
+            true
+        } catch (e: ReflectiveOperationException) {
+            false
+        } catch (e: LinkageError) {
+            false
+        }
 
     @JvmStatic
     @Deprecated("Use Perfetto native track grouping instead")
@@ -122,7 +149,8 @@ public object TraceUtils {
     public fun createPerfettoTrack(
         @CompileTimeConstant trackName: String,
         @CompileTimeConstant trackGroup: String? = null,
-    ): PerfettoTrack {
+    ): PerfettoTrack? {
+        if (!PERFETTO_TRACKS_SUPPORTED) return null
         return trackCache.getOrPut(trackName to trackGroup) {
             if (trackGroup != null) {
                 PerfettoTrack.process(trackGroup).child(trackName)
@@ -265,8 +293,8 @@ public object TraceUtils {
         sliceName: String,
         category: PerfettoTrace.Category? = DEFAULT_CATEGORY,
     ): () -> Unit {
-        if (category != null && category.isEnabled) {
-            val track = createPerfettoTrack(trackName)
+        if (PERFETTO_TRACKS_SUPPORTED && category != null && category.isEnabled) {
+            val track = createPerfettoTrack(trackName)!!
             PerfettoTrace.begin(category, sliceName).usingTrack(track).emit()
             return { PerfettoTrace.end(category).usingTrack(track).emit() }
         }
@@ -285,8 +313,8 @@ public object TraceUtils {
         sliceName: String,
         category: PerfettoTrace.Category? = DEFAULT_CATEGORY,
     ): () -> Unit {
-        if (category != null && category.isEnabled) {
-            val track = createPerfettoTrack(trackName, trackGroupName)
+        if (PERFETTO_TRACKS_SUPPORTED && category != null && category.isEnabled) {
+            val track = createPerfettoTrack(trackName, trackGroupName)!!
             PerfettoTrace.begin(category, sliceName).usingTrack(track).emit()
             return { PerfettoTrace.end(category).usingTrack(track).emit() }
         }
@@ -305,8 +333,8 @@ public object TraceUtils {
         sliceName: String,
         category: PerfettoTrace.Category? = DEFAULT_CATEGORY,
     ) {
-        if (category != null && category.isEnabled) {
-            val track = createPerfettoTrack(trackName)
+        if (PERFETTO_TRACKS_SUPPORTED && category != null && category.isEnabled) {
+            val track = createPerfettoTrack(trackName)!!
             PerfettoTrace.instant(category, sliceName).usingTrack(track).emit()
             return
         }

@@ -8,6 +8,7 @@
 
 ## 主要分支
 * main (AOSP Android 17 QPR2 + MX standalone compatibility)
+* Launcher3-17-release (android17-release)
 * Launcher3-16-s2-release (android16-s2-release)
 * Launcher3-15-qc（高通版本，可以编译Quickstep版本）
 * Launcher3-15-s1-release (android15-s1-release)

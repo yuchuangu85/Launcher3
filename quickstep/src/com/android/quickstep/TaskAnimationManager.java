@@ -44,6 +44,7 @@ import androidx.annotation.VisibleForTesting;
 
 import com.android.app.displaylib.PerDisplayRepository;
 import com.android.internal.util.ArrayUtils;
+import com.android.launcher3.mx.compat.PlatformApiCompat;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.dagger.ApplicationContext;
 import com.android.launcher3.dagger.DisplayId;
@@ -430,7 +431,7 @@ public class TaskAnimationManager implements RecentsAnimationCallbacks.RecentsAn
         options.setPendingIntentBackgroundActivityStartMode(
                 ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS);
         options.setTransientLaunch();
-        options.setSourceInfoNanos(
+        PlatformApiCompat.setSourceInfoNanos(options,
                 ActivityOptions.SourceInfo.TYPE_RECENTS_ANIMATION, eventTime);
         options.setLaunchDisplayId(mDisplayId);
 
