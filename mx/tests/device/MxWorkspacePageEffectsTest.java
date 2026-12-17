@@ -28,6 +28,7 @@ public class MxWorkspacePageEffectsTest extends Instrumentation {
     public void onStart() {
         Bundle result = new Bundle();
         try {
+            MxGridMigrationChecks.run();
             Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                     .setPackage(getTargetContext().getPackageName())
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -56,7 +57,7 @@ public class MxWorkspacePageEffectsTest extends Instrumentation {
                 });
                 waitForIdleSync();
             }
-            result.putString("stream", "PASS: startup and all seven effects: layout-only reset, "
+            result.putString("stream", "PASS: grid migration rules; startup and all seven effects: layout-only reset, "
                     + "uninitialized page scrolls, final layout\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {

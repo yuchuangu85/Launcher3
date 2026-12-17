@@ -6,9 +6,12 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,8 +34,14 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -41,7 +50,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -69,6 +80,28 @@ internal fun MxGridSlider(
     onValueChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    MxSliderCard(label = label, value = value.toString(), modifier = modifier) {
+        MxSettingsSlider(
+            label = label,
+            value = value.toFloat(),
+            range = range.first.toFloat()..range.last.toFloat(),
+            valueLabel = value.toString(),
+            intervals = range.last - range.first,
+            onValueChange = { onValueChange(it.roundToInt()) },
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        StopLabels(range = range, value = value)
+    }
+}
+
+@Composable
+internal fun MxSliderCard(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    leading: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -76,65 +109,79 @@ internal fun MxGridSlider(
     ) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (leading != null) {
+                    Box(Modifier.padding(end = 12.dp)) {
+                        leading()
+                    }
+                }
                 Text(
                     text = label,
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = value.toString(),
+                    text = value,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            StepSlider(
-                label = label,
-                value = value,
-                range = range,
-                onValueChange = onValueChange,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            StopLabels(range = range, value = value)
+            content()
         }
     }
 }
 
 /**
- * Rounded track with a dot at each stop and a circular thumb. The thumb follows the finger while
- * dragging, snaps to the nearest stop with a spring, and grows slightly while held.
+ * Shared track and thumb. Discrete sliders snap to their stops; continuous ones can preview
+ * changes during a gesture and commit only on release.
  */
 @Composable
-private fun StepSlider(
+internal fun MxSettingsSlider(
     label: String,
-    value: Int,
-    range: IntRange,
-    onValueChange: (Int) -> Unit,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    valueLabel: String,
+    onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    intervals: Int = 0,
+    onValueChangeFinished: ((Float) -> Unit)? = null,
+    onValueChangeCanceled: (() -> Unit)? = null,
 ) {
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val stops = (range.last - range.first).coerceAtLeast(1)
+    val span = range.endInclusive - range.start
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val currentValue by rememberUpdatedState(value)
     val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val currentOnFinished by rememberUpdatedState(onValueChangeFinished)
+    val currentOnCanceled by rememberUpdatedState(onValueChangeCanceled)
+
+    fun fractionOf(value: Float) = ((value - range.start) / span).coerceIn(0f, 1f)
+    fun snap(fraction: Float) = if (intervals > 0) {
+        (fraction * intervals).roundToInt().toFloat() / intervals
+    } else fraction
+    fun valueAt(fraction: Float) = range.start + span * snap(fraction)
 
     // Thumb position as a 0..1 fraction of the track.
-    val position = remember { Animatable((value - range.first).toFloat() / stops) }
-    var held by remember { mutableStateOf(false) }
+    val position = remember(range) { Animatable(fractionOf(value)) }
+    var pressed by remember { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf(false) }
+    val held = pressed || dragging
     val thumbScale by animateFloatAsState(if (held) 1.15f else 1f, label = "thumbScale")
     val snapSpec = spring<Float>(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = 600f)
 
-    fun select(newValue: Int) {
-        val clamped = newValue.coerceIn(range)
-        if (clamped != currentValue) {
-            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            currentOnValueChange(clamped)
+    fun select(fraction: Float, finished: Boolean = false) {
+        val target = valueAt(fraction)
+        if (target != currentValue) {
+            if (intervals > 0) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            currentOnValueChange(target)
         }
+        if (finished) currentOnFinished?.invoke(target)
     }
 
     // Follow external changes such as Reset, unless the user is dragging.
     LaunchedEffect(value) {
-        if (!held) position.animateTo((value - range.first).toFloat() / stops, snapSpec)
+        if (intervals > 0 && !dragging) position.animateTo(fractionOf(value), snapSpec)
     }
 
     val active = MaterialTheme.colorScheme.primary
@@ -149,58 +196,88 @@ private fun StepSlider(
             .height(SLIDER_HEIGHT)
             .semantics {
                 contentDescription = label
-                stateDescription = value.toString()
+                stateDescription = valueLabel
                 progressBarRangeInfo = ProgressBarRangeInfo(
-                    current = value.toFloat(),
-                    range = range.first.toFloat()..range.last.toFloat(),
-                    steps = (stops - 1).coerceAtLeast(0),
+                    current = value,
+                    range = range,
+                    steps = (intervals - 1).coerceAtLeast(0),
                 )
                 setProgress { target ->
-                    select(target.roundToInt())
+                    select(fractionOf(target), finished = true)
                     true
                 }
             }
-            .pointerInput(range) {
+            .onKeyEvent { event ->
+                val fraction = fractionOf(value)
+                val step = 1f / if (intervals > 0) intervals else 100
+                val target = when (event.key) {
+                    Key.DirectionLeft -> fraction + if (rtl) step else -step
+                    Key.DirectionRight -> fraction + if (rtl) -step else step
+                    Key.DirectionDown -> fraction - step
+                    Key.DirectionUp -> fraction + step
+                    Key.MoveHome -> 0f
+                    Key.MoveEnd -> 1f
+                    else -> return@onKeyEvent false
+                }
+                if (event.type == KeyEventType.KeyUp) {
+                    select(target.coerceIn(0f, 1f), finished = true)
+                }
+                true
+            }
+            .focusable()
+            .pointerInput(range, intervals, rtl) {
                 val inset = TRACK_INSET.toPx()
                 fun fractionAt(x: Float) =
-                    ((x - inset) / (size.width - 2 * inset)).coerceIn(0f, 1f)
+                    (((if (rtl) size.width - x else x) - inset) /
+                        (size.width - 2 * inset).coerceAtLeast(1f)).coerceIn(0f, 1f)
                 detectTapGestures(
                     onPress = {
-                        held = true
+                        pressed = true
                         tryAwaitRelease()
-                        held = false
+                        pressed = false
                     },
                     onTap = { offset ->
-                        val target = (fractionAt(offset.x) * stops).roundToInt()
-                        select(range.first + target)
-                        scope.launch { position.animateTo(target.toFloat() / stops, snapSpec) }
+                        val fraction = fractionAt(offset.x)
+                        select(fraction, finished = true)
+                        if (intervals > 0) scope.launch { position.animateTo(snap(fraction), snapSpec) }
                     },
                 )
             }
-            .pointerInput(range) {
+            .pointerInput(range, intervals, rtl) {
                 val inset = TRACK_INSET.toPx()
                 fun fractionAt(x: Float) =
-                    ((x - inset) / (size.width - 2 * inset)).coerceIn(0f, 1f)
+                    (((if (rtl) size.width - x else x) - inset) /
+                        (size.width - 2 * inset).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                var lastFraction = 0f
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
-                        held = true
-                        scope.launch { position.snapTo(fractionAt(offset.x)) }
+                        dragging = true
+                        lastFraction = fractionAt(offset.x)
+                        val fraction = lastFraction
+                        if (intervals > 0) scope.launch { position.snapTo(fraction) }
                     },
                     onDragEnd = {
-                        held = false
-                        val target = (position.value * stops).roundToInt()
-                        scope.launch { position.animateTo(target.toFloat() / stops, snapSpec) }
+                        dragging = false
+                        val fraction = lastFraction
+                        if (intervals > 0) {
+                            scope.launch { position.animateTo(snap(fraction), snapSpec) }
+                        } else {
+                            select(fraction, finished = true)
+                        }
                     },
                     onDragCancel = {
-                        held = false
-                        val target = (currentValue - range.first).toFloat() / stops
-                        scope.launch { position.animateTo(target, snapSpec) }
+                        dragging = false
+                        currentOnCanceled?.invoke()
+                        if (intervals > 0) {
+                            scope.launch { position.animateTo(fractionOf(currentValue), snapSpec) }
+                        }
                     },
                     onHorizontalDrag = { change, _ ->
                         change.consume()
                         val fraction = fractionAt(change.position.x)
-                        scope.launch { position.snapTo(fraction) }
-                        select(range.first + (fraction * stops).roundToInt())
+                        lastFraction = fraction
+                        if (intervals > 0) scope.launch { position.snapTo(fraction) }
+                        select(fraction)
                     },
                 )
             },
@@ -211,7 +288,9 @@ private fun StepSlider(
         val cy = size.height / 2
         val trackTop = cy - trackH / 2
         val corner = CornerRadius(trackH / 2)
-        val thumbX = inset + trackW * position.value
+        val fraction = if (intervals > 0) position.value else fractionOf(value)
+        fun xAt(fraction: Float) = inset + trackW * if (rtl) 1f - fraction else fraction
+        val thumbX = xAt(fraction)
 
         // Full track, with rounded ends that reach just past the first and last stop.
         drawRoundRect(
@@ -223,18 +302,19 @@ private fun StepSlider(
         // Active part from the start to the thumb.
         drawRoundRect(
             color = active,
-            topLeft = Offset(inset - trackH / 2, trackTop),
-            size = Size(thumbX - inset + trackH, trackH),
+            topLeft = Offset(if (rtl) thumbX - trackH / 2 else inset - trackH / 2, trackTop),
+            size = Size(trackW * fraction + trackH, trackH),
             cornerRadius = corner,
         )
-        // A dot at each stop.
+        // Continuous sliders mark only the endpoints, without snapping between them.
         val dotR = STOP_DOT.toPx() / 2
+        val stops = intervals.coerceAtLeast(1)
         for (i in 0..stops) {
-            val x = inset + trackW * i / stops
+            val stop = i.toFloat() / stops
             drawCircle(
-                color = if (x <= thumbX) dotOnActive else dotOnInactive,
+                color = if (stop <= fraction) dotOnActive else dotOnInactive,
                 radius = dotR,
-                center = Offset(x, cy),
+                center = Offset(xAt(stop), cy),
                 alpha = 0.8f,
             )
         }
@@ -249,6 +329,14 @@ private fun StepSlider(
         )
         drawCircle(ring, radius = thumbR, center = Offset(thumbX, cy))
         drawCircle(active, radius = thumbR - THUMB_RING.toPx(), center = Offset(thumbX, cy))
+    }
+}
+
+@Preview(name = "Grid slider", widthDp = 360)
+@Composable
+private fun MxGridSliderPreview() {
+    MxSettingsTheme {
+        MxGridSlider(label = "Columns", value = 5, range = 3..7, onValueChange = {})
     }
 }
 

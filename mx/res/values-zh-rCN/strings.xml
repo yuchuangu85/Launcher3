@@ -11,6 +11,8 @@
     <string name="mx_grid_reset">恢复默认</string>
     <string name="mx_grid_apply">应用</string>
     <string name="mx_grid_applied">桌面网格已更新</string>
+    <string name="mx_grid_items_too_large">有桌面项目放不进此网格。请缩小该项目，或选择更大的网格。</string>
+    <string name="mx_grid_apply_failed">无法更新桌面网格，请重试。</string>
     <string name="mx_page_effect_title">桌面滑动效果</string>
     <string name="mx_page_effect_classic">经典</string>
     <string name="mx_page_effect_cube">立方体</string>
@@ -22,4 +24,8 @@
     <string name="mx_page_bounce_title">边缘弹性回弹</string>
     <string name="mx_page_bounce_summary">在第一页或最后一页继续滑动时，页面会弹性回弹</string>
     <string name="mx_page_effect_selected">已选择</string>
+    <string name="mx_icon_shape_title">图标形状</string>
+    <string name="mx_icon_shape_system">跟随系统</string>
+    <string name="mx_icon_shape_roundness">圆角程度</string>
+    <string name="mx_icon_shape_roundness_value">%1$d%%</string>
 </resources>

@@ -37,8 +37,8 @@ import com.android.launcher3.icons.DotRenderer.IconShapeInfo
 import com.android.launcher3.icons.GraphicsUtils.generateIconShape
 import com.android.launcher3.icons.IconShape
 import com.android.launcher3.icons.IconThemeController
+import com.android.launcher3.mx.icons.MxIconShapes
 import com.android.launcher3.shapes.IconShapeModel.Companion.DEFAULT_ICON_RADIUS
-import com.android.launcher3.shapes.ShapesProvider
 import com.android.launcher3.util.DaggerSingletonObject
 import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.ListenableRef
@@ -150,10 +150,8 @@ constructor(
     }
 
     private fun parseIconState(oldState: IconState?): IconState {
-        val shapeModel =
-            prefs.get(PREF_ICON_SHAPE).let { shapeOverride ->
-                ShapesProvider.iconShapes.firstOrNull { it.key == shapeOverride }
-            }
+        val shapeKey = prefs.get(PREF_ICON_SHAPE)
+        val shapeModel = MxIconShapes.findOverride(shapeKey)
         val iconMask =
             when {
                 shapeModel != null -> shapeModel.pathString
@@ -162,10 +160,11 @@ constructor(
             }
 
         val iconShape =
-            if (oldState != null && oldState.iconMask == iconMask) {
-                oldState.iconShape
-            } else {
-                pickBestShape(iconMask)
+            when {
+                oldState != null && oldState.iconMask == iconMask -> oldState.iconShape
+                MxIconShapes.isCustomRoundness(shapeKey) ->
+                    ShapeDelegate.GenericPathShape(iconMask)
+                else -> pickBestShape(iconMask)
             }
 
         val folderRadius = shapeModel?.folderRadiusRatio ?: 1f

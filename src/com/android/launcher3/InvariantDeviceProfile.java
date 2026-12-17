@@ -250,7 +250,8 @@ public class InvariantDeviceProfile {
             } else if (SHOW_QSB_ON_HOMESCREEN.getSharedPrefKey().equals(key)
                     && Flags.enableFixedQsbAtBottom()) {
                 onConfigChanged();
-            } else if (MxGridSettings.GRID_SIZE.getSharedPrefKey().equals(key)) {
+            } else if (MxGridSettings.GRID_SIZE.getSharedPrefKey().equals(key)
+                    || MxGridSettings.TABLET_GRID_SIZE.getSharedPrefKey().equals(key)) {
                 onConfigChanged();
             }
         };
@@ -259,13 +260,15 @@ public class InvariantDeviceProfile {
                 ENABLE_TWOLINE_ALLAPPS_TOGGLE,
                 WORKSPACE_ITEMS_LABEL_HIDDEN,
                 SHOW_QSB_ON_HOMESCREEN,
-                MxGridSettings.GRID_SIZE);
+                MxGridSettings.GRID_SIZE,
+                MxGridSettings.TABLET_GRID_SIZE);
         lifeCycle.addCloseable(() -> prefs.removeListener(prefListener,
                 FIXED_LANDSCAPE_MODE,
                 ENABLE_TWOLINE_ALLAPPS_TOGGLE,
                 WORKSPACE_ITEMS_LABEL_HIDDEN,
                 SHOW_QSB_ON_HOMESCREEN,
-                MxGridSettings.GRID_SIZE));
+                MxGridSettings.GRID_SIZE,
+                MxGridSettings.TABLET_GRID_SIZE));
 
         SimpleBroadcastReceiver localeReceiver = new SimpleBroadcastReceiver(context,
                 mMainExecutor, i -> onConfigChanged());

@@ -51,6 +51,24 @@ def standaloneWmShellRuntimeJar = tasks.register('packageStandaloneWmShellRuntim
     }
 }
 
+// Run the pure selector checks without introducing a JVM test framework dependency.
+tasks.register("checkMxIconShapes", JavaExec) {
+    group = "verification"
+    description = "Checks icon shape options, morph paths, and persisted keys on the host JVM."
+    dependsOn("compileWithquickstepDebugKotlin", "processWithquickstepDebugResources")
+    mainClass.set(file("mx/tests/MxIconShapesTest.java").absolutePath)
+    classpath = files(
+            layout.buildDirectory.dir("tmp/kotlin-classes/withquickstepDebug"),
+            layout.buildDirectory.file("intermediates/compile_and_runtime_r_class_jar/withquickstepDebug/processWithquickstepDebugResources/R.jar"),
+            "$FRAMEWORK_PREBUILTS_DIR/com_android_launcher3_flags_lib.jar",
+            tasks.named("compileWithquickstepDebugKotlin").map { compile ->
+                compile.libraries.filter {
+                    it.name.startsWith("kotlin-stdlib-") || it.name.startsWith("graphics-shapes-") ||
+                            it.name.startsWith("collection-jvm-")
+                }
+            })
+}
+
 dependencies {
     // AOSP supplies these aconfig-generated Flags classes from system_ext. Standalone APKs do
     // not share that class loader, so package the matching generated implementations at runtime.

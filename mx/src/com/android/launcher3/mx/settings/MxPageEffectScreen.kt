@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -53,6 +54,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.launcher3.R
 import com.android.launcher3.mx.effects.MxPageEffect
@@ -66,26 +68,48 @@ internal fun MxPageEffectScreen(repo: MxSettingsRepository, onBack: () -> Unit) 
 
     SettingsScaffold(title = stringResource(R.string.mx_page_effect_title), onBack = onBack) {
         padding ->
+        PageEffectOptions(
+            selected = selected,
+            bounce = bounce,
+            onEffectSelected = {
+                selected = it
+                repo.pageEffect = it
+            },
+            onBounceChanged = {
+                bounce = it
+                repo.edgeBounce = it
+            },
+            modifier = Modifier.padding(padding),
+        )
+    }
+}
+
+@Composable
+private fun PageEffectOptions(
+    selected: MxPageEffect,
+    bounce: Boolean,
+    onEffectSelected: (MxPageEffect) -> Unit,
+    onBounceChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        val previewAspectRatio = if (maxWidth >= 560.dp) 0.88f else 0.66f
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = padding.calculateTopPadding() + 8.dp,
-                bottom = padding.calculateBottomPadding() + 24.dp,
-            ),
+            columns = GridCells.Adaptive(minSize = 136.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.widthIn(max = 1100.dp).fillMaxSize(),
         ) {
-            items(MxPageEffect.entries) { effect ->
+            items(MxPageEffect.entries, key = { it.key }) { effect ->
                 EffectCard(
                     effect = effect,
                     selected = effect == selected,
-                    onClick = {
-                        selected = effect
-                        repo.pageEffect = effect
-                    },
+                    previewAspectRatio = previewAspectRatio,
+                    onClick = { onEffectSelected(effect) },
                 )
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -98,10 +122,7 @@ internal fun MxPageEffectScreen(repo: MxSettingsRepository, onBack: () -> Unit) 
                         title = stringResource(R.string.mx_page_bounce_title),
                         summary = stringResource(R.string.mx_page_bounce_summary),
                         checked = bounce,
-                        onCheckedChange = {
-                            bounce = it
-                            repo.edgeBounce = it
-                        },
+                        onCheckedChange = onBounceChanged,
                     )
                 }
             }
@@ -110,7 +131,13 @@ internal fun MxPageEffectScreen(repo: MxSettingsRepository, onBack: () -> Unit) 
 }
 
 @Composable
-private fun EffectCard(effect: MxPageEffect, selected: Boolean, onClick: () -> Unit) {
+private fun EffectCard(
+    effect: MxPageEffect,
+    selected: Boolean,
+    previewAspectRatio: Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val borderColor by animateColorAsState(
         if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
         label = "effectBorder",
@@ -120,7 +147,7 @@ private fun EffectCard(effect: MxPageEffect, selected: Boolean, onClick: () -> U
         shape = RoundedCornerShape(24.dp),
         color = MxSettingsColors.card,
         border = BorderStroke(2.dp, borderColor),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .semantics {
@@ -133,7 +160,7 @@ private fun EffectCard(effect: MxPageEffect, selected: Boolean, onClick: () -> U
                 effect = effect,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(0.66f)
+                    .aspectRatio(previewAspectRatio)
                     .clip(RoundedCornerShape(16.dp)),
             )
             Row(
@@ -247,6 +274,25 @@ private fun MiniPage(color: Color, waveProgress: Float, stride: Float) {
                     cornerRadius = CornerRadius(icon * 0.3f),
                 )
             }
+        }
+    }
+}
+
+@Preview(name = "Phone portrait", widthDp = 360, heightDp = 780)
+@Preview(name = "Phone landscape", widthDp = 780, heightDp = 360)
+@Preview(name = "Tablet portrait", widthDp = 800, heightDp = 1280)
+@Preview(name = "Tablet landscape", widthDp = 1280, heightDp = 800)
+@Composable
+private fun MxPageEffectSettingsPreview() {
+    MxSettingsTheme {
+        SettingsScaffold(title = stringResource(R.string.mx_page_effect_title), onBack = {}) { padding ->
+            PageEffectOptions(
+                selected = MxPageEffect.CLASSIC,
+                bounce = false,
+                onEffectSelected = {},
+                onBounceChanged = {},
+                modifier = Modifier.padding(padding),
+            )
         }
     }
 }

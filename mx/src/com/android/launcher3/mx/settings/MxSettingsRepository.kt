@@ -4,27 +4,37 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.database.sqlite.SQLiteException
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Log
 import com.android.launcher3.Flags
 import com.android.launcher3.InvariantDeviceProfile
-import com.android.launcher3.InvariantDeviceProfile.TYPE_PHONE
+import com.android.launcher3.InvariantDeviceProfile.TYPE_TABLET
+import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherPrefs.Companion.ADD_NEW_APPS_TO_HOME
 import com.android.launcher3.LauncherPrefs.Companion.SHOW_QSB_ON_HOMESCREEN
+import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.R
 import com.android.launcher3.dagger.LauncherComponentProvider
+import com.android.launcher3.graphics.ThemeManager
 import com.android.launcher3.logging.StatsLogManager
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_QSB_WIDGET_SETTINGS_TAP
 import com.android.launcher3.mx.effects.MxPageEffect
 import com.android.launcher3.mx.effects.MxPageEffects
 import com.android.launcher3.mx.grid.MxGridSettings
 import com.android.launcher3.mx.grid.MxGridSettings.GridSize
+import com.android.launcher3.mx.icons.MxIconShapes
+import com.android.launcher3.shapes.IconShapeModel
 import com.android.launcher3.notification.NotificationListener
 import com.android.launcher3.settings.SettingsActivity.EXTRA_FRAGMENT_HIGHLIGHT_KEY
+import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.android.launcher3.util.PackageManagerHelper.loadPackageName
 import com.android.launcher3.util.SettingsCache
 import com.android.launcher3.util.SettingsCache.NOTIFICATION_BADGING_URI
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.withContext
 
 /** Notification dots state, matching the old NotificationDotsPreference. */
 enum class NotificationDotsState { ON, OFF, MISSING_ACCESS }
@@ -39,12 +49,10 @@ class MxSettingsRepository(private val context: Context) {
     // Grid
 
     val isGridSupported: Boolean
-        get() = idp.deviceType == TYPE_PHONE && !idp.isFixedLandscape &&
-            MxGridSettings.baseSize != null
+        get() = MxGridSettings.supports(idp) && MxGridSettings.baseSize != null
 
     val currentGrid: GridSize
-        get() = MxGridSettings.read(prefs) ?: MxGridSettings.baseSize
-            ?: GridSize(idp.numColumns, idp.numRows)
+        get() = GridSize(idp.numColumns, idp.numRows)
 
     val defaultGrid: GridSize?
         get() = MxGridSettings.baseSize
@@ -52,7 +60,37 @@ class MxSettingsRepository(private val context: Context) {
     val hotseatCount: Int
         get() = idp.numShownHotseatIcons
 
-    fun applyGrid(size: GridSize) = MxGridSettings.write(prefs, size)
+    /** Returns a message resource to show for either success or a rejected change. */
+    suspend fun applyGrid(size: GridSize): Int {
+        if (!isGridSupported) return R.string.mx_grid_apply_failed
+        val deviceType = idp.deviceType
+        val source = currentGrid
+        if (deviceType == TYPE_TABLET && (size.columns < source.columns || size.rows < source.rows)) {
+            val fits = try {
+                withContext(MODEL_EXECUTOR.asCoroutineDispatcher()) {
+                    LauncherAppState.getInstance(context).model.modelDbController.query(
+                        arrayOf(Favorites._ID),
+                        "${Favorites.CONTAINER} = ? AND (${Favorites.SPANX} > ? OR ${Favorites.SPANY} > ?)",
+                        arrayOf(
+                            Favorites.CONTAINER_DESKTOP.toString(),
+                            size.columns.toString(),
+                            size.rows.toString(),
+                        ),
+                        null,
+                    ).use { !it.moveToFirst() }
+                }
+            } catch (error: SQLiteException) {
+                Log.w("MxSettingsRepository", "Could not check desktop item sizes", error)
+                return R.string.mx_grid_apply_failed
+            }
+            if (!fits) return R.string.mx_grid_items_too_large
+        }
+        if (!isGridSupported || idp.deviceType != deviceType || currentGrid != source) {
+            return R.string.mx_grid_apply_failed
+        }
+        MxGridSettings.write(prefs, deviceType, size)
+        return R.string.mx_grid_applied
+    }
 
     // Page transition
 
@@ -63,6 +101,15 @@ class MxSettingsRepository(private val context: Context) {
     var edgeBounce: Boolean
         get() = prefs.get(MxPageEffects.EDGE_BOUNCE)
         set(value) = prefs.put(MxPageEffects.EDGE_BOUNCE to value)
+
+    // Icon shape: ThemeManager owns regeneration and model rebinds for this preference.
+
+    val iconShapeOptions: List<IconShapeModel>
+        get() = MxIconShapes.options
+
+    var iconShapeKey: String
+        get() = MxIconShapes.resolve(prefs.get(ThemeManager.PREF_ICON_SHAPE)).key
+        set(value) = prefs.put(ThemeManager.PREF_ICON_SHAPE to MxIconShapes.resolve(value).key)
 
     // Notification dots
 

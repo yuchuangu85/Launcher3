@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2"
+    xmlns:tools="http://schemas.android.com/tools">
     <string name="mx_navigate_up">Navigate up</string>
     <string name="mx_settings_section_layout">Layout</string>
     <string name="mx_settings_section_general">General</string>
@@ -12,6 +13,8 @@
     <string name="mx_grid_reset">Reset</string>
     <string name="mx_grid_apply">Apply</string>
     <string name="mx_grid_applied">Home screen grid updated</string>
+    <string name="mx_grid_items_too_large">A home screen item is too large for this grid. Resize it or choose a larger grid.</string>
+    <string name="mx_grid_apply_failed">Could not update the home screen grid. Try again.</string>
     <string name="mx_page_effect_title">Page transition</string>
     <string name="mx_page_effect_classic">Classic</string>
     <string name="mx_page_effect_cube">Cube</string>
@@ -23,4 +26,9 @@
     <string name="mx_page_bounce_title">Elastic edge bounce</string>
     <string name="mx_page_bounce_summary">Pages spring back when you swipe past the first or last one</string>
     <string name="mx_page_effect_selected">Selected</string>
+    <!-- MX supplies English and Simplified Chinese; other locales use the English fallback. -->
+    <string name="mx_icon_shape_title" tools:ignore="MissingTranslation">Icon shape</string>
+    <string name="mx_icon_shape_system" tools:ignore="MissingTranslation">System default</string>
+    <string name="mx_icon_shape_roundness" tools:ignore="MissingTranslation">Corner roundness</string>
+    <string name="mx_icon_shape_roundness_value" tools:ignore="MissingTranslation">%1$d%%</string>
 </resources>

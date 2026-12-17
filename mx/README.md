@@ -18,8 +18,24 @@ QPR2 的公共声明来自 `AndroidManifest-common.xml`，Quickstep 与 Go 分�
 ## 设置页与桌面网格
 
 - `mx/src/.../mx/settings/` 是 Compose 设置页 `MxSettingsActivity`，替代上游 `SettingsActivity` 作为 `APPLICATION_PREFERENCES` 入口。`mx/AndroidManifest.xml` 作为 debug/release build-type 清单（在 `mx/mx.gradle` 中接线）移除旧 Activity 的 intent-filter，不修改上游清单。带 `EXTRA_FRAGMENT_ARGS` 或未知 root key 的请求转发给旧 Activity。
-- 行列设置在 `mx/src/.../mx/grid/MxGridSettings.kt`：偏好 `mx_grid_size`（"列,行"，空为预定义网格），仅手机竖屏生效，范围 3–7 列、3–8 行。自定义尺寸使用独立数据库 `launcher_mx_<列>_by_<行>.db`，借上游网格迁移重排桌面。
-- 上游接入点只有三处：`InvariantDeviceProfile` 在 partner 覆盖之后调用 `applyOverride`，并监听 `GRID_SIZE`；`ModelDbController.attemptMigrateDb` 以 `MxGridSettings.canMigrate` 放行上游白名单外的手机尺寸。升级时先确认这三处仍在。
+- 行列设置支持手机和平板（不含固定横屏配置），范围 3–7 列、3–8 行。同一设备横竖屏共用网格。手机保留 `mx_grid_size` 和 `launcher_mx_<列>_by_<行>.db`；平板使用 `mx_tablet_grid_size` 和 `launcher_mx_tablet_<列>_by_<行>.db`。偏好值为“列,行”，空值恢复预定义网格。
+- `InvariantDeviceProfile` 在 partner 覆盖之后调用 `applyOverride`，并监听两个网格偏好；`ModelDbController` 复用网格迁移。带平板自定义网格的迁移要求来源和目标均为平板且底栏容量相同。缩小平板网格前，在模型线程检查当前项目跨度；放不下时不保存新设置。
+
+## 图标形状
+
+桌面设置中的“图标形状”提供跟随系统、圆形、方形、四边形饼干、七边形饼干和拱形。选项复用 `ShapesProvider`，写入已有 `ThemeManager.PREF_ICON_SHAPE`（`icon_shape_model`）；系统默认使用空字符串，未知或已移除的键回退到系统。形状变化沿用 ThemeManager / ModelInitializer 的蒙版更新、图标内容刷新和桌面重绑流程，不修改桌面布局或主题配色。
+
+“圆角程度”滑块在方形和圆形之间连续预览，只在松手时写入偏好。两端使用原预设键，中间值按百分比保存为 `mx_roundness:<1–99>`，与其他形状共用同一偏好和刷新链路。
+
+完整图标位图在桌面、文件夹及应用抽屉使用所选形状；不支持完整蒙版的旧式或归档图标保留原兼容逻辑。文件夹底板继续使用上游的 `folderRadiusRatio`，不强制套用饼干或拱形外轮廓。
+
+不新增测试依赖，运行独立 JVM 目录与偏好回退检查：
+
+```sh
+java -classpath gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain :checkMxIconShapes
+```
+
+该任务编译 Quickstep Debug Kotlin 并链接真实资源 ID，不安装 APK。它验证形状目录、键往返、中间蒙版边界及默认回退，不替代设备上的视觉、即时刷新和持久化验证。
 
 ## 升级检查
 

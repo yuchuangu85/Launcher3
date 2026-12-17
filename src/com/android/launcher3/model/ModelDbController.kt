@@ -267,15 +267,16 @@ internal constructor(
             // Check if the migration path from source to destination is valid before migrating.
             val sourceGridMigrationOption = from(srcDeviceState.columns, srcDeviceState.rows)
             val destinationGridMigrationOption = from(destDeviceState.columns, destDeviceState.rows)
-            if (
+            val canMigrateCustom = MxGridSettings.canMigrate(srcDeviceState, destDeviceState)
+            val canMigrateStock =
                 sourceGridMigrationOption != null &&
                     destinationGridMigrationOption != null &&
                     sourceGridMigrationOption.canMigrate(
                         destinationGridMigrationOption,
                         isAfterRestore,
-                    ) ||
-                    MxGridSettings.canMigrate(srcDeviceState, destDeviceState)
-            ) {
+                    )
+            if (canMigrateCustom || (canMigrateStock &&
+                    !MxGridSettings.involvesTabletCustomGrid(srcDeviceState, destDeviceState))) {
                 openHelper = createDatabaseHelper(forMigration = true, destDeviceState.dbFile)
                 gridSizeMigrationLogic.migrateGrid(
                     srcDeviceState,
