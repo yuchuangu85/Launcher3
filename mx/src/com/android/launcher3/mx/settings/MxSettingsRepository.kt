@@ -16,6 +16,8 @@ import com.android.launcher3.R
 import com.android.launcher3.dagger.LauncherComponentProvider
 import com.android.launcher3.logging.StatsLogManager
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_QSB_WIDGET_SETTINGS_TAP
+import com.android.launcher3.mx.effects.MxPageEffect
+import com.android.launcher3.mx.effects.MxPageEffects
 import com.android.launcher3.mx.grid.MxGridSettings
 import com.android.launcher3.mx.grid.MxGridSettings.GridSize
 import com.android.launcher3.notification.NotificationListener
@@ -51,6 +53,16 @@ class MxSettingsRepository(private val context: Context) {
         get() = idp.numShownHotseatIcons
 
     fun applyGrid(size: GridSize) = MxGridSettings.write(prefs, size)
+
+    // Page transition
+
+    var pageEffect: MxPageEffect
+        get() = MxPageEffect.fromKey(prefs.get(MxPageEffects.PAGE_EFFECT))
+        set(value) = prefs.put(MxPageEffects.PAGE_EFFECT to value.key)
+
+    var edgeBounce: Boolean
+        get() = prefs.get(MxPageEffects.EDGE_BOUNCE)
+        set(value) = prefs.put(MxPageEffects.EDGE_BOUNCE to value)
 
     // Notification dots
 

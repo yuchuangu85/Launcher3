@@ -12,4 +12,15 @@
     <string name="mx_grid_reset">Reset</string>
     <string name="mx_grid_apply">Apply</string>
     <string name="mx_grid_applied">Home screen grid updated</string>
+    <string name="mx_page_effect_title">Page transition</string>
+    <string name="mx_page_effect_classic">Classic</string>
+    <string name="mx_page_effect_cube">Cube</string>
+    <string name="mx_page_effect_flip">Flip</string>
+    <string name="mx_page_effect_rotate">Rotate</string>
+    <string name="mx_page_effect_cascade">Cascade</string>
+    <string name="mx_page_effect_fade">Fade</string>
+    <string name="mx_page_effect_wave">Wave</string>
+    <string name="mx_page_bounce_title">Elastic edge bounce</string>
+    <string name="mx_page_bounce_summary">Pages spring back when you swipe past the first or last one</string>
+    <string name="mx_page_effect_selected">Selected</string>
 </resources>

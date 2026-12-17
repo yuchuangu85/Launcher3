@@ -1,0 +1,252 @@
+package com.android.launcher3.mx.settings
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.android.launcher3.R
+import com.android.launcher3.mx.effects.MxPageEffect
+import com.android.launcher3.mx.effects.MxPageTransforms
+
+/** Picks the home screen page transition; each option plays a looping preview of the effect. */
+@Composable
+internal fun MxPageEffectScreen(repo: MxSettingsRepository, onBack: () -> Unit) {
+    var selected by remember { mutableStateOf(repo.pageEffect) }
+    var bounce by remember { mutableStateOf(repo.edgeBounce) }
+
+    SettingsScaffold(title = stringResource(R.string.mx_page_effect_title), onBack = onBack) {
+        padding ->
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = padding.calculateTopPadding() + 8.dp,
+                bottom = padding.calculateBottomPadding() + 24.dp,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            items(MxPageEffect.entries) { effect ->
+                EffectCard(
+                    effect = effect,
+                    selected = effect == selected,
+                    onClick = {
+                        selected = effect
+                        repo.pageEffect = effect
+                    },
+                )
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MxSettingsColors.card,
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    SwitchItem(
+                        title = stringResource(R.string.mx_page_bounce_title),
+                        summary = stringResource(R.string.mx_page_bounce_summary),
+                        checked = bounce,
+                        onCheckedChange = {
+                            bounce = it
+                            repo.edgeBounce = it
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EffectCard(effect: MxPageEffect, selected: Boolean, onClick: () -> Unit) {
+    val borderColor by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        label = "effectBorder",
+    )
+    val label = stringResource(effect.label)
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MxSettingsColors.card,
+        border = BorderStroke(2.dp, borderColor),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .semantics {
+                role = Role.RadioButton
+                this.selected = selected
+            },
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            EffectPreview(
+                effect = effect,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(0.66f)
+                    .clip(RoundedCornerShape(16.dp)),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp, end = 2.dp),
+            ) {
+                Text(
+                    text = label,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    style = MaterialTheme.typography.titleMedium,
+                    color =
+                        if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                if (selected) {
+                    Icon(
+                        Icons.Filled.CheckCircle,
+                        contentDescription = stringResource(R.string.mx_page_effect_selected),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Two mini home pages that swipe forward and back in a loop, transformed with the same math the
+ * workspace uses ([MxPageTransforms]).
+ */
+@Composable
+private fun EffectPreview(effect: MxPageEffect, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "effectPreview")
+    // 0 = first page centered, 1 = second page centered.
+    val scroll by transition.animateFloat(
+        initialValue = 0f,
+        // Must differ from initialValue, or the transition never runs; keyframes set the path.
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 3600
+                0f at 0
+                0f at 500
+                1f at 1500 using FastOutSlowInEasing
+                1f at 2300
+                0f at 3300 using FastOutSlowInEasing
+                0f at 3600
+            },
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "scroll",
+    )
+    val cameraDistance = with(LocalDensity.current) { 8.dp.toPx() } * 8f
+    val pageColors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)
+    val wallpaper = MaterialTheme.colorScheme.surfaceContainerHighest
+
+    BoxWithConstraints(modifier.graphicsLayer { clip = true }) {
+        val width = constraints.maxWidth.toFloat()
+        val height = constraints.maxHeight.toFloat()
+        Canvas(Modifier.fillMaxSize()) { drawRect(wallpaper) }
+        for (index in 0..1) {
+            val progress = scroll - index
+            val t = MxPageTransforms.compute(effect, progress, width, height, stride = width)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        this.cameraDistance = cameraDistance
+                        transformOrigin = TransformOrigin(t.pivotX / width, t.pivotY / height)
+                        // Base slide of a paged view, plus the effect's own offset.
+                        translationX = -progress * width + t.translationX
+                        rotationY = t.rotationY
+                        rotationZ = t.rotation
+                        scaleX = t.scale
+                        scaleY = t.scale
+                        alpha = t.alpha
+                    }
+            ) {
+                MiniPage(
+                    color = pageColors[index],
+                    waveProgress = if (effect == MxPageEffect.WAVE) progress else 0f,
+                    stride = width,
+                )
+            }
+        }
+    }
+}
+
+/** A 4×5 grid of rounded icons, as on a phone home page. */
+@Composable
+private fun MiniPage(color: Color, waveProgress: Float, stride: Float) {
+    Canvas(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 16.dp)) {
+        val columns = 4
+        val rows = 5
+        val cellW = size.width / columns
+        val cellH = size.height / rows
+        val icon = minOf(cellW, cellH) * 0.6f
+        for (r in 0 until rows) {
+            val rowFraction = (r + 0.5f) / rows
+            val lag = MxPageTransforms.waveOffset(waveProgress, stride, rowFraction)
+            for (c in 0 until columns) {
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(
+                        c * cellW + (cellW - icon) / 2 + lag,
+                        r * cellH + (cellH - icon) / 2,
+                    ),
+                    size = Size(icon, icon),
+                    cornerRadius = CornerRadius(icon * 0.3f),
+                )
+            }
+        }
+    }
+}

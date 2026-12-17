@@ -52,17 +52,24 @@ import com.android.launcher3.R
 @Composable
 fun MxSettingsScreen(activity: Activity, resumeCount: Int, onBack: () -> Unit) {
     val repo = remember(activity) { MxSettingsRepository(activity) }
-    var showGrid by rememberSaveable { mutableStateOf(false) }
+    var route by rememberSaveable { mutableStateOf(ROUTE_MAIN) }
+    val backToMain = { route = ROUTE_MAIN }
 
-    if (showGrid) {
-        BackHandler { showGrid = false }
-        MxGridScreen(repo = repo, onBack = { showGrid = false })
-    } else {
-        MainSettings(
+    when (route) {
+        ROUTE_GRID -> {
+            BackHandler(onBack = backToMain)
+            MxGridScreen(repo = repo, onBack = backToMain)
+        }
+        ROUTE_PAGE_EFFECT -> {
+            BackHandler(onBack = backToMain)
+            MxPageEffectScreen(repo = repo, onBack = backToMain)
+        }
+        else -> MainSettings(
             activity = activity,
             repo = repo,
             resumeCount = resumeCount,
-            onOpenGrid = { showGrid = true },
+            onOpenGrid = { route = ROUTE_GRID },
+            onOpenPageEffect = { route = ROUTE_PAGE_EFFECT },
             onBack = onBack,
         )
     }
@@ -109,10 +116,12 @@ private fun MainSettings(
     repo: MxSettingsRepository,
     resumeCount: Int,
     onOpenGrid: () -> Unit,
+    onOpenPageEffect: () -> Unit,
     onBack: () -> Unit,
 ) {
     // Re-read on resume: grid, notification access and search provider can change elsewhere.
     val grid = remember(resumeCount) { repo.currentGrid }
+    val pageEffect = remember(resumeCount) { repo.pageEffect }
     val dotsState = remember(resumeCount) { repo.notificationDotsState() }
     val searchProviderIntent = remember(resumeCount) { repo.searchProviderIntent() }
     val searchProviderLabel = remember(resumeCount) { repo.searchProviderLabel() }
@@ -127,9 +136,9 @@ private fun MainSettings(
             contentPadding = padding,
             modifier = Modifier.padding(horizontal = 16.dp),
         ) {
-            if (repo.isGridSupported) {
-                item {
-                    SettingsGroup(stringResource(R.string.mx_settings_section_layout)) {
+            item {
+                SettingsGroup(stringResource(R.string.mx_settings_section_layout)) {
+                    if (repo.isGridSupported) {
                         entry {
                             SettingsItem(
                                 title = stringResource(R.string.mx_grid_title),
@@ -139,6 +148,13 @@ private fun MainSettings(
                                 onClick = onOpenGrid,
                             )
                         }
+                    }
+                    entry {
+                        SettingsItem(
+                            title = stringResource(R.string.mx_page_effect_title),
+                            summary = stringResource(pageEffect.label),
+                            onClick = onOpenPageEffect,
+                        )
                     }
                 }
             }
@@ -344,7 +360,7 @@ private fun SettingsRow(
 }
 
 @Composable
-private fun SettingsItem(
+internal fun SettingsItem(
     title: String,
     summary: String? = null,
     showWarning: Boolean = false,
@@ -368,7 +384,7 @@ private fun SettingsItem(
 }
 
 @Composable
-private fun SwitchItem(
+internal fun SwitchItem(
     title: String,
     summary: String,
     checked: Boolean,
@@ -381,6 +397,10 @@ private fun SwitchItem(
         trailing = { Switch(checked = checked, onCheckedChange = null) },
     )
 }
+
+private const val ROUTE_MAIN = "main"
+private const val ROUTE_GRID = "grid"
+private const val ROUTE_PAGE_EFFECT = "page_effect"
 
 private val OUTER_CORNER = 24.dp
 private val INNER_CORNER = 6.dp

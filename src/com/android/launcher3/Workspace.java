@@ -73,6 +73,7 @@ import android.content.ClipDescription;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Resources;
+import android.graphics.Canvas;
 import android.graphics.Point;
 import android.graphics.PointF;
 import android.graphics.Rect;
@@ -139,6 +140,7 @@ import com.android.launcher3.logger.LauncherAtom;
 import com.android.launcher3.logging.InstanceId;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent;
+import com.android.launcher3.mx.effects.MxPageEffects;
 import com.android.launcher3.model.data.AppPairInfo;
 import com.android.launcher3.model.data.FolderInfo;
 import com.android.launcher3.model.data.ItemInfo;
@@ -1612,6 +1614,18 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     @Override
+    protected void drawEdgeEffect(Canvas canvas) {
+        super.drawEdgeEffect(canvas);
+        if (getChildCount() > 0) {
+            CellLayout first = (CellLayout) getChildAt(mIsRtl ? getChildCount() - 1 : 0);
+            CellLayout last = (CellLayout) getChildAt(mIsRtl ? 0 : getChildCount() - 1);
+            // The overlay (-1 screen) owns the left pull when present.
+            float leftPull = hasOverlay() ? 0f : mEdgeGlowLeft.getDistance();
+            MxPageEffects.applyEdgeBounce(first, last, leftPull, mEdgeGlowRight.getDistance());
+        }
+    }
+
+    @Override
     public void announceForAccessibility(CharSequence text) {
         // Don't announce if apps is on top of us.
         if (!mLauncher.isInState(ALL_APPS)) {
@@ -1644,11 +1658,15 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     private void updatePageScrollValues() {
         int screenCenter = getScrollX() + getMeasuredWidth() / 2;
+        boolean pageEffectsEnabled = getPanelCount() == 1 && !workspaceInModalState()
+                && !mIsSwitchingState && !mDragController.isDragging();
         for (int i = 0; i < getChildCount(); i++) {
             CellLayout child = (CellLayout) getChildAt(i);
             if (child != null) {
                 float scrollProgress = getScrollProgress(screenCenter, child, i);
                 child.setScrollProgress(scrollProgress);
+                MxPageEffects.applyToPage(child, scrollProgress,
+                        child.getMeasuredWidth() + mPageSpacing, pageEffectsEnabled);
             }
         }
     }
