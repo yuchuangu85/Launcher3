@@ -15,6 +15,12 @@ QPR2 的公共声明来自 `AndroidManifest-common.xml`，Quickstep 与 Go 分�
 
 `mx/res/values/config.xml` 中的 `mx_use_internal_default_workspace` 默认为 `true`：仅首次初始化空桌面数据库时，使用当前网格的 `idp.defaultLayoutId`（例如 5×5 对应 `default_workspace_5x5`），跳过 restrictions、auto-install、partner 外部布局。设为 `false` 可恢复原外部布局优先及失败回退流程。此开关不会清除、重建或更新已有桌面数据库；默认模板中的应用仍须能在设备上解析。
 
+## 设置页与桌面网格
+
+- `mx/src/.../mx/settings/` 是 Compose 设置页 `MxSettingsActivity`，替代上游 `SettingsActivity` 作为 `APPLICATION_PREFERENCES` 入口。`mx/AndroidManifest.xml` 作为 debug/release build-type 清单（在 `mx/mx.gradle` 中接线）移除旧 Activity 的 intent-filter，不修改上游清单。带 `EXTRA_FRAGMENT_ARGS` 或未知 root key 的请求转发给旧 Activity。
+- 行列设置在 `mx/src/.../mx/grid/MxGridSettings.kt`：偏好 `mx_grid_size`（"列,行"，空为预定义网格），仅手机竖屏生效，范围 3–7 列、3–8 行。自定义尺寸使用独立数据库 `launcher_mx_<列>_by_<行>.db`，借上游网格迁移重排桌面。
+- 上游接入点只有三处：`InvariantDeviceProfile` 在 partner 覆盖之后调用 `applyOverride`，并监听 `GRID_SIZE`；`ModelDbController.attemptMigrateDb` 以 `MxGridSettings.canMigrate` 放行上游白名单外的手机尺寸。升级时先确认这三处仍在。
+
 ## 升级检查
 
 1. 对比上游 `SettingsCache`，确认除 import 和读取包装外无本地逻辑漂移；不可出现同 FQCN 双份源码。

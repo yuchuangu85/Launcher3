@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mx_navigate_up">返回</string>
+    <string name="mx_settings_section_layout">布局</string>
+    <string name="mx_settings_section_general">通用</string>
+    <string name="mx_grid_title">桌面网格</string>
+    <string name="mx_grid_summary"><xliff:g id="columns" example="5">%1$d</xliff:g> 列 × <xliff:g id="rows" example="6">%2$d</xliff:g> 行</string>
+    <string name="mx_grid_columns">列数</string>
+    <string name="mx_grid_rows">行数</string>
+    <string name="mx_grid_note">图标和小组件会重新排列，以适应新的网格。</string>
+    <string name="mx_grid_reset">恢复默认</string>
+    <string name="mx_grid_apply">应用</string>
+    <string name="mx_grid_applied">桌面网格已更新</string>
+</resources>

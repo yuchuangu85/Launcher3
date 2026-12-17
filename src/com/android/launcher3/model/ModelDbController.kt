@@ -47,6 +47,7 @@ import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.logging.FileLog
 import com.android.launcher3.model.GridMigrationOption.Companion.from
 import com.android.launcher3.model.GridSizeMigrationDBController.needsToMigrate
+import com.android.launcher3.mx.grid.MxGridSettings
 import com.android.launcher3.pm.UserCache
 import com.android.launcher3.provider.LauncherDbUtils.SQLiteTransaction
 import com.android.launcher3.provider.LauncherDbUtils.tableExists
@@ -272,7 +273,8 @@ internal constructor(
                     sourceGridMigrationOption.canMigrate(
                         destinationGridMigrationOption,
                         isAfterRestore,
-                    )
+                    ) ||
+                    MxGridSettings.canMigrate(srcDeviceState, destDeviceState)
             ) {
                 openHelper = createDatabaseHelper(forMigration = true, destDeviceState.dbFile)
                 gridSizeMigrationLogic.migrateGrid(

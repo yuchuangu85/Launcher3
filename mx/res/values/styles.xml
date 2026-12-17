@@ -4,4 +4,10 @@
     <style name="MxWidgetPickerActivityTheme" parent="WidgetPickerActivityTheme">
         <item name="android:windowIsTranslucent">true</item>
     </style>
+
+    <!-- Compose draws its own top app bar on the MX settings page. -->
+    <style name="MxSettingsTheme" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
 </resources>

@@ -62,6 +62,7 @@ import com.android.launcher3.display.LauncherDisplayInfo;
 import com.android.launcher3.graphics.ThemeManager;
 import com.android.launcher3.logging.FileLog;
 import com.android.launcher3.model.DeviceGridState;
+import com.android.launcher3.mx.grid.MxGridSettings;
 import com.android.launcher3.testing.shared.ResourceUtils;
 import com.android.launcher3.util.DaggerSingletonObject;
 import com.android.launcher3.util.DaggerSingletonTracker;
@@ -249,18 +250,22 @@ public class InvariantDeviceProfile {
             } else if (SHOW_QSB_ON_HOMESCREEN.getSharedPrefKey().equals(key)
                     && Flags.enableFixedQsbAtBottom()) {
                 onConfigChanged();
+            } else if (MxGridSettings.GRID_SIZE.getSharedPrefKey().equals(key)) {
+                onConfigChanged();
             }
         };
         prefs.addListener(prefListener,
                 FIXED_LANDSCAPE_MODE,
                 ENABLE_TWOLINE_ALLAPPS_TOGGLE,
                 WORKSPACE_ITEMS_LABEL_HIDDEN,
-                SHOW_QSB_ON_HOMESCREEN);
+                SHOW_QSB_ON_HOMESCREEN,
+                MxGridSettings.GRID_SIZE);
         lifeCycle.addCloseable(() -> prefs.removeListener(prefListener,
                 FIXED_LANDSCAPE_MODE,
                 ENABLE_TWOLINE_ALLAPPS_TOGGLE,
                 WORKSPACE_ITEMS_LABEL_HIDDEN,
-                SHOW_QSB_ON_HOMESCREEN));
+                SHOW_QSB_ON_HOMESCREEN,
+                MxGridSettings.GRID_SIZE));
 
         SimpleBroadcastReceiver localeReceiver = new SimpleBroadcastReceiver(context,
                 mMainExecutor, i -> onConfigChanged());
@@ -361,6 +366,7 @@ public class InvariantDeviceProfile {
         // If the partner customization apk contains any grid overrides, apply them
         // Supported overrides: numRows, numColumns, iconSize
         applyPartnerDeviceProfileOverrides(context, metrics);
+        MxGridSettings.applyOverride(this, mPrefs);
 
         final List<DeviceProfile> localSupportedProfiles = new ArrayList<>();
         defaultWallpaperSize = new Point(displayInfo.currentSize);

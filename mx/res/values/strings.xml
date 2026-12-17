@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mx_navigate_up">Navigate up</string>
+    <string name="mx_settings_section_layout">Layout</string>
+    <string name="mx_settings_section_general">General</string>
+    <string name="mx_grid_title">Home screen grid</string>
+    <!-- %1$d is the number of columns, %2$d the number of rows. -->
+    <string name="mx_grid_summary"><xliff:g id="columns" example="5">%1$d</xliff:g> columns × <xliff:g id="rows" example="6">%2$d</xliff:g> rows</string>
+    <string name="mx_grid_columns">Columns</string>
+    <string name="mx_grid_rows">Rows</string>
+    <string name="mx_grid_note">Icons and widgets are rearranged to fit the new grid.</string>
+    <string name="mx_grid_reset">Reset</string>
+    <string name="mx_grid_apply">Apply</string>
+    <string name="mx_grid_applied">Home screen grid updated</string>
+</resources>
