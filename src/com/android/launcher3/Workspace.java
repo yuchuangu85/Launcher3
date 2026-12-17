@@ -1657,6 +1657,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     private void updatePageScrollValues() {
+        // Binding can trigger scroll callbacks before page distances are available.
+        if (!isPageScrollsInitialized()) {
+            return;
+        }
         int screenCenter = getScrollX() + getMeasuredWidth() / 2;
         boolean pageEffectsEnabled = getPanelCount() == 1 && !workspaceInModalState()
                 && !mIsSwitchingState && !mDragController.isDragging();
@@ -1709,6 +1713,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
         super.onLayout(changed, left, top, right, bottom);
         updatePageAlphaValues();
+        // A layout can initialize or change page distances without changing scrollX.
+        updatePageScrollValues();
     }
 
     @Override
