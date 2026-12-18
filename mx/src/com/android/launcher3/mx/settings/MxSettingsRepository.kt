@@ -18,15 +18,19 @@ import com.android.launcher3.LauncherPrefs.Companion.SHOW_QSB_ON_HOMESCREEN
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.R
 import com.android.launcher3.dagger.LauncherComponentProvider
+import com.android.launcher3.deviceprofile.parser.DeviceTypedMap
 import com.android.launcher3.graphics.ThemeManager
 import com.android.launcher3.logging.StatsLogManager
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_QSB_WIDGET_SETTINGS_TAP
 import com.android.launcher3.mx.effects.MxPageEffect
 import com.android.launcher3.mx.effects.MxPageEffects
 import com.android.launcher3.mx.folder.MxFolderStyle
+import com.android.launcher3.mx.glass.MxGlass
+import com.android.launcher3.mx.glass.MxGlassStyle
 import com.android.launcher3.mx.grid.MxGridSettings
 import com.android.launcher3.mx.grid.MxGridSettings.GridSize
 import com.android.launcher3.mx.icons.MxIconShapes
+import com.android.launcher3.mx.icons.MxIconSize
 import com.android.launcher3.shapes.IconShapeModel
 import com.android.launcher3.notification.NotificationListener
 import com.android.launcher3.settings.SettingsActivity.EXTRA_FRAGMENT_HIGHLIGHT_KEY
@@ -109,9 +113,23 @@ class MxSettingsRepository(private val context: Context) {
         get() = MxIconShapes.resolve(prefs.get(ThemeManager.PREF_ICON_SHAPE)).key
         set(value) = prefs.put(ThemeManager.PREF_ICON_SHAPE to MxIconShapes.resolve(value).key)
 
+    // Icon size: InvariantDeviceProfile rebuilds the device profiles when this preference changes.
+
+    var iconSizePercent: Int
+        get() = MxIconSize.read(prefs)
+        set(value) = MxIconSize.write(prefs, value)
+
+    /** Predefined workspace icon size in dp, used to preview the scaled size. */
+    val baseIconSizeDp: Float
+        get() = idp.iconSize[DeviceTypedMap.INDEX_DEFAULT]
+
     var folderStyle: MxFolderStyle
         get() = MxFolderStyle.fromKey(prefs.get(MxFolderStyle.PREF))
         set(value) = prefs.put(MxFolderStyle.PREF to value.key)
+
+    var folderGlass: MxGlassStyle
+        get() = MxGlassStyle.fromKey(prefs.get(MxGlass.STYLE))
+        set(value) = prefs.put(MxGlass.STYLE to value.key)
 
     // Notification dots
 

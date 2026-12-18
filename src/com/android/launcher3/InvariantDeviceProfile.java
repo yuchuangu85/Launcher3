@@ -63,6 +63,7 @@ import com.android.launcher3.graphics.ThemeManager;
 import com.android.launcher3.logging.FileLog;
 import com.android.launcher3.model.DeviceGridState;
 import com.android.launcher3.mx.grid.MxGridSettings;
+import com.android.launcher3.mx.icons.MxIconSize;
 import com.android.launcher3.testing.shared.ResourceUtils;
 import com.android.launcher3.util.DaggerSingletonObject;
 import com.android.launcher3.util.DaggerSingletonTracker;
@@ -125,6 +126,13 @@ public class InvariantDeviceProfile {
     public int numColumns;
     public int numSearchContainerColumns;
 
+    private int mWorkspaceColumnsBeforeMxOverride;
+
+    /** The workspace column count used for All Apps alignment, independent of MX grid settings. */
+    public int getWorkspaceColumnsForAllApps() {
+        return mWorkspaceColumnsBeforeMxOverride > 0 ? mWorkspaceColumnsBeforeMxOverride : numColumns;
+    }
+
     /**
      * Number of icons per row and column in the folder.
      */
@@ -132,6 +140,11 @@ public class InvariantDeviceProfile {
     public int[] numFolderColumns;
     public float[] iconSize;
     public int iconBitmapSize;
+    private int mIconSizePercent = MxIconSize.DEFAULT_PERCENT;
+
+    public int getIconSizePercent() {
+        return mIconSizePercent;
+    }
     public int fillResIconDpi;
     public @DeviceType int deviceType;
     public LauncherDisplayInfo displayInfo;
@@ -251,7 +264,8 @@ public class InvariantDeviceProfile {
                     && Flags.enableFixedQsbAtBottom()) {
                 onConfigChanged();
             } else if (MxGridSettings.GRID_SIZE.getSharedPrefKey().equals(key)
-                    || MxGridSettings.TABLET_GRID_SIZE.getSharedPrefKey().equals(key)) {
+                    || MxGridSettings.TABLET_GRID_SIZE.getSharedPrefKey().equals(key)
+                    || MxIconSize.ICON_SIZE.getSharedPrefKey().equals(key)) {
                 onConfigChanged();
             }
         };
@@ -261,14 +275,16 @@ public class InvariantDeviceProfile {
                 WORKSPACE_ITEMS_LABEL_HIDDEN,
                 SHOW_QSB_ON_HOMESCREEN,
                 MxGridSettings.GRID_SIZE,
-                MxGridSettings.TABLET_GRID_SIZE);
+                MxGridSettings.TABLET_GRID_SIZE,
+                MxIconSize.ICON_SIZE);
         lifeCycle.addCloseable(() -> prefs.removeListener(prefListener,
                 FIXED_LANDSCAPE_MODE,
                 ENABLE_TWOLINE_ALLAPPS_TOGGLE,
                 WORKSPACE_ITEMS_LABEL_HIDDEN,
                 SHOW_QSB_ON_HOMESCREEN,
                 MxGridSettings.GRID_SIZE,
-                MxGridSettings.TABLET_GRID_SIZE));
+                MxGridSettings.TABLET_GRID_SIZE,
+                MxIconSize.ICON_SIZE));
 
         SimpleBroadcastReceiver localeReceiver = new SimpleBroadcastReceiver(context,
                 mMainExecutor, i -> onConfigChanged());
@@ -347,7 +363,9 @@ public class InvariantDeviceProfile {
         for (int i = 1; i < iconSize.length; i++) {
             maxIconSize = Math.max(maxIconSize, iconSize[i]);
         }
-        iconBitmapSize = ResourceUtils.pxFromDp(maxIconSize, metrics);
+        mIconSizePercent = MxIconSize.read(mPrefs);
+        iconBitmapSize = MxIconSize.bitmapSize(ResourceUtils.pxFromDp(maxIconSize, metrics),
+                mIconSizePercent);
 
         fillResIconDpi = getLauncherIconDensity(iconBitmapSize);
 
@@ -369,6 +387,7 @@ public class InvariantDeviceProfile {
         // If the partner customization apk contains any grid overrides, apply them
         // Supported overrides: numRows, numColumns, iconSize
         applyPartnerDeviceProfileOverrides(context, metrics);
+        mWorkspaceColumnsBeforeMxOverride = numColumns;
         MxGridSettings.applyOverride(this, mPrefs);
 
         final List<DeviceProfile> localSupportedProfiles = new ArrayList<>();

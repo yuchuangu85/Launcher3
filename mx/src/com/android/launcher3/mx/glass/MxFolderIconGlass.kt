@@ -38,6 +38,8 @@ object MxFolderIconGlass {
         offsetX: Float, offsetY: Float, radius: Float,
     ): Boolean {
         val style = MxGlass.style(context)
+        // Track native draws too, so switching glass on repaints icons that are already shown.
+        host?.let(MxGlass::trackDrawn)
         if (style == MxGlassStyle.NATIVE) return false
         val m = material(context)
 
@@ -65,7 +67,6 @@ object MxFolderIconGlass {
         if (corner != null) {
             m.drawEdge(canvas, style, left, top, right, bottom, corner)
         }
-        host?.let(MxGlass::trackDrawn)
         return true
     }
 

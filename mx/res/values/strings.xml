@@ -38,6 +38,7 @@
     <string name="mx_icon_shape_roundness" tools:ignore="MissingTranslation">Corner roundness</string>
     <string name="mx_icon_shape_roundness_value" tools:ignore="MissingTranslation">%1$d%%</string>
     <string name="mx_icon_size_title" tools:ignore="MissingTranslation">Icon size</string>
+    <!-- %1$d is the icon size as a percentage of the default size. -->
     <string name="mx_icon_size_value" tools:ignore="MissingTranslation">%1$d%%</string>
     <string name="mx_icon_size_small" tools:ignore="MissingTranslation">Smaller</string>
     <string name="mx_icon_size_large" tools:ignore="MissingTranslation">Larger</string>

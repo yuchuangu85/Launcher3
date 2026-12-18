@@ -6,13 +6,17 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.View;
+import android.view.ViewGroup;
 
+import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.CellLayout;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherPrefs;
+import com.android.launcher3.LauncherState;
 import com.android.launcher3.PagedView;
 import com.android.launcher3.mx.effects.MxPageEffect;
 import com.android.launcher3.mx.effects.MxPageEffects;
+import com.android.launcher3.mx.icons.MxIconSize;
 
 import java.lang.reflect.Field;
 
@@ -37,6 +41,7 @@ public class MxWorkspacePageEffectsTest extends Instrumentation {
             getTargetContext().startActivity(home);
             Launcher launcher = awaitWorkspace();
             onMain(() -> assertIdentity(currentPage(launcher), "Startup without scrolling"));
+            onMain(() -> checkAllAppsPadding(launcher));
             LauncherPrefs prefs = LauncherPrefs.get(launcher);
             boolean hadEffect = prefs.has(MxPageEffects.PAGE_EFFECT);
             String savedEffect = prefs.get(MxPageEffects.PAGE_EFFECT);
@@ -58,13 +63,90 @@ public class MxWorkspacePageEffectsTest extends Instrumentation {
                 });
                 waitForIdleSync();
             }
-            result.putString("stream", "PASS: grid migration rules; startup and all seven effects: layout-only reset, "
-                    + "uninitialized page scrolls, final layout\n");
+            String iconSizes = checkIconSize(launcher);
+            result.putString("stream", "PASS: grid migration, workspace effects and live icon sizing: "
+                    + iconSizes + "\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             result.putString("stream", "FAIL: " + failure + "\n");
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    private String checkIconSize(Launcher launcher) throws Exception {
+        var prefs = LauncherPrefs.get(launcher);
+        boolean hadSetting = prefs.has(MxIconSize.ICON_SIZE);
+        int saved = prefs.get(MxIconSize.ICON_SIZE);
+        try {
+            int[] normal = measureIconsAt(launcher, MxIconSize.DEFAULT_PERCENT);
+            int[] small = measureIconsAt(launcher, MxIconSize.MIN_PERCENT);
+            if (small[0] <= 0 || small[1] <= 0 || small[0] >= normal[0] || small[1] >= normal[1]) {
+                throw new AssertionError("Expected smaller workspace and drawer drawables: "
+                        + normal[0] + "/" + normal[1] + " -> " + small[0] + "/" + small[1]);
+            }
+            int[] reset = measureIconsAt(launcher, MxIconSize.DEFAULT_PERCENT);
+            equal(normal[0], reset[0], "Default workspace icon restored");
+            equal(normal[1], reset[1], "Default drawer icon restored");
+            return "workspace " + normal[0] + " -> " + small[0] + " px; drawer "
+                    + normal[1] + " -> " + small[1] + " px";
+        } finally {
+            onMain(() -> {
+                launcher.getStateManager().goToState(LauncherState.NORMAL, false);
+                if (hadSetting) {
+                    prefs.put(MxIconSize.ICON_SIZE, saved);
+                } else {
+                    prefs.remove(MxIconSize.ICON_SIZE);
+                }
+            });
+        }
+    }
+
+    private int[] measureIconsAt(Launcher launcher, int percent) throws Exception {
+        onMain(() -> {
+            launcher.getStateManager().goToState(LauncherState.NORMAL, false);
+            LauncherPrefs.get(launcher).put(MxIconSize.ICON_SIZE, percent);
+        });
+        awaitWorkspace();
+        int[] sizes = new int[2];
+        onMain(() -> {
+            sizes[0] = findIconWidth(launcher.getWorkspace());
+            // A default workspace may only have app icons in the dock.
+            if (sizes[0] == 0) sizes[0] = findIconWidth(launcher.getHotseat());
+            launcher.getStateManager().goToState(LauncherState.ALL_APPS, false);
+        });
+        waitForIdleSync();
+        onMain(() -> sizes[1] = findIconWidth(launcher.getAppsView().getActiveRecyclerView()));
+        return sizes;
+    }
+
+    private static int findIconWidth(View view) {
+        if (view instanceof BubbleTextView icon && icon.getIcon() != null) {
+            return icon.getIcon().getBounds().width();
+        }
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                int width = findIconWidth(group.getChildAt(i));
+                if (width > 0) return width;
+            }
+        }
+        return 0;
+    }
+
+    private static void checkAllAppsPadding(Launcher launcher) {
+        var profile = launcher.getDeviceProfile();
+        var idp = profile.inv;
+        // Run on a device with fewer custom workspace columns than its default grid.
+        if (profile.isVerticalBarLayout() || idp.numColumns >= idp.getWorkspaceColumnsForAllApps()) {
+            return;
+        }
+        var allApps = profile.getAllAppsProfile();
+        int left = allApps.getLeftRightMargin() + allApps.getPadding().left;
+        int right = allApps.getLeftRightMargin() + allApps.getPadding().right;
+        if (left < 0 || right < 0) {
+            throw new AssertionError("All Apps extends beyond the screen: " + left + ", " + right);
+        }
+        android.util.Log.i("MxWorkspacePageEffectsTest",
+                "All Apps padding with custom workspace columns: " + left + ", " + right);
     }
 
     private void checkEffect(Launcher launcher) throws Exception {

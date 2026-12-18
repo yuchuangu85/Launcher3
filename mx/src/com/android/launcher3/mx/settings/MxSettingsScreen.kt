@@ -69,9 +69,17 @@ fun MxSettingsScreen(activity: Activity, resumeCount: Int, onBack: () -> Unit) {
             BackHandler(onBack = backToMain)
             MxIconShapeScreen(repo = repo, onBack = backToMain)
         }
+        ROUTE_ICON_SIZE -> {
+            BackHandler(onBack = backToMain)
+            MxIconSizeScreen(repo = repo, onBack = backToMain)
+        }
         ROUTE_FOLDER_STYLE -> {
             BackHandler(onBack = backToMain)
             MxFolderStyleScreen(repo = repo, onBack = backToMain)
+        }
+        ROUTE_FOLDER_GLASS -> {
+            BackHandler(onBack = backToMain)
+            MxFolderGlassScreen(repo = repo, onBack = backToMain)
         }
         else -> MainSettings(
             activity = activity,
@@ -80,7 +88,9 @@ fun MxSettingsScreen(activity: Activity, resumeCount: Int, onBack: () -> Unit) {
             onOpenGrid = { route = ROUTE_GRID },
             onOpenPageEffect = { route = ROUTE_PAGE_EFFECT },
             onOpenIconShape = { route = ROUTE_ICON_SHAPE },
+            onOpenIconSize = { route = ROUTE_ICON_SIZE },
             onOpenFolderStyle = { route = ROUTE_FOLDER_STYLE },
+            onOpenFolderGlass = { route = ROUTE_FOLDER_GLASS },
             onBack = onBack,
         )
     }
@@ -129,14 +139,18 @@ private fun MainSettings(
     onOpenGrid: () -> Unit,
     onOpenPageEffect: () -> Unit,
     onOpenIconShape: () -> Unit,
+    onOpenIconSize: () -> Unit,
     onOpenFolderStyle: () -> Unit,
+    onOpenFolderGlass: () -> Unit,
     onBack: () -> Unit,
 ) {
     // Re-read on resume: grid, notification access and search provider can change elsewhere.
     val grid = remember(resumeCount) { repo.currentGrid }
     val pageEffect = remember(resumeCount) { repo.pageEffect }
     val iconShape = MxIconShapes.resolve(repo.iconShapeKey)
+    val iconSize = remember(resumeCount) { repo.iconSizePercent }
     val folderStyle = remember(resumeCount) { repo.folderStyle }
+    val folderGlass = remember(resumeCount) { repo.folderGlass }
     val dotsState = remember(resumeCount) { repo.notificationDotsState() }
     val searchProviderIntent = remember(resumeCount) { repo.searchProviderIntent() }
     val searchProviderLabel = remember(resumeCount) { repo.searchProviderLabel() }
@@ -180,9 +194,23 @@ private fun MainSettings(
                     }
                     entry {
                         SettingsItem(
+                            title = stringResource(R.string.mx_icon_size_title),
+                            summary = stringResource(R.string.mx_icon_size_value, iconSize),
+                            onClick = onOpenIconSize,
+                        )
+                    }
+                    entry {
+                        SettingsItem(
                             title = stringResource(R.string.mx_folder_style_title),
                             summary = stringResource(folderStyle.label),
                             onClick = onOpenFolderStyle,
+                        )
+                    }
+                    entry {
+                        SettingsItem(
+                            title = stringResource(R.string.mx_folder_glass_title),
+                            summary = stringResource(folderGlass.labelRes),
+                            onClick = onOpenFolderGlass,
                         )
                     }
                 }
@@ -431,7 +459,9 @@ private const val ROUTE_MAIN = "main"
 private const val ROUTE_GRID = "grid"
 private const val ROUTE_PAGE_EFFECT = "page_effect"
 private const val ROUTE_ICON_SHAPE = "icon_shape"
+private const val ROUTE_ICON_SIZE = "icon_size"
 private const val ROUTE_FOLDER_STYLE = "folder_style"
+private const val ROUTE_FOLDER_GLASS = "folder_glass"
 
 private val OUTER_CORNER = 24.dp
 private val INNER_CORNER = 6.dp

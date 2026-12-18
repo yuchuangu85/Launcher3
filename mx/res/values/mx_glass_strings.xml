@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mx_folder_glass_title">Folder glass</string>
+    <string name="mx_folder_glass_native">Off</string>
+    <string name="mx_folder_glass_native_summary">Solid folder background</string>
+    <string name="mx_folder_glass_frosted">Frosted glass</string>
+    <string name="mx_folder_glass_frosted_summary">Blurred, translucent background</string>
+    <string name="mx_folder_glass_liquid">Liquid glass</string>
+    <string name="mx_folder_glass_liquid_summary">Frosted glass with refracted edges and a light rim</string>
+</resources>

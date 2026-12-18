@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mx_folder_glass_title">文件夹玻璃效果</string>
+    <string name="mx_folder_glass_native">关闭</string>
+    <string name="mx_folder_glass_native_summary">不透明的文件夹背景</string>
+    <string name="mx_folder_glass_frosted">毛玻璃</string>
+    <string name="mx_folder_glass_frosted_summary">模糊的半透明背景</string>
+    <string name="mx_folder_glass_liquid">液态玻璃</string>
+    <string name="mx_folder_glass_liquid_summary">毛玻璃加边缘折射和高光描边</string>
+</resources>

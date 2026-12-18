@@ -36,6 +36,7 @@ import com.android.launcher3.deviceprofile.WorkspaceProfile.Factory.createWorksp
 import com.android.launcher3.deviceprofile.parser.DisplayOptionSpec
 import com.android.launcher3.display.LauncherDisplayInfo
 import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.mx.icons.MxIconSize
 import com.android.launcher3.responsive.CalculatedCellSpec
 import com.android.launcher3.responsive.CalculatedResponsiveSpec
 import com.android.launcher3.responsive.HotseatSpecsProvider
@@ -214,8 +215,9 @@ class DeviceProfileBuilder(
             ResponsiveCellSpecsProvider.create(
                 ResourceHelper(context, displayOptionSpec.workspaceCellSpecsId)
             )
-        responsiveWorkspaceCellSpec =
+        val baseWorkspaceCellSpec =
             workspaceCellSpecs.getCalculatedSpec(responsiveAspectRatio, deviceProperties.heightPx)
+        responsiveWorkspaceCellSpec = MxIconSize.scale(baseWorkspaceCellSpec, inv.iconSizePercent)
         val hotseatProfileInitialValues =
             createHotseatProfileInitialValues(
                 /*deviceProperties*/
@@ -259,13 +261,24 @@ class DeviceProfileBuilder(
             )
         val allAppsSpecs =
             create(ResourceHelper(context, displayOptionSpec.allAppsSpecsId), AllApps)
+        // All Apps keeps its own column count. Matching the customized workspace cell width can
+        // make its columns wider than the screen and produce negative horizontal padding.
+        val allAppsReferenceColumns = panelCount * inv.workspaceColumnsForAllApps
+        val allAppsWorkspaceWidthSpec =
+            if (allAppsReferenceColumns == numWorkspaceColumns) responsiveWorkspaceWidthSpec
+            else workspaceSpecs.getCalculatedSpec(
+                responsiveAspectRatio,
+                WIDTH,
+                allAppsReferenceColumns,
+                availableResponsiveWidth,
+            )
         val responsiveAllAppsWidthSpec =
             allAppsSpecs.getCalculatedSpec(
                 responsiveAspectRatio,
                 WIDTH,
                 displayOptionSpec.numAllAppsColumns,
                 deviceProperties.availableWidthPx,
-                responsiveWorkspaceWidthSpec,
+                allAppsWorkspaceWidthSpec,
             )
         if (
             !deviceProperties.deviceConfiguration.isExternalDisplay &&
@@ -306,11 +319,15 @@ class DeviceProfileBuilder(
             ResponsiveCellSpecsProvider.create(
                 ResourceHelper(context, displayOptionSpec.allAppsCellSpecsId)
             )
+        // Derive from the unscaled workspace spec so the MX icon size is applied only once.
         val responsiveAllAppsCellSpec =
-            allAppsCellSpecs.getCalculatedSpec(
-                responsiveAspectRatio,
-                responsiveAllAppsHeightSpec.availableSpace,
-                responsiveWorkspaceCellSpec,
+            MxIconSize.scale(
+                allAppsCellSpecs.getCalculatedSpec(
+                    responsiveAspectRatio,
+                    responsiveAllAppsHeightSpec.availableSpace,
+                    baseWorkspaceCellSpec,
+                ),
+                inv.iconSizePercent,
             )
 
         val isSeascape = deviceProperties.isSeascape(inv)

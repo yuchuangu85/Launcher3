@@ -38,6 +38,14 @@ java -classpath gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapp
 
 该任务编译 Quickstep Debug Kotlin 并链接真实资源 ID，不安装 APK。它验证形状目录、键往返、中间蒙版边界及默认回退，不替代设备上的视觉、即时刷新和持久化验证。
 
+## 图标大小
+
+桌面设置中的“图标大小”按预定义网格图标尺寸的百分比缩放（70%–130%，步长 5%），写入 `mx_icon_size`，松手时保存。只缩放图标，不缩放标签文字。
+
+- `InvariantDeviceProfile` 读取并监听 `mx_icon_size`，变更后重建设备配置。`MxIconSize.bitmapSize` 只有两档位图分辨率：不大于 100% 时保留原分辨率，大于 100% 时固定按 130% 生成，避免放大模糊。位图尺寸变化会清空图标缓存并重新加载整个桌面（回到桌面时会闪一下），因此只有跨过 100% 时才会触发。
+- `DeviceProfileBuilder` 用 `MxIconSize.scale` 缩放桌面 cell spec（底栏和文件夹沿用桌面图标尺寸）。应用抽屉 cell spec 基于未缩放的桌面 spec 计算后再缩放一次，避免跟随桌面时被缩放两次。
+- 上游的 cell 适配逻辑（`getIconSmallerThan`、`resizeToFitCellHeight`）仍然生效，网格放不下时图标会自动缩小，所以较大的百分比受网格限制。
+
 ## 升级检查
 
 1. 对比上游 `SettingsCache`，确认除 import 和读取包装外无本地逻辑漂移；不可出现同 FQCN 双份源码。
