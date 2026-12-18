@@ -1,7 +1,9 @@
 package com.android.launcher3.mx.effects
 
 import android.content.Context
+import android.os.Build
 import android.view.View
+import androidx.annotation.RequiresApi
 import com.android.launcher3.CellLayout
 import com.android.launcher3.LauncherPrefChangeListener
 import com.android.launcher3.LauncherPrefs
@@ -9,13 +11,13 @@ import com.android.launcher3.MultipageCellLayout
 import com.android.launcher3.R
 import com.android.launcher3.Reorderable
 import com.android.launcher3.util.MultiTranslateDelegate.INDEX_MOVE_FROM_CENTER_ANIM
+import kotlin.math.roundToInt
 
 /**
  * Applies the selected [MxPageEffect] and the optional edge bounce to workspace pages.
  *
- * Transforms go on the [CellLayout] itself: its hardware layer is composited with the transform,
- * so pages do not redraw while scrolling. Wave moves icons through their translate delegate slot
- * for the move-from-center animation, which only runs while returning home, never mid-scroll.
+ * Most transforms are composited on the [CellLayout]. Cylinder projects the rendered page layer;
+ * Wave moves icons through the translation slot reserved for the move-from-center animation.
  */
 object MxPageEffects {
 
@@ -23,6 +25,11 @@ object MxPageEffects {
     @JvmField val EDGE_BOUNCE = LauncherPrefs.backedUpItem("mx_page_edge_bounce", false)
 
     private const val CAMERA_DISTANCE = 8000f
+    private val cylinderRenderer by lazy { MxCylinderRenderer.createOrNull() }
+
+    private data class CylinderLayer(
+        val progress: Float, val width: Int, val height: Int, val stride: Float,
+    )
 
     @Volatile private var effect = MxPageEffect.CLASSIC
     @Volatile private var edgeBounce = false
@@ -56,13 +63,31 @@ object MxPageEffects {
      * workspace) any transform left by an earlier frame is cleared.
      */
     @JvmStatic
-    fun applyToPage(page: CellLayout, progress: Float, stride: Float, enabled: Boolean) {
+    @JvmOverloads
+    fun applyToPage(
+        page: CellLayout,
+        progress: Float,
+        stride: Float,
+        enabled: Boolean,
+        scrollOffset: Float = progress * stride,
+    ) {
         ensureInitialized(page.context)
         val active = enabled && page !is MultipageCellLayout
-        val current = if (active) effect else MxPageEffect.CLASSIC
+        val selected = if (active) effect else MxPageEffect.CLASSIC
+        val current = if (selected == MxPageEffect.CYLINDER &&
+            (!page.isHardwareAccelerated || page.width <= 0 || page.height <= 0 ||
+                stride <= 0f || cylinderRenderer == null)) {
+            MxPageEffect.CLASSIC
+        } else selected
 
+        // PagedView normalizes progress against the actual adjacent scroll stops. Recover
+        // that pixel distance instead of assuming every pair is separated by the width + gap.
+        val cylinderActive = current == MxPageEffect.CYLINDER && MxPageTransforms.isCylinderActive(progress)
+        val effectStride = if (cylinderActive) {
+            (scrollOffset / progress).roundToInt().toFloat().takeIf { it > 0f } ?: stride
+        } else stride
         val t = MxPageTransforms.compute(
-            current, progress, page.width.toFloat(), page.height.toFloat(), stride,
+            current, progress, page.width.toFloat(), page.height.toFloat(), effectStride,
         )
         if (t.isIdentity) {
             resetPage(page)
@@ -79,7 +104,28 @@ object MxPageEffects {
             page.setTag(R.id.mx_page_effect_applied, true)
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            updateCylinderLayer(page, progress, effectStride, cylinderActive)
+        }
         applyWave(page, if (current == MxPageEffect.WAVE) progress else 0f, stride)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun updateCylinderLayer(page: CellLayout, progress: Float, stride: Float, active: Boolean) {
+        val old = page.getTag(R.id.mx_page_cylinder_applied) as? CylinderLayer
+        if (!active) {
+            if (old != null) {
+                page.setRenderEffect(null)
+                page.setTag(R.id.mx_page_cylinder_applied, null)
+            }
+            return
+        }
+        if (old != null && old.progress == progress && old.width == page.width &&
+            old.height == page.height && old.stride == stride) return
+        val shader = cylinderRenderer?.render(progress, page.width.toFloat(), page.height.toFloat(), stride)
+        page.setRenderEffect(shader)
+        page.setTag(R.id.mx_page_cylinder_applied,
+            if (shader != null) CylinderLayer(progress, page.width, page.height, stride) else null)
     }
 
     /**

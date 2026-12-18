@@ -39,6 +39,93 @@ class MxPageTransformsTest {
                 throw new AssertionError("Centered page must reset for " + effect);
             }
         }
-        System.out.println("PASS: Cascade visibility, forward/reverse fade, scale, and center reset");
+        checkCylinder();
+        System.out.println("PASS: Cascade and Cylinder Roll transforms");
+    }
+
+    private static PageTransform cylinder(float progress) {
+        return MxPageTransforms.INSTANCE.compute(
+                MxPageEffect.CYLINDER, progress, 1080f, 1920f, 1120f);
+    }
+
+    private static void checkCylinder() {
+        if (MxPageEffect.Companion.fromKey("cylinder") != MxPageEffect.CYLINDER) {
+            throw new AssertionError("Cylinder selection must round-trip through preferences");
+        }
+        for (float progress : new float[] {-0.75f, -0.5f, 0.25f, 0.5f, 0.75f}) {
+            PageTransform page = cylinder(progress);
+            equal(progress * 1120f, page.getTranslationX(), "Shared viewport cancels page slide");
+            equal(0f, page.getRotationY(), "Do not rotate the whole page as a flat card");
+            equal(1f, page.getScale(), "Depth comes from the projected layer");
+        }
+        var math = MxPageTransforms.INSTANCE;
+        float flat = 1f / 32f;
+        // By 10% of a swipe, the old curve was still entirely flat.
+        for (float progress : new float[] {0.1f, -0.1f, 0.9f, -0.9f}) {
+            var frame = math.cylinderFrame(progress);
+            if (frame == null || frame.getBend() < 0.14f) {
+                throw new AssertionError("Cylinder must visibly start early: " + progress);
+            }
+        }
+        equal(1f, math.cylinderFrame(0.5f).getBend(), "Keep full midpoint bend");
+        for (int step = 1; step < 100; step++) {
+            float progress = step / 100f;
+            var left = math.cylinderFrame(progress);
+            var right = math.cylinderFrame(progress - 1f);
+            if (progress <= flat || progress >= 1f - flat) {
+                if (left != null || right != null || !cylinder(progress).isIdentity()
+                        || !cylinder(progress - 1f).isIdentity()) {
+                    throw new AssertionError("Keep native paging at the start and end: " + progress);
+                }
+                continue;
+            }
+            if (left == null || right == null) {
+                throw new AssertionError("Both pages must curve together: " + progress);
+            }
+            var reverseLeft = math.cylinderFrame(-progress);
+            var reverseRight = math.cylinderFrame(1f - progress);
+            equal(left.getHalfAngle(), right.getHalfAngle(), "Shared curvature");
+            equal(left.getDepth(), right.getDepth(), "Shared camera depth");
+            equal(left.getEdgeProjection(), right.getEdgeProjection(), "Shared screen projection");
+            equal(left.getPageBoundary(), right.getPageBoundary(), "Shared page boundary");
+            equal(left.getBend(), reverseLeft.getBend(), "Same bend in reverse");
+            equal(-left.getPageBoundary(), reverseLeft.getPageBoundary(), "Mirrored boundary");
+            equal(reverseLeft.getPageBoundary(), reverseRight.getPageBoundary(),
+                    "Shared reverse page boundary");
+            double d = left.getDepth();
+            double previousX = -2.0;
+            for (int column = -20; column <= 20; column++) {
+                double angle = left.getHalfAngle() * column / 20.0;
+                double cameraScale = 1.0 + d * (1.0 - Math.cos(angle));
+                double x = Math.sin(angle) / cameraScale;
+                double t = x / (1.0 + Math.sqrt(1.0 - (1.0 + 2.0 * d) * x * x));
+                equal((float) angle, (float) (2.0 * Math.atan(t)), "GPU inverse front-arc mapping");
+                if (x <= previousX) throw new AssertionError("Projected pixels must not fold");
+                previousX = x;
+            }
+        }
+        // A nonzero page gap must not rescale the content when switching the shader on or off.
+        float nearFlat = flat + 1f / 1024f;
+        for (float progress : new float[] {nearFlat, nearFlat - 1f, 1f - nearFlat, -nearFlat}) {
+            var frame = math.cylinderFrame(progress);
+            if (frame.getBend() > 0.0001f) throw new AssertionError("Abrupt curvature handoff");
+            for (double x : new double[] {-540, -270, 0, 270, 540}) {
+                double projected = 2.0 * x / 1120 * frame.getEdgeProjection();
+                double t = projected / (1.0 + Math.sqrt(
+                        1.0 - (1.0 + 2.0 * frame.getDepth()) * projected * projected));
+                double sourceX = 540 + 1120 * (progress + Math.atan(t) / frame.getHalfAngle());
+                if (Math.abs(sourceX - (540 + x + progress * 1120)) > 0.05) {
+                    throw new AssertionError("Subpixel handoff must preserve page width");
+                }
+            }
+        }
+        for (float progress : new float[] {0f, flat, -flat, 1f - flat, flat - 1f, 1f, -1f, Float.NaN}) {
+            if (math.cylinderFrame(progress) != null) {
+                throw new AssertionError("Unexpected surface outside transition: " + progress);
+            }
+        }
+        equal(0f, cylinder(1f).getAlpha(), "Side page must be hidden");
+        equal(0f, cylinder(2f).getAlpha(), "Offscreen page must stay hidden");
+        equal(0f, cylinder(-2f).getAlpha(), "Offscreen page must stay hidden in reverse");
     }
 }

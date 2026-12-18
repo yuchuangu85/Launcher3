@@ -23,6 +23,7 @@
     <string name="mx_page_effect_cascade">Cascade</string>
     <string name="mx_page_effect_fade">Fade</string>
     <string name="mx_page_effect_wave">Wave</string>
+    <string name="mx_page_effect_cylinder" tools:ignore="MissingTranslation">Cylinder Roll</string>
     <string name="mx_page_bounce_title">Elastic edge bounce</string>
     <string name="mx_page_bounce_summary">Pages spring back when you swipe past the first or last one</string>
     <string name="mx_page_effect_selected">Selected</string>

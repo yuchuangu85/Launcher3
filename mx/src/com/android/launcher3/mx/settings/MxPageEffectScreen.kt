@@ -1,5 +1,6 @@
 package com.android.launcher3.mx.settings
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -46,6 +47,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.launcher3.R
+import com.android.launcher3.mx.effects.MxCylinderRenderer
 import com.android.launcher3.mx.effects.MxPageEffect
 import com.android.launcher3.mx.effects.MxPageTransforms
 
@@ -92,6 +95,12 @@ private fun PageEffectOptions(
     onBounceChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val cylinderRenderer = remember { MxCylinderRenderer.createOrNull() }
+    val effects = remember(cylinderRenderer) {
+        MxPageEffect.entries.filter { it != MxPageEffect.CYLINDER || cylinderRenderer != null }
+    }
+    val displayedSelection = if (selected in effects) selected else MxPageEffect.CLASSIC
+
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
@@ -104,10 +113,11 @@ private fun PageEffectOptions(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.widthIn(max = 1100.dp).fillMaxSize(),
         ) {
-            items(MxPageEffect.entries, key = { it.key }) { effect ->
+            items(effects, key = { it.key }) { effect ->
                 EffectCard(
                     effect = effect,
-                    selected = effect == selected,
+                    cylinderRenderer = cylinderRenderer.takeIf { effect == MxPageEffect.CYLINDER },
+                    selected = effect == displayedSelection,
                     previewAspectRatio = previewAspectRatio,
                     onClick = { onEffectSelected(effect) },
                 )
@@ -133,6 +143,7 @@ private fun PageEffectOptions(
 @Composable
 private fun EffectCard(
     effect: MxPageEffect,
+    cylinderRenderer: MxCylinderRenderer?,
     selected: Boolean,
     previewAspectRatio: Float,
     onClick: () -> Unit,
@@ -158,6 +169,7 @@ private fun EffectCard(
         Column(Modifier.padding(12.dp)) {
             EffectPreview(
                 effect = effect,
+                cylinderRenderer = cylinderRenderer,
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(previewAspectRatio)
@@ -194,7 +206,11 @@ private fun EffectCard(
  * workspace uses ([MxPageTransforms]).
  */
 @Composable
-private fun EffectPreview(effect: MxPageEffect, modifier: Modifier = Modifier) {
+private fun EffectPreview(
+    effect: MxPageEffect,
+    cylinderRenderer: MxCylinderRenderer?,
+    modifier: Modifier = Modifier,
+) {
     val transition = rememberInfiniteTransition(label = "effectPreview")
     // 0 = first page centered, 1 = second page centered.
     val scroll by transition.animateFloat(
@@ -215,6 +231,21 @@ private fun EffectPreview(effect: MxPageEffect, modifier: Modifier = Modifier) {
         ),
         label = "scroll",
     )
+    EffectPreviewFrame(effect, scroll, cylinderRenderer, modifier)
+}
+
+@Composable
+private fun EffectPreviewFrame(
+    effect: MxPageEffect,
+    scroll: Float,
+    cylinderRenderer: MxCylinderRenderer?,
+    modifier: Modifier = Modifier,
+) {
+    val previewEffect = if (effect == MxPageEffect.CYLINDER && cylinderRenderer == null) {
+        MxPageEffect.CLASSIC
+    } else {
+        effect
+    }
     val cameraDistance = with(LocalDensity.current) { 8.dp.toPx() } * 8f
     val pageColors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)
     val wallpaper = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -225,7 +256,7 @@ private fun EffectPreview(effect: MxPageEffect, modifier: Modifier = Modifier) {
         Canvas(Modifier.fillMaxSize()) { drawRect(wallpaper) }
         for (index in 0..1) {
             val progress = scroll - index
-            val t = MxPageTransforms.compute(effect, progress, width, height, stride = width)
+            val t = MxPageTransforms.compute(previewEffect, progress, width, height, stride = width)
             Box(
                 Modifier
                     .fillMaxSize()
@@ -239,11 +270,17 @@ private fun EffectPreview(effect: MxPageEffect, modifier: Modifier = Modifier) {
                         scaleX = t.scale
                         scaleY = t.scale
                         alpha = t.alpha
+                        renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            cylinderRenderer?.render(progress, width, height, stride = width)
+                                ?.asComposeRenderEffect()
+                        } else {
+                            null
+                        }
                     }
             ) {
                 MiniPage(
                     color = pageColors[index],
-                    waveProgress = if (effect == MxPageEffect.WAVE) progress else 0f,
+                    waveProgress = if (previewEffect == MxPageEffect.WAVE) progress else 0f,
                     stride = width,
                 )
             }
@@ -275,6 +312,19 @@ private fun MiniPage(color: Color, waveProgress: Float, stride: Float) {
                 )
             }
         }
+    }
+}
+
+@Preview(name = "Cylinder mid-swipe", widthDp = 180, heightDp = 272)
+@Composable
+private fun MxCylinderMidSwipePreview() {
+    MxSettingsTheme {
+        EffectPreviewFrame(
+            effect = MxPageEffect.CYLINDER,
+            scroll = 0.5f,
+            cylinderRenderer = remember { MxCylinderRenderer.createOrNull() },
+            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)),
+        )
     }
 }
 

@@ -1670,7 +1670,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 float scrollProgress = getScrollProgress(screenCenter, child, i);
                 child.setScrollProgress(scrollProgress);
                 MxPageEffects.applyToPage(child, scrollProgress,
-                        child.getMeasuredWidth() + mPageSpacing, pageEffectsEnabled);
+                        child.getMeasuredWidth() + mPageSpacing, pageEffectsEnabled,
+                        getScrollX() - getScrollForPage(i));
             }
         }
     }

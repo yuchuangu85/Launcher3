@@ -3,6 +3,8 @@ package com.android.launcher3.mx.effects
 import androidx.annotation.StringRes
 import com.android.launcher3.R
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.tan
 
 /** Home screen page transition styles, as offered by MIUI, ColorOS and EMUI launchers. */
@@ -13,7 +15,8 @@ enum class MxPageEffect(val key: String, @StringRes val label: Int) {
     ROTATE("rotate", R.string.mx_page_effect_rotate),
     CASCADE("cascade", R.string.mx_page_effect_cascade),
     FADE("fade", R.string.mx_page_effect_fade),
-    WAVE("wave", R.string.mx_page_effect_wave);
+    WAVE("wave", R.string.mx_page_effect_wave),
+    CYLINDER("cylinder", R.string.mx_page_effect_cylinder);
 
     companion object {
         fun fromKey(key: String?): MxPageEffect = entries.firstOrNull { it.key == key } ?: CLASSIC
@@ -35,6 +38,14 @@ data class PageTransform(
             alpha == 1f
 }
 
+data class CylinderFrame(
+    val bend: Float,
+    val halfAngle: Float,
+    val depth: Float,
+    val edgeProjection: Float,
+    val pageBoundary: Float,
+)
+
 /**
  * Pure transform math shared by the workspace and the settings previews.
  *
@@ -45,6 +56,14 @@ data class PageTransform(
 object MxPageTransforms {
 
     private const val ROTATE_DEGREES = 12.5f
+    private const val CYLINDER_HALF_ANGLE = 1.08f
+    private const val CYLINDER_DEPTH = 0.78f
+    private const val CYLINDER_FLAT_FRACTION = 1f / 32f
+
+    internal fun isCylinderActive(progress: Float): Boolean {
+        val distance = abs(progress)
+        return distance > CYLINDER_FLAT_FRACTION && distance < 1f - CYLINDER_FLAT_FRACTION
+    }
 
     fun compute(
         effect: MxPageEffect,
@@ -68,6 +87,16 @@ object MxPageTransforms {
                 pivotX = if (p > 0) width else 0f,
                 pivotY = centerY,
             )
+
+            MxPageEffect.CYLINDER -> {
+                // Keep both moving page containers centered so they share one projection viewport.
+                PageTransform(
+                    translationX = if (isCylinderActive(p)) stride * p else 0f,
+                    alpha = if (abs(p) < 1f) 1f else 0f,
+                    pivotX = centerX,
+                    pivotY = centerY,
+                )
+            }
 
             // The page stays in place and turns over like a card; the back half is hidden.
             MxPageEffect.FLIP -> PageTransform(
@@ -109,6 +138,25 @@ object MxPageTransforms {
                 pivotY = centerY,
             )
         }
+    }
+
+    /** Both pages use the same camera and curvature over a swipe. */
+    fun cylinderFrame(progress: Float): CylinderFrame? {
+        val distance = abs(progress)
+        if (!isCylinderActive(progress)) return null
+        val ramp = ((minOf(distance, 1f - distance) - CYLINDER_FLAT_FRACTION) /
+            (0.5f - CYLINDER_FLAT_FRACTION)).coerceIn(0f, 1f)
+        // Advance the early bend without losing the zero slope at either end.
+        val easedRamp = ramp + 0.75f * ramp * (1f - ramp)
+        val bend = easedRamp * easedRamp * (3f - 2f * easedRamp)
+        val halfAngle = CYLINDER_HALF_ANGLE * bend
+        val depth = CYLINDER_DEPTH * bend
+        if (halfAngle == 0f) return null
+        fun project(angle: Float) = sin(angle) / (1f + depth * (1f - cos(angle)))
+        val edge = project(halfAngle)
+        val boundaryAngle = halfAngle * (if (progress > 0f) 1f - 2f * progress else -1f - 2f * progress)
+        val boundary = project(boundaryAngle) / edge
+        return CylinderFrame(bend, halfAngle, depth, edge, boundary)
     }
 
     /**
