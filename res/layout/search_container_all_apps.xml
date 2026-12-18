@@ -29,7 +29,7 @@
     android:includeFontPadding="false"
     android:inputType="text|textNoSuggestions|textCapWords"
     android:maxLines="1"
-    android:paddingHorizontal="8dp"
+    android:paddingHorizontal="16dp"
     android:paddingVertical="0dp"
     android:saveEnabled="false"
     android:scrollHorizontally="true"
