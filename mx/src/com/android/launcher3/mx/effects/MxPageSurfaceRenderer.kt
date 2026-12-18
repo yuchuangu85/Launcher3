@@ -142,6 +142,26 @@ internal class MxPageSurfaceRenderer private constructor() {
             uniform float spherical;
             uniform float4 sphereLens; // pixel radii, projected limb, latitude limit
 
+            half4 cylinderRear(float projectedX, float root, float2 delta, float2 middle) {
+                // Use cot(theta/2) for the far root so the ray through the center stays finite.
+                float cotHalf = (1.0 + 2.0 * surface.z) * projectedX / (1.0 + root);
+                float angleFromBack = 2.0 * atan(cotHalf);
+                if (abs(angleFromBack) > surface.y) return half4(0.0);
+
+                // The back arc traverses the same two pages in the opposite screen direction.
+                float slotX = viewport.z * (0.5 + viewport.w - angleFromBack / (2.0 * surface.y));
+                float sourceX = slotX + (viewport.x - viewport.z) * 0.5;
+                float away = 2.0 / (1.0 + cotHalf * cotHalf);
+                float sourceY = middle.y + delta.y * (1.0 + surface.z * away);
+                if (sourceX < 0.0 || sourceX >= viewport.x || sourceY < 0.0 || sourceY >= viewport.y) {
+                    return half4(0.0);
+                }
+                half4 ink = pageLayer.eval(float2(sourceX, sourceY));
+                half luminance = dot(ink.rgb, half3(0.2126, 0.7152, 0.0722));
+                ink.rgb = mix(ink.rgb, half3(luminance), 0.42);
+                return ink * half(0.20 * surface.x * surface.x);
+            }
+
             half4 main(float2 dest) {
                 float2 middle = viewport.xy * 0.5;
                 float2 delta = dest - middle;
@@ -154,6 +174,7 @@ internal class MxPageSurfaceRenderer private constructor() {
                 float angle;
                 float sourceY;
                 float away;
+                half4 rear = half4(0.0);
                 if (spherical > 0.5) {
                     // The near intersection gives the longitude and latitude on the sphere.
                     float2 projected = delta / sphereLens.xy * sphereLens.z;
@@ -167,10 +188,11 @@ internal class MxPageSurfaceRenderer private constructor() {
                     sourceY = viewport.y * (0.5 + latitude / (2.0 * sphereLens.w));
                     away = 1.0 - normal.z;
                 } else {
-                    if (viewport.w > 0.0 ? nx >= pageBoundary : nx < pageBoundary) return half4(0.0);
-                    // Invert the cylinder front arc using t = tan(angle / 2).
                     float projectedX = nx * surface.w;
                     float root = sqrt(max(0.0, 1.0 - (1.0 + 2.0 * surface.z) * projectedX * projectedX));
+                    rear = cylinderRear(projectedX, root, delta, middle);
+                    if (viewport.w > 0.0 ? nx >= pageBoundary : nx < pageBoundary) return rear;
+                    // Invert the cylinder front arc using t = tan(angle / 2).
                     float tangent = projectedX / (1.0 + root);
                     angle = 2.0 * atan(tangent);
                     away = 2.0 * tangent * tangent / (1.0 + tangent * tangent);
@@ -180,7 +202,7 @@ internal class MxPageSurfaceRenderer private constructor() {
                 float facing = 1.0 - away;
                 float slotX = viewport.z * (0.5 + viewport.w + angle / (2.0 * surface.y));
                 if (slotX < 0.0 || slotX >= viewport.z || sourceY < 0.0 || sourceY >= viewport.y) {
-                    return half4(0.0);
+                    return rear;
                 }
 
                 float sourceX = slotX + (viewport.x - viewport.z) * 0.5;
@@ -199,7 +221,8 @@ internal class MxPageSurfaceRenderer private constructor() {
                 half tone = half(mix(0.06, 0.78, facing));
                 half4 wall = half4(half3(tone * wallAlpha), wallAlpha);
                 wall = half4(half3(rim), rim) + wall * (1.0 - rim);
-                return ink + wall * (1.0 - ink.a);
+                half4 front = ink + wall * (1.0 - ink.a);
+                return front + rear * (1.0 - front.a);
             }
         """
 
