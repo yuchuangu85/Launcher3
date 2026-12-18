@@ -31,4 +31,9 @@
     <string name="mx_icon_shape_system" tools:ignore="MissingTranslation">System default</string>
     <string name="mx_icon_shape_roundness" tools:ignore="MissingTranslation">Corner roundness</string>
     <string name="mx_icon_shape_roundness_value" tools:ignore="MissingTranslation">%1$d%%</string>
+    <string name="mx_icon_size_title" tools:ignore="MissingTranslation">Icon size</string>
+    <string name="mx_icon_size_value" tools:ignore="MissingTranslation">%1$d%%</string>
+    <string name="mx_icon_size_small" tools:ignore="MissingTranslation">Smaller</string>
+    <string name="mx_icon_size_large" tools:ignore="MissingTranslation">Larger</string>
+    <string name="mx_icon_size_note" tools:ignore="MissingTranslation">Applies to the home screen, dock, folders and app drawer. Icons that would not fit the grid are kept smaller.</string>
 </resources>

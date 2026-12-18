@@ -28,4 +28,9 @@
     <string name="mx_icon_shape_system">跟随系统</string>
     <string name="mx_icon_shape_roundness">圆角程度</string>
     <string name="mx_icon_shape_roundness_value">%1$d%%</string>
+    <string name="mx_icon_size_title">图标大小</string>
+    <string name="mx_icon_size_value">%1$d%%</string>
+    <string name="mx_icon_size_small">较小</string>
+    <string name="mx_icon_size_large">较大</string>
+    <string name="mx_icon_size_note">适用于桌面、底栏、文件夹和应用抽屉。图标超出网格可用空间时会自动缩小。</string>
 </resources>
