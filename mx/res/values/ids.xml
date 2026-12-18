@@ -2,6 +2,6 @@
 <resources>
     <!-- View tags marking views that carry an MX page effect transform, so they can be reset. -->
     <item type="id" name="mx_page_effect_applied" />
-    <item type="id" name="mx_page_cylinder_applied" />
+    <item type="id" name="mx_page_surface_applied" />
     <item type="id" name="mx_page_bounce_applied" />
 </resources>

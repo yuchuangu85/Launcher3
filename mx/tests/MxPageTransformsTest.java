@@ -1,6 +1,8 @@
+import com.android.launcher3.mx.effects.CylinderFrame;
 import com.android.launcher3.mx.effects.MxPageEffect;
 import com.android.launcher3.mx.effects.MxPageTransforms;
 import com.android.launcher3.mx.effects.PageTransform;
+import com.android.launcher3.mx.effects.SphereLens;
 
 /** Dependency-free JVM regression checks; run against the Gradle-compiled effect classes. */
 class MxPageTransformsTest {
@@ -40,7 +42,8 @@ class MxPageTransformsTest {
             }
         }
         checkCylinder();
-        System.out.println("PASS: Cascade and Cylinder Roll transforms");
+        checkSphere();
+        System.out.println("PASS: Cascade, Cylinder Roll, and Sphere transforms");
     }
 
     private static PageTransform cylinder(float progress) {
@@ -127,5 +130,80 @@ class MxPageTransformsTest {
         equal(0f, cylinder(1f).getAlpha(), "Side page must be hidden");
         equal(0f, cylinder(2f).getAlpha(), "Offscreen page must stay hidden");
         equal(0f, cylinder(-2f).getAlpha(), "Offscreen page must stay hidden in reverse");
+    }
+
+    private static void checkSphere() {
+        if (!"sphere".equals(MxPageEffect.SPHERE.getKey())
+                || MxPageEffect.Companion.fromKey("sphere") != MxPageEffect.SPHERE) {
+            throw new AssertionError("Sphere selection must round-trip through preferences");
+        }
+        var math = MxPageTransforms.INSTANCE;
+        float flat = 1f / 32f;
+        float nearFlat = flat + 1f / 1024f;
+        for (float direction : new float[] {-1f, 1f}) {
+            for (float distance : new float[] {
+                    0f, flat, nearFlat, 0.25f, 0.5f, 0.75f, 1f - nearFlat, 1f - flat, 1f, 2f}) {
+                float progress = direction * distance;
+                var page = math.compute(MxPageEffect.SPHERE, progress, 1080f, 1920f, 1120f);
+                boolean active = math.cylinderFrame(progress) != null;
+                equal(active ? progress * 1120f : 0f, page.getTranslationX(),
+                        "Sphere cancels the page slide only with a shared frame: " + progress);
+                equal(distance < 1f ? 1f : 0f, page.getAlpha(), "Sphere visibility: " + progress);
+                equal(0f, page.getRotationY(), "Sphere does not rotate the page layer in Y");
+                equal(0f, page.getRotation(), "Sphere does not rotate the page layer in plane");
+                equal(1f, page.getScale(), "Sphere depth comes from the projected layer");
+            }
+        }
+
+        // CPU reference: forward-project an off-axis point, then recover its texture coordinates.
+        for (float[] size : new float[][] {{1080f, 1920f, 1120f}, {1920f, 1080f, 1960f}}) {
+            for (float progress : new float[] {0.4f, 0.5f, 0.6f, -0.4f, -0.5f, -0.6f}) {
+                var frame = math.cylinderFrame(progress);
+                var lens = math.sphereLens(frame, size[0], size[1], size[2]);
+                float expectedRadius = Math.min(size[0], size[1]) / 2f;
+                equal(expectedRadius, lens.getRadiusX(), "Sphere fits the shorter side");
+                equal(lens.getRadiusX(), lens.getRadiusY(), "Circular silhouette in pixels");
+                equal(1f, (1f + 2f * frame.getDepth()) * lens.getEdgeProjection()
+                        * lens.getEdgeProjection(), "Silhouette reaches the sphere limb");
+                equal(frame.getDepth() / (1f + frame.getDepth()),
+                        (float) Math.cos(lens.getLatitudeLimit()), "Do not clip the poles early");
+            }
+        }
+
+        var frame = math.cylinderFrame(0.5f);
+        var lens = math.sphereLens(frame, 1080f, 1920f, 1120f);
+        double halfAngle = frame.getHalfAngle();
+        double longitude = -0.45 * halfAngle;
+        double latitude = 0.6 * lens.getLatitudeLimit();
+        double cosLatitude = Math.cos(latitude);
+        double z = cosLatitude * Math.cos(longitude);
+        double scale = (1.0 + frame.getDepth() * (1.0 - z)) * lens.getEdgeProjection();
+        double dx = lens.getRadiusX() * cosLatitude * Math.sin(longitude) / scale;
+        double dy = lens.getRadiusY() * Math.sin(latitude) / scale;
+        double[] uv = sphereUv(dx, dy, frame, lens);
+        equal(-0.45f, (float) uv[0], "Sphere inverse recovers normalized longitude");
+        equal(0.6f, (float) uv[1], "Sphere inverse recovers normalized latitude");
+
+        for (float progress : new float[] {nearFlat, 1f - nearFlat, -nearFlat, nearFlat - 1f}) {
+            frame = math.cylinderFrame(progress);
+            lens = math.sphereLens(frame, 1080f, 1920f, 1120f);
+            uv = sphereUv(540.0, -960.0, frame, lens);
+            equal(540f / 560f, (float) uv[0], "Flat handoff preserves X including the page gap");
+            equal(-1f, (float) uv[1], "Flat handoff preserves Y");
+        }
+    }
+
+    private static double[] sphereUv(double dx, double dy, CylinderFrame frame, SphereLens lens) {
+        double x = (dx / lens.getRadiusX()) * lens.getEdgeProjection();
+        double y = (dy / lens.getRadiusY()) * lens.getEdgeProjection();
+        double disc = 1.0 - (1.0 + 2.0 * frame.getDepth()) * (x * x + y * y);
+        double divisor = 1.0 + Math.sqrt(disc);
+        double tx = x / divisor;
+        double ty = y / divisor;
+        double tangentSquared = tx * tx + ty * ty;
+        return new double[] {
+                Math.atan2(2.0 * tx, 1.0 - tangentSquared) / frame.getHalfAngle(),
+                Math.asin(2.0 * ty / (1.0 + tangentSquared)) / lens.getLatitudeLimit(),
+        };
     }
 }

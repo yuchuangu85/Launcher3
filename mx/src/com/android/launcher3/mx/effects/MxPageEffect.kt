@@ -3,8 +3,10 @@ package com.android.launcher3.mx.effects
 import androidx.annotation.StringRes
 import com.android.launcher3.R
 import kotlin.math.abs
+import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.math.tan
 
 /** Home screen page transition styles, as offered by MIUI, ColorOS and EMUI launchers. */
@@ -16,7 +18,11 @@ enum class MxPageEffect(val key: String, @StringRes val label: Int) {
     CASCADE("cascade", R.string.mx_page_effect_cascade),
     FADE("fade", R.string.mx_page_effect_fade),
     WAVE("wave", R.string.mx_page_effect_wave),
-    CYLINDER("cylinder", R.string.mx_page_effect_cylinder);
+    CYLINDER("cylinder", R.string.mx_page_effect_cylinder),
+    SPHERE("sphere", R.string.mx_page_effect_sphere);
+
+    internal val usesSurfaceProjection: Boolean
+        get() = this == CYLINDER || this == SPHERE
 
     companion object {
         fun fromKey(key: String?): MxPageEffect = entries.firstOrNull { it.key == key } ?: CLASSIC
@@ -46,6 +52,13 @@ data class CylinderFrame(
     val pageBoundary: Float,
 )
 
+data class SphereLens(
+    val radiusX: Float,
+    val radiusY: Float,
+    val edgeProjection: Float,
+    val latitudeLimit: Float,
+)
+
 /**
  * Pure transform math shared by the workspace and the settings previews.
  *
@@ -60,7 +73,7 @@ object MxPageTransforms {
     private const val CYLINDER_DEPTH = 0.78f
     private const val CYLINDER_FLAT_FRACTION = 1f / 32f
 
-    internal fun isCylinderActive(progress: Float): Boolean {
+    internal fun isSurfaceActive(progress: Float): Boolean {
         val distance = abs(progress)
         return distance > CYLINDER_FLAT_FRACTION && distance < 1f - CYLINDER_FLAT_FRACTION
     }
@@ -88,10 +101,10 @@ object MxPageTransforms {
                 pivotY = centerY,
             )
 
-            MxPageEffect.CYLINDER -> {
+            MxPageEffect.CYLINDER, MxPageEffect.SPHERE -> {
                 // Keep both moving page containers centered so they share one projection viewport.
                 PageTransform(
-                    translationX = if (isCylinderActive(p)) stride * p else 0f,
+                    translationX = if (isSurfaceActive(p)) stride * p else 0f,
                     alpha = if (abs(p) < 1f) 1f else 0f,
                     pivotX = centerX,
                     pivotY = centerY,
@@ -140,10 +153,10 @@ object MxPageTransforms {
         }
     }
 
-    /** Both pages use the same camera and curvature over a swipe. */
+    /** Shared equatorial projection for Cylinder and Sphere, identical on both pages. */
     fun cylinderFrame(progress: Float): CylinderFrame? {
         val distance = abs(progress)
-        if (!isCylinderActive(progress)) return null
+        if (!isSurfaceActive(progress)) return null
         val ramp = ((minOf(distance, 1f - distance) - CYLINDER_FLAT_FRACTION) /
             (0.5f - CYLINDER_FLAT_FRACTION)).coerceIn(0f, 1f)
         // Advance the early bend without losing the zero slope at either end.
@@ -157,6 +170,23 @@ object MxPageTransforms {
         val boundaryAngle = halfAngle * (if (progress > 0f) 1f - 2f * progress else -1f - 2f * progress)
         val boundary = project(boundaryAngle) / edge
         return CylinderFrame(bend, halfAngle, depth, edge, boundary)
+    }
+
+    fun sphereLens(frame: CylinderFrame, width: Float, height: Float, stride: Float): SphereLens {
+        val ramp = (frame.bend / 0.9f).coerceIn(0f, 1f)
+        val roundness = ramp * ramp * (3f - 2f * ramp)
+        val limbBlend = roundness * roundness
+        fun blend(from: Float, to: Float) = from + (to - from) * roundness
+        val radius = minOf(width, height, stride) * 0.5f
+        // Match native paging at low bend, then use one pixel radius and the true sphere limb.
+        val limb = 1f / sqrt(1f + 2f * frame.depth)
+        val latitudeAtLimb = acos(frame.depth / (1f + frame.depth))
+        return SphereLens(
+            radiusX = blend(stride * 0.5f, radius),
+            radiusY = blend(height * 0.5f, radius),
+            edgeProjection = frame.edgeProjection + (limb - frame.edgeProjection) * limbBlend,
+            latitudeLimit = frame.halfAngle + (latitudeAtLimb - frame.halfAngle) * limbBlend,
+        )
     }
 
     /**

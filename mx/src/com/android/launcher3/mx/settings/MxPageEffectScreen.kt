@@ -59,8 +59,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.launcher3.R
-import com.android.launcher3.mx.effects.MxCylinderRenderer
 import com.android.launcher3.mx.effects.MxPageEffect
+import com.android.launcher3.mx.effects.MxPageSurfaceRenderer
 import com.android.launcher3.mx.effects.MxPageTransforms
 
 /** Picks the home screen page transition; each option plays a looping preview of the effect. */
@@ -95,9 +95,9 @@ private fun PageEffectOptions(
     onBounceChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cylinderRenderer = remember { MxCylinderRenderer.createOrNull() }
-    val effects = remember(cylinderRenderer) {
-        MxPageEffect.entries.filter { it != MxPageEffect.CYLINDER || cylinderRenderer != null }
+    val surfaceRenderer = remember { MxPageSurfaceRenderer.createOrNull() }
+    val effects = remember(surfaceRenderer) {
+        MxPageEffect.entries.filter { !it.usesSurfaceProjection || surfaceRenderer != null }
     }
     val displayedSelection = if (selected in effects) selected else MxPageEffect.CLASSIC
 
@@ -116,7 +116,7 @@ private fun PageEffectOptions(
             items(effects, key = { it.key }) { effect ->
                 EffectCard(
                     effect = effect,
-                    cylinderRenderer = cylinderRenderer.takeIf { effect == MxPageEffect.CYLINDER },
+                    surfaceRenderer = surfaceRenderer.takeIf { effect.usesSurfaceProjection },
                     selected = effect == displayedSelection,
                     previewAspectRatio = previewAspectRatio,
                     onClick = { onEffectSelected(effect) },
@@ -143,7 +143,7 @@ private fun PageEffectOptions(
 @Composable
 private fun EffectCard(
     effect: MxPageEffect,
-    cylinderRenderer: MxCylinderRenderer?,
+    surfaceRenderer: MxPageSurfaceRenderer?,
     selected: Boolean,
     previewAspectRatio: Float,
     onClick: () -> Unit,
@@ -169,7 +169,7 @@ private fun EffectCard(
         Column(Modifier.padding(12.dp)) {
             EffectPreview(
                 effect = effect,
-                cylinderRenderer = cylinderRenderer,
+                surfaceRenderer = surfaceRenderer,
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(previewAspectRatio)
@@ -208,7 +208,7 @@ private fun EffectCard(
 @Composable
 private fun EffectPreview(
     effect: MxPageEffect,
-    cylinderRenderer: MxCylinderRenderer?,
+    surfaceRenderer: MxPageSurfaceRenderer?,
     modifier: Modifier = Modifier,
 ) {
     val transition = rememberInfiniteTransition(label = "effectPreview")
@@ -231,17 +231,17 @@ private fun EffectPreview(
         ),
         label = "scroll",
     )
-    EffectPreviewFrame(effect, scroll, cylinderRenderer, modifier)
+    EffectPreviewFrame(effect, scroll, surfaceRenderer, modifier)
 }
 
 @Composable
 private fun EffectPreviewFrame(
     effect: MxPageEffect,
     scroll: Float,
-    cylinderRenderer: MxCylinderRenderer?,
+    surfaceRenderer: MxPageSurfaceRenderer?,
     modifier: Modifier = Modifier,
 ) {
-    val previewEffect = if (effect == MxPageEffect.CYLINDER && cylinderRenderer == null) {
+    val previewEffect = if (effect.usesSurfaceProjection && surfaceRenderer == null) {
         MxPageEffect.CLASSIC
     } else {
         effect
@@ -271,7 +271,7 @@ private fun EffectPreviewFrame(
                         scaleY = t.scale
                         alpha = t.alpha
                         renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            cylinderRenderer?.render(progress, width, height, stride = width)
+                            surfaceRenderer?.render(previewEffect, progress, width, height, stride = width)
                                 ?.asComposeRenderEffect()
                         } else {
                             null
@@ -322,7 +322,20 @@ private fun MxCylinderMidSwipePreview() {
         EffectPreviewFrame(
             effect = MxPageEffect.CYLINDER,
             scroll = 0.5f,
-            cylinderRenderer = remember { MxCylinderRenderer.createOrNull() },
+            surfaceRenderer = remember { MxPageSurfaceRenderer.createOrNull() },
+            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)),
+        )
+    }
+}
+
+@Preview(name = "Sphere mid-swipe", widthDp = 180, heightDp = 272)
+@Composable
+private fun MxSphereMidSwipePreview() {
+    MxSettingsTheme {
+        EffectPreviewFrame(
+            effect = MxPageEffect.SPHERE,
+            scroll = 0.5f,
+            surfaceRenderer = remember { MxPageSurfaceRenderer.createOrNull() },
             modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)),
         )
     }
