@@ -142,17 +142,12 @@ internal class MxPageSurfaceRenderer private constructor() {
             uniform float spherical;
             uniform float4 sphereLens; // pixel radii, projected limb, latitude limit
 
-            half4 cylinderRear(float projectedX, float root, float2 delta, float2 middle) {
-                // Use cot(theta/2) for the far root so the ray through the center stays finite.
-                float cotHalf = (1.0 + 2.0 * surface.z) * projectedX / (1.0 + root);
-                float angleFromBack = 2.0 * atan(cotHalf);
+            half4 sampleRear(float angleFromBack, float sourceY) {
                 if (abs(angleFromBack) > surface.y) return half4(0.0);
 
                 // The back arc traverses the same two pages in the opposite screen direction.
                 float slotX = viewport.z * (0.5 + viewport.w - angleFromBack / (2.0 * surface.y));
                 float sourceX = slotX + (viewport.x - viewport.z) * 0.5;
-                float away = 2.0 / (1.0 + cotHalf * cotHalf);
-                float sourceY = middle.y + delta.y * (1.0 + surface.z * away);
                 if (sourceX < 0.0 || sourceX >= viewport.x || sourceY < 0.0 || sourceY >= viewport.y) {
                     return half4(0.0);
                 }
@@ -160,6 +155,23 @@ internal class MxPageSurfaceRenderer private constructor() {
                 half luminance = dot(ink.rgb, half3(0.2126, 0.7152, 0.0722));
                 ink.rgb = mix(ink.rgb, half3(luminance), 0.42);
                 return ink * half(0.20 * surface.x * surface.x);
+            }
+
+            half4 cylinderRear(float projectedX, float root, float2 delta, float2 middle) {
+                // Use cot(theta/2) for the far root so the ray through the center stays finite.
+                float cotHalf = (1.0 + 2.0 * surface.z) * projectedX / (1.0 + root);
+                float away = 2.0 / (1.0 + cotHalf * cotHalf);
+                return sampleRear(2.0 * atan(cotHalf), middle.y + delta.y * (1.0 + surface.z * away));
+            }
+
+            half4 sphereRear(float2 projected, float root) {
+                // Use stereographic coordinates measured from the rear pole for the far root.
+                float2 cotHalf = (1.0 + 2.0 * surface.z) * projected / (1.0 + root);
+                float c2 = dot(cotHalf, cotHalf);
+                if (c2 >= 1.0) return half4(0.0);
+                float longitude = atan(2.0 * cotHalf.x, 1.0 - c2);
+                float latitude = asin(clamp(2.0 * cotHalf.y / (1.0 + c2), -1.0, 1.0));
+                return sampleRear(longitude, viewport.y * (0.5 + latitude / (2.0 * sphereLens.w)));
             }
 
             half4 main(float2 dest) {
@@ -180,7 +192,9 @@ internal class MxPageSurfaceRenderer private constructor() {
                     float2 projected = delta / sphereLens.xy * sphereLens.z;
                     float disc = 1.0 - (1.0 + 2.0 * surface.z) * dot(projected, projected);
                     if (disc < 0.0) return half4(0.0);
-                    float2 tangent = projected / (1.0 + sqrt(disc));
+                    float root = sqrt(disc);
+                    rear = sphereRear(projected, root);
+                    float2 tangent = projected / (1.0 + root);
                     float t2 = dot(tangent, tangent);
                     float3 normal = float3(2.0 * tangent, 1.0 - t2) / (1.0 + t2);
                     angle = atan(normal.x, max(normal.z, 0.000001));
