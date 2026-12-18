@@ -103,7 +103,10 @@ public class ItemClickHandler {
         if (tag instanceof WorkspaceItemInfo) {
             onClickAppShortcut(v, (WorkspaceItemInfo) tag, launcher);
         } else if (tag instanceof FolderInfo) {
-            onClickFolderIcon(v);
+            // MX: a tap on a large folder's icon launches that app instead of opening the folder.
+            if (!com.android.launcher3.mx.folder.MxLargeFolder.onClick(v, launcher)) {
+                onClickFolderIcon(v);
+            }
         } else if (tag instanceof AppPairInfo) {
             onClickAppPairIcon(v);
         } else if (tag instanceof AppInfo) {

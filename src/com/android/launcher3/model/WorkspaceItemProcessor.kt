@@ -492,8 +492,10 @@ class WorkspaceItemProcessor(
         c.applyCommonProperties(collection)
         // Do not trim the folder label, as is was set by the user.
         collection.title = c.title
-        collection.spanX = 1
-        collection.spanY = 1
+        // MX: large folders keep their 2x2 / 3x3 span; everything else stays 1x1.
+        val span = com.android.launcher3.mx.folder.MxLargeFolder.loadedSpan(collection, c.spanX, c.spanY)
+        collection.spanX = span
+        collection.spanY = span
         if (collection is FolderInfo) {
             collection.options = c.options
         } else {

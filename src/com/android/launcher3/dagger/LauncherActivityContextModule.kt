@@ -16,6 +16,7 @@
 package com.android.launcher3.dagger
 
 import com.android.launcher3.Flags
+import com.android.launcher3.mx.dagger.MxActivityContextModule
 import com.android.launcher3.popup.AppWidgetSystemShortcuts
 import com.android.launcher3.popup.FileSystemShortcuts
 import com.android.launcher3.popup.IconPopupDataSource
@@ -37,7 +38,15 @@ import dagger.multibindings.Multibinds
 import javax.inject.Named
 
 /** A Module that contains [ActivityContext] related bindings */
-@Module(includes = [ActivityContextModule::class, AppActivityContextModule::class])
+@Module(
+    includes =
+        [
+            ActivityContextModule::class,
+            AppActivityContextModule::class,
+            // MX: popup entries and other MX activity bindings.
+            MxActivityContextModule::class,
+        ]
+)
 abstract class LauncherActivityContextModule {
 
     @Multibinds @Named(POPUP_DATA_MAPPER) abstract fun popupDataMappers(): Set<PopupDataMapper>

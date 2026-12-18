@@ -4,7 +4,9 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.View
+import android.view.ViewTreeObserver
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+import com.android.launcher3.CellLayout
 import com.android.launcher3.graphics.ShapeDelegate
 import java.util.WeakHashMap
 
@@ -46,7 +48,11 @@ object MxFolderIconGlass {
         val corner = (shape as? ShapeDelegate.RoundedSquare)?.let { radius * it.radiusRatio }
 
         if (corner != null && host != null && MxGlass.canBlurBehindWindow(context, canvas)) {
-            blurFor(owner, host, m)?.let { blur ->
+            // Blur regions are composited at the view's untransformed position, so they would
+            // stay behind while a page effect bends, rotates or fades the page.
+            val settled = isSettled(host)
+            watchTransforms(host, settled)
+            if (settled) blurFor(owner, host, m)?.let { blur ->
                 blur.setVisible(true, false)
                 blur.setBounds(left.toInt(), top.toInt(), right.toInt(), bottom.toInt())
                 blur.setCornerRadius(corner)
@@ -76,6 +82,40 @@ object MxFolderIconGlass {
     private fun material(context: Context): MxGlassMaterial = material
         ?: MxGlassMaterial(context.applicationContext, MxGlassMaterial.Surface.ICON)
             .also { material = it }
+
+    /** Settled state each host was last drawn with. */
+    private val drawnSettled = WeakHashMap<View, Boolean>()
+    private val watchedObservers = WeakHashMap<ViewTreeObserver, Boolean>()
+
+    /**
+     * Redraws a host when its settled state changes. Pre-draw only runs while something on
+     * screen is drawing, so an idle home screen costs nothing.
+     */
+    private fun watchTransforms(host: View, settled: Boolean) {
+        drawnSettled[host] = settled
+        val observer = host.viewTreeObserver
+        if (!observer.isAlive || watchedObservers.containsKey(observer)) return
+        watchedObservers[observer] = true
+        observer.addOnPreDrawListener {
+            for ((view, wasSettled) in drawnSettled.entries.toList()) {
+                if (view.isAttachedToWindow && isSettled(view) != wasSettled) view.invalidate()
+            }
+            true
+        }
+    }
+
+    /** True when no ancestor rotates, scales, fades or slides its page. */
+    private fun isSettled(view: View): Boolean {
+        var v: View? = view
+        while (v != null) {
+            if (v.alpha < 1f || v.scaleX != 1f || v.scaleY != 1f || v.rotation != 0f ||
+                v.rotationX != 0f || v.rotationY != 0f) return false
+            // Page effects move the page itself while they resample it with a shader.
+            if (v is CellLayout && (v.translationX != 0f || v.translationY != 0f)) return false
+            v = v.parent as? View
+        }
+        return true
+    }
 
     private fun blurFor(owner: Any, host: View, m: MxGlassMaterial): BackgroundBlurDrawable? {
         blurs[owner]?.let { return it }

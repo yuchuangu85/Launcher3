@@ -2,6 +2,7 @@ package com.android.launcher3.folder;
 
 import com.android.launcher3.Flags;
 import com.android.launcher3.mx.folder.MxFolderStyle;
+import com.android.launcher3.mx.folder.MxLargeFolderLayout;
 
 public class ClippedFolderIconLayoutRule {
 
@@ -29,6 +30,16 @@ public class ClippedFolderIconLayoutRule {
     private float mBaselineIconScale;
     private int mNumFolderColumns;
     private MxFolderStyle mStyle = MxFolderStyle.CLASSIC;
+    // MX: non-null while the folder is a large folder; it then owns the whole preview layout.
+    private MxLargeFolderLayout mMxLarge;
+
+    public void setMxLargeLayout(MxLargeFolderLayout layout) {
+        mMxLarge = layout;
+    }
+
+    public MxLargeFolderLayout getMxLargeLayout() {
+        return mMxLarge;
+    }
 
     public void setStyle(MxFolderStyle style) {
         mStyle = style;
@@ -39,6 +50,7 @@ public class ClippedFolderIconLayoutRule {
     }
 
     public int getPreviewCapacity() {
+        if (mMxLarge != null) return mMxLarge.getCapacity();
         return mStyle.capacity;
     }
 
@@ -67,6 +79,11 @@ public class ClippedFolderIconLayoutRule {
      */
     public PreviewItemDrawingParams computePreviewItemDrawingParams(int index, int curNumItems,
             PreviewItemDrawingParams params) {
+        if (mMxLarge != null) {
+            if (params == null) params = new PreviewItemDrawingParams(0, 0, 0);
+            mMxLarge.place(index, curNumItems, mIconSize, mIsRtl, params);
+            return params;
+        }
         float totalScale = scaleForItem(curNumItems, 0);
         float transX;
         float transY;
@@ -109,6 +126,11 @@ public class ClippedFolderIconLayoutRule {
      */
     public PreviewItemDrawingParams computeSpringAnimationItemParams(int index, int numItemsInPage,
             int page, int numFolderColumns, PreviewItemDrawingParams params) {
+        if (mMxLarge != null) {
+            if (params == null) params = new PreviewItemDrawingParams(0, 0, 0);
+            mMxLarge.place(index, numItemsInPage, mIconSize, mIsRtl, params);
+            return params;
+        }
         float totalScale = scaleForItem(numItemsInPage, page);
         float transX;
         float transY;
@@ -248,6 +270,7 @@ public class ClippedFolderIconLayoutRule {
      * @return scale for icons in Folder
      */
     public float scaleForItem(int numItems, int page) {
+        if (mMxLarge != null) return mMxLarge.itemScale(mIconSize);
         switch (mStyle) {
             case GRID_2X2: return 0.38f * mBaselineIconScale;
             case GRID_3X3: return 0.24f * mBaselineIconScale;

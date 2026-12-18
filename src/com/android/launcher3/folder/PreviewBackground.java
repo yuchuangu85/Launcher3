@@ -77,6 +77,7 @@ public class PreviewBackground extends DelegatedCellDrawing {
     private final PathWrapper mPath = new PathWrapper();
     private final ShapeDelegate mCircleShape = new ShapeDelegate.Circle();
     private MxFolderStyle mFolderStyle = MxFolderStyle.CLASSIC;
+    private ShapeDelegate mMxLargeShape;
 
     private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -182,6 +183,16 @@ public class PreviewBackground extends DelegatedCellDrawing {
         basePreviewOffsetX = (availableSpaceX - previewSize) / 2;
         basePreviewOffsetY = topPadding + grid.getFolderProfile().getFolderIconOffsetYPx();
 
+        // MX: a large folder's preview fills its panel.
+        com.android.launcher3.mx.folder.MxLargeFolderLayout large =
+                com.android.launcher3.mx.folder.MxLargeFolder.layoutOf(invalidateDelegate);
+        mMxLargeShape = large != null ? large.getShape() : null;
+        if (large != null) {
+            previewSize = large.getPanelSize();
+            basePreviewOffsetX = large.getPanelLeft();
+            basePreviewOffsetY = large.getPanelTop();
+        }
+
         // Stroke width is 1dp
         mStrokeWidth = context.getResources().getDisplayMetrics().density;
 
@@ -267,6 +278,7 @@ public class PreviewBackground extends DelegatedCellDrawing {
     }
 
     ShapeDelegate getShape() {
+        if (mMxLargeShape != null) return mMxLargeShape;
         if (mFolderStyle == MxFolderStyle.CIRCLE) return mCircleShape;
         return ThemeManager.INSTANCE.get(mContext).getFolderShape();
     }
