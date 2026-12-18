@@ -46,9 +46,10 @@ class MxPageTransformsTest {
         checkSphere();
         checkCarousel();
         checkPaperCurl();
+        checkBlinds();
         checkCardShuffle();
         System.out.println(
-                "PASS: Cascade, Cylinder, Sphere, Carousel, Paper Curl, and Card Shuffle"
+                "PASS: Cascade, Cylinder, Sphere, Carousel, Paper Curl, Blinds, and Card Shuffle"
                         + " transforms");
     }
 
@@ -81,6 +82,51 @@ class MxPageTransformsTest {
                 equal(1920f, page.getPivotY(), "Swing around the bottom edge");
             }
         }
+    }
+
+    private static void checkBlinds() {
+        var effect = MxPageEffect.BLINDS;
+        if (!"blinds".equals(effect.getKey()) || MxPageEffect.Companion.fromKey("blinds") != effect) {
+            throw new AssertionError("Blinds selection must round-trip through preferences");
+        }
+        var math = MxPageTransforms.INSTANCE;
+        for (float progress : new float[] {-2f, -1f, 1f, 2f}) {
+            equal(0f, math.compute(effect, progress, 1080f, 1920f, 1120f).getAlpha(),
+                    "Blinds hides the other page at " + progress);
+        }
+
+        float near = 1f / 1024f;
+        for (float p : new float[] {near, 0.18f, 0.36f, 0.5f, 0.64f, 0.82f, 1f - near}) {
+            for (float progress : new float[] {p, p - 1f}) {
+                var page = math.compute(effect, progress, 1080f, 1920f, 1120f);
+                equal(progress * 1120f, page.getTranslationX(),
+                        "Blinds cancels the base slide at " + progress);
+                equal(1f, page.getAlpha(), "Blinds keeps both layers visible at " + progress);
+                for (int count : new int[] {1, 2, 4, 6, 7}) {
+                    float previous = 0f;
+                    for (int slat = 0; slat < count; slat++) {
+                        float local = math.blindsSlatProgress(progress, slat, count);
+                        equal(math.blindsSlatProgress(p, slat, count), local, "Shared slat timing");
+                        if (!(local >= previous && local <= 1f)) {
+                            throw new AssertionError("Rightmost slat must lead at " + progress);
+                        }
+                        if (count == 1) equal(p, local, "Merged sheet tracks the full gesture");
+                        previous = local;
+                    }
+                }
+            }
+        }
+        float[] gutters = {math.blindsGutter(255, 275), math.blindsGutter(517, 545),
+                math.blindsGutter(787, 807)};
+        equal(265f, gutters[0], "Split in the common column gap");
+        equal(531f, gutters[1], "Account for uneven column positions");
+        math.excludeBlindsCutsInside(gutters, 281f, 765f);
+        math.excludeBlindsCutsInside(gutters, 61f, 265f);
+        if (!Float.isNaN(gutters[1]) || !Float.isNaN(math.blindsGutter(280, 275))) {
+            throw new AssertionError("Overlapping cells and widgets must not be split");
+        }
+        equal(265f, gutters[0], "A cut can meet an item edge without crossing it");
+        equal(797f, gutters[2], "Keep the neighboring gap open");
     }
 
     private static void checkPaperCurl() {

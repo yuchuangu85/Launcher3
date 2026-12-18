@@ -1,6 +1,9 @@
 package com.android.launcher3.mx.effects
 
+import android.appwidget.AppWidgetHostView
 import android.content.Context
+import android.graphics.Rect
+import android.graphics.RectF
 import android.os.Build
 import android.view.View
 import androidx.annotation.RequiresApi
@@ -10,6 +13,7 @@ import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.MultipageCellLayout
 import com.android.launcher3.R
 import com.android.launcher3.Reorderable
+import com.android.launcher3.celllayout.CellLayoutLayoutParams
 import com.android.launcher3.util.MultiTranslateDelegate.INDEX_MOVE_FROM_CENTER_ANIM
 import kotlin.math.roundToInt
 
@@ -29,6 +33,7 @@ object MxPageEffects {
 
     private data class SurfaceLayer(
         val effect: MxPageEffect, val progress: Float, val width: Int, val height: Int, val stride: Float,
+        val blindsEnds: FloatArray?,
     )
 
     @Volatile private var effect = MxPageEffect.CLASSIC
@@ -70,11 +75,12 @@ object MxPageEffects {
         stride: Float,
         enabled: Boolean,
         scrollOffset: Float = progress * stride,
+        adjacentPage: CellLayout? = null,
     ) {
         ensureInitialized(page.context)
         val active = enabled && page !is MultipageCellLayout
         val selected = if (active) effect else MxPageEffect.CLASSIC
-        val current = if (selected.usesSurfaceProjection &&
+        var current = if (selected.usesSurfaceProjection &&
             (!page.isHardwareAccelerated || page.width <= 0 || page.height <= 0 ||
                 stride <= 0f || surfaceRenderer?.supports(selected) != true)) {
             MxPageEffect.CLASSIC
@@ -82,6 +88,10 @@ object MxPageEffects {
 
         // PagedView normalizes progress against the actual adjacent scroll stops. Recover
         // that pixel distance instead of assuming every pair is separated by the width + gap.
+        val blindsEnds = if (current == MxPageEffect.BLINDS &&
+            MxPageTransforms.isSurfaceActive(current, progress)) {
+            blindsSlatEnds(page, adjacentPage).also { if (it == null) current = MxPageEffect.CLASSIC }
+        } else null
         val surfaceActive = MxPageTransforms.isSurfaceActive(current, progress)
         val effectStride = if (surfaceActive) {
             (scrollOffset / progress).roundToInt().toFloat().takeIf { it > 0f } ?: stride
@@ -105,14 +115,70 @@ object MxPageEffects {
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            updateSurfaceLayer(page, current, progress, effectStride, surfaceActive)
+            updateSurfaceLayer(page, current, progress, effectStride, surfaceActive, blindsEnds)
         }
         applyWave(page, if (current == MxPageEffect.WAVE) progress else 0f, stride)
+    }
+
+    /** Both pages share the same column gaps to keep their slats aligned. */
+    private fun blindsSlatEnds(page: CellLayout, adjacent: CellLayout?): FloatArray? {
+        if (adjacent == null || adjacent is MultipageCellLayout || adjacent.width != page.width ||
+            page.countX < 1 || adjacent.countX != page.countX ||
+            !page.isLaidOut || !adjacent.isLaidOut) return null
+
+        val left = Rect()
+        val right = Rect()
+        val candidates = FloatArray(minOf(page.countX - 1, MxPageTransforms.BLINDS_MAX_SLATS - 1))
+        for (i in candidates.indices) {
+            page.cellToRect(i, 0, 1, 1, left)
+            page.cellToRect(i + 1, 0, 1, 1, right)
+            val leftEnd = left.right
+            val rightStart = right.left
+            adjacent.cellToRect(i, 0, 1, 1, left)
+            adjacent.cellToRect(i + 1, 0, 1, 1, right)
+            candidates[i] = MxPageTransforms.blindsGutter(
+                maxOf(leftEnd, left.right).toFloat(), minOf(rightStart, right.left).toFloat(),
+            )
+        }
+
+        val bounds = RectF()
+        protectBlindsIcons(page, candidates, bounds)
+        protectBlindsIcons(adjacent, candidates, bounds)
+        val width = page.width.toFloat()
+        val ends = FloatArray(candidates.size + 1)
+        var count = 0
+        var last = 0f
+        for (x in candidates) {
+            if (x > last && x < width) {
+                ends[count++] = x
+                last = x
+            }
+        }
+        // Never present a single full-page flip as Blinds.
+        if (count == 0) return null
+        ends[count++] = width
+        return if (count == ends.size) ends else ends.copyOf(count)
+    }
+
+    private fun protectBlindsIcons(page: CellLayout, candidates: FloatArray, bounds: RectF) {
+        val container = page.shortcutsAndWidgets
+        for (index in 0 until container.childCount) {
+            val child = container.getChildAt(index)
+            if (child.visibility != View.VISIBLE || child.width <= 0 || child.height <= 0) continue
+            val lp = child.layoutParams as? CellLayoutLayoutParams
+            // Widgets and multi-column tiles (including large folders) may span multiple slats.
+            if (child is AppWidgetHostView || (lp?.cellHSpan ?: 1) > 1) continue
+            bounds.set(0f, 0f, child.width.toFloat(), child.height.toFloat())
+            child.matrix.mapRect(bounds)
+            val offset = (container.left + child.left).toFloat()
+            MxPageTransforms.excludeBlindsCutsInside(candidates, bounds.left + offset, bounds.right + offset)
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun updateSurfaceLayer(
         page: CellLayout, effect: MxPageEffect, progress: Float, stride: Float, active: Boolean,
+        blindsEnds: FloatArray?,
     ) {
         val old = page.getTag(R.id.mx_page_surface_applied) as? SurfaceLayer
         if (!active) {
@@ -123,11 +189,13 @@ object MxPageEffects {
             return
         }
         if (old != null && old.effect == effect && old.progress == progress && old.width == page.width &&
-            old.height == page.height && old.stride == stride) return
-        val shader = surfaceRenderer?.render(effect, progress, page.width.toFloat(), page.height.toFloat(), stride)
+            old.height == page.height && old.stride == stride && old.blindsEnds.contentEquals(blindsEnds)) return
+        val shader = surfaceRenderer?.render(
+            effect, progress, page.width.toFloat(), page.height.toFloat(), stride, blindsEnds,
+        )
         page.setRenderEffect(shader)
         page.setTag(R.id.mx_page_surface_applied,
-            if (shader != null) SurfaceLayer(effect, progress, page.width, page.height, stride) else null)
+            if (shader != null) SurfaceLayer(effect, progress, page.width, page.height, stride, blindsEnds) else null)
     }
 
     /**

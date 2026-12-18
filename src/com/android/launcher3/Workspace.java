@@ -1669,9 +1669,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             if (child != null) {
                 float scrollProgress = getScrollProgress(screenCenter, child, i);
                 child.setScrollProgress(scrollProgress);
+                int neighborIndex = i + ((scrollProgress > 0) != mIsRtl ? 1 : -1);
+                CellLayout neighbor = scrollProgress != 0
+                        ? (CellLayout) getChildAt(neighborIndex) : null;
                 MxPageEffects.applyToPage(child, scrollProgress,
                         child.getMeasuredWidth() + mPageSpacing, pageEffectsEnabled,
-                        getScrollX() - getScrollForPage(i));
+                        getScrollX() - getScrollForPage(i), neighbor);
             }
         }
     }

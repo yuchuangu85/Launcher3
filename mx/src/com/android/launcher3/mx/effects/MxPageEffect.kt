@@ -22,10 +22,11 @@ enum class MxPageEffect(val key: String, @StringRes val label: Int) {
     SPHERE("sphere", R.string.mx_page_effect_sphere),
     CAROUSEL("carousel", R.string.mx_page_effect_carousel),
     PAPER_CURL("paper_curl", R.string.mx_page_effect_paper_curl),
+    BLINDS("blinds", R.string.mx_page_effect_blinds),
     CARD_SHUFFLE("card_shuffle", R.string.mx_page_effect_card_shuffle);
 
     internal val usesSurfaceProjection: Boolean
-        get() = this == CYLINDER || this == SPHERE || this == PAPER_CURL
+        get() = this == CYLINDER || this == SPHERE || this == PAPER_CURL || this == BLINDS
 
     companion object {
         fun fromKey(key: String?): MxPageEffect = entries.firstOrNull { it.key == key } ?: CLASSIC
@@ -87,9 +88,11 @@ object MxPageTransforms {
     private const val CYLINDER_HALF_ANGLE = 1.08f
     private const val CYLINDER_DEPTH = 0.78f
     private const val CYLINDER_FLAT_FRACTION = 1f / 32f
+    internal const val BLINDS_MAX_SLATS = 7
+    private const val BLINDS_STAGGER = 0.36f
 
     internal fun isSurfaceActive(effect: MxPageEffect, progress: Float): Boolean = when (effect) {
-        MxPageEffect.PAPER_CURL -> abs(progress) > 0f && abs(progress) < 1f
+        MxPageEffect.PAPER_CURL, MxPageEffect.BLINDS -> abs(progress) > 0f && abs(progress) < 1f
         MxPageEffect.CYLINDER, MxPageEffect.SPHERE -> isRoundSurfaceActive(progress)
         else -> false
     }
@@ -129,7 +132,7 @@ object MxPageTransforms {
                 pivotY = centerY,
             )
 
-            MxPageEffect.CYLINDER, MxPageEffect.SPHERE, MxPageEffect.PAPER_CURL -> {
+            MxPageEffect.CYLINDER, MxPageEffect.SPHERE, MxPageEffect.PAPER_CURL, MxPageEffect.BLINDS -> {
                 // Keep both moving page containers centered so they share one projection viewport.
                 PageTransform(
                     translationX = if (isSurfaceActive(effect, p)) stride * p else 0f,
@@ -221,6 +224,23 @@ object MxPageTransforms {
         val remaining = if (progress > 0f) 1f - progress else -progress
         val strength = 4f * remaining * (1f - remaining)
         return PaperCurlFrame(remaining, 0.15f * strength, 0.14f * strength, strength)
+    }
+
+    /** Each neighboring page uses the same slat timing; the rightmost slat starts first. */
+    fun blindsSlatProgress(progress: Float, slat: Int, slatCount: Int): Float {
+        val turn = if (progress < 0f) 1f + progress else progress
+        if (slatCount <= 1) return turn.coerceIn(0f, 1f)
+        val delay = BLINDS_STAGGER * (1f - slat.toFloat() / (slatCount - 1))
+        return ((turn - delay) / (1f - BLINDS_STAGGER)).coerceIn(0f, 1f)
+    }
+
+    fun blindsGutter(leftEnd: Float, rightStart: Float): Float =
+        if (rightStart >= leftEnd) (leftEnd + rightStart) * 0.5f else Float.NaN
+
+    fun excludeBlindsCutsInside(candidates: FloatArray, left: Float, right: Float) {
+        for (i in candidates.indices) {
+            if (candidates[i] > left && candidates[i] < right) candidates[i] = Float.NaN
+        }
     }
 
     fun sphereLens(frame: CylinderFrame, width: Float, height: Float, stride: Float): SphereLens {

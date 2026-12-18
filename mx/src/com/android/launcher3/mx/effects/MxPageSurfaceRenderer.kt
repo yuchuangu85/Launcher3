@@ -5,14 +5,20 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
+import com.android.launcher3.mx.effects.MxPageTransforms.BLINDS_MAX_SLATS
+import kotlin.math.cos
 
 /** Resamples a live page layer as one continuous surface, without changing any child views. */
 internal class MxPageSurfaceRenderer private constructor() {
     private val roundShader by lazy { compileShader(SHADER, "Round surface") }
     private val curlShader by lazy { compileShader(PAPER_CURL_SHADER, "Paper curl") }
+    private val blindsShader by lazy { compileShader(BLINDS_SHADER, "Venetian blinds") }
+    private val slatFacings = FloatArray(BLINDS_MAX_SLATS)
+    private val slatEnds = FloatArray(BLINDS_MAX_SLATS)
 
     fun supports(effect: MxPageEffect): Boolean = when (effect) {
         MxPageEffect.PAPER_CURL -> curlShader != null
+        MxPageEffect.BLINDS -> blindsShader != null
         MxPageEffect.CYLINDER, MxPageEffect.SPHERE -> roundShader != null
         else -> true
     }
@@ -30,8 +36,25 @@ internal class MxPageSurfaceRenderer private constructor() {
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun render(
         effect: MxPageEffect, progress: Float, width: Float, height: Float, stride: Float,
+        blindsEnds: FloatArray? = null,
     ): RenderEffect? {
         if (!effect.usesSurfaceProjection || !(width > 0f && height > 0f && stride > 0f)) return null
+        if (effect == MxPageEffect.BLINDS) {
+            if (!MxPageTransforms.isSurfaceActive(effect, progress)) return null
+            val shader = blindsShader ?: return null
+            val ends = blindsEnds ?: return null
+            for (slat in ends.indices) {
+                val turn = MxPageTransforms.blindsSlatProgress(progress, slat, ends.size)
+                slatFacings[slat] = cos(Math.PI * turn).toFloat()
+            }
+            // Unused slots have zero width and are never sampled.
+            slatEnds.fill(width, fromIndex = ends.size)
+            ends.copyInto(slatEnds)
+            shader.setFloatUniform("viewport", width, height, progress)
+            shader.setFloatUniform("facings", slatFacings)
+            shader.setFloatUniform("ends", slatEnds)
+            return RenderEffect.createRuntimeShaderEffect(shader, "pageLayer")
+        }
         if (effect == MxPageEffect.PAPER_CURL) {
             val frame = MxPageTransforms.paperCurlFrame(progress) ?: return null
             val shader = curlShader ?: return null
@@ -60,6 +83,56 @@ internal class MxPageSurfaceRenderer private constructor() {
                 MxPageSurfaceRenderer()
             } else null
         }
+
+        private val BLINDS_SHADER = """
+            uniform shader pageLayer;
+            uniform float3 viewport; // width, height, signed page progress
+            uniform float facings[$BLINDS_MAX_SLATS];
+            uniform float ends[$BLINDS_MAX_SLATS];
+
+            half4 drawSlat(float2 dest, float start, float end, float facing) {
+                float span = abs(facing);
+                if (span < 0.0001 || (facing > 0.0) != (viewport.z > 0.0)) return half4(0.0);
+                if (span >= 1.0) return pageLayer.eval(dest);
+
+                // Undo perspective around the strip center. The depth is bounded so a strip
+                // never projects into its neighbors, and vanishes when it lies flat.
+                float halfWidth = 0.5 * (end - start);
+                float centerX = start + halfWidth;
+                float depth = 0.14 * (1.0 - span * span) * sign(facing);
+                float px = (dest.x - centerX) / halfWidth;
+                float divisor = span - depth * px;
+                if (divisor <= 0.0) return half4(0.0);
+                float sx = px / divisor;
+                if (abs(sx) >= 1.0) return half4(0.0);
+                float sy = dest.y + (dest.y - viewport.y * 0.5) * depth * sx;
+                if (sy < 0.0 || sy >= viewport.y) return half4(0.0);
+
+                half4 ink = pageLayer.eval(float2(centerX + halfWidth * sx, sy));
+                half turn = half(1.0 - span);
+                half panelAlpha = 0.24 * turn;
+                half panelTone = half(0.32 - 0.14 * sx * sign(facing));
+                half4 panel = half4(half3(panelTone * panelAlpha), panelAlpha);
+                return half4(ink.rgb * (1.0 - 0.24 * turn), ink.a) + panel * (1.0 - ink.a);
+            }
+
+            float3 findSlat(float x) {
+                // AGSL requires constant uniform-array indices.
+                ${(0 until BLINDS_MAX_SLATS).joinToString("\n") {
+                    val start = if (it == 0) "0.0" else "ends[${it - 1}]"
+                    "if (x < ends[$it]) return float3($start, ends[$it], facings[$it]);"
+                }}
+                return float3(0.0);
+            }
+
+            half4 main(float2 dest) {
+                if (dest.x < 0.0 || dest.y < 0.0 || dest.x >= viewport.x || dest.y >= viewport.y) {
+                    return half4(0.0);
+                }
+                float3 slat = findSlat(dest.x);
+                return drawSlat(dest, slat.x, slat.y, slat.z);
+            }
+        """
 
         private const val SHADER = """
             uniform shader pageLayer;
