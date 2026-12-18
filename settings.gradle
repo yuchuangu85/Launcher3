@@ -43,4 +43,7 @@ project(':sysui_anim_stub').projectDir = new File(rootDir, 'platform_frameworks_
 project(':ext_stub').projectDir = new File(rootDir, 'platform_frameworks_libs/ext_stub')
 sysui("acecommon", "ace/common")
 sysui("aceclient", "ace/client")
+// MX wrapper around the AOSP weathereffects/graphics shaders (sources stay upstream).
+include ':mxweathereffects'
+project(':mxweathereffects').projectDir = new File(rootDir, 'mx/weathereffects')
 

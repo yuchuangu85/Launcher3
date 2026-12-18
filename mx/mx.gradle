@@ -70,6 +70,9 @@ tasks.register("checkMxIconShapes", JavaExec) {
 }
 
 dependencies {
+    // Weather effect shaders for the home screen weather overlay (API 34+ at runtime).
+    implementation project(':mxweathereffects')
+
     // AOSP supplies these aconfig-generated Flags classes from system_ext. Standalone APKs do
     // not share that class loader, so package the matching generated implementations at runtime.
     implementation files(

@@ -1209,6 +1209,8 @@ public class Launcher extends StatefulActivity<LauncherState>
         mStartupLatencyLogger.logEnd(LAUNCHER_LATENCY_STARTUP_VIEW_INFLATION);
 
         mDragLayer = findViewById(R.id.drag_layer);
+        // MX: home screen weather overlay, drawn behind the workspace (API 34+).
+        com.android.launcher3.mx.weather.MxWeatherView.attach(this, mDragLayer);
         mFocusHandler = mDragLayer.getFocusIndicatorHelper();
         mWorkspace = mDragLayer.findViewById(R.id.workspace);
         mWorkspace.initParentViews(mDragLayer);

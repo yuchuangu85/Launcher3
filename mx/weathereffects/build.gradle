@@ -1,0 +1,46 @@
+// Builds the AOSP weather effect shaders (frameworks_libs_systemui/weathereffects/graphics)
+// as a Launcher library without editing the upstream module or its standalone build files.
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+}
+
+def upstream = "$rootDir/platform_frameworks_libs/frameworks_libs_systemui/weathereffects/graphics"
+
+android {
+    namespace "com.android.wallpaper.weathereffects.graphics"
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
+
+    defaultConfig {
+        // The effects use API 34 classes (HardwareBufferRenderer); callers must check
+        // the SDK level before creating them. Kept at the app minSdk so the manifest
+        // merges into every launcher flavor.
+        minSdk 31
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    kotlinOptions {
+        jvmTarget = '21'
+    }
+
+    lint {
+        abortOnError false
+    }
+
+    sourceSets {
+        main.java.srcDirs = ["$upstream/src/main/java"]
+        main.assets.srcDirs = ["$upstream/assets"]
+    }
+}
+
+dependencies {
+    implementation libs.androidx.core.ktx
+    implementation libs.androidx.annotation
+}
