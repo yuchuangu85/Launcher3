@@ -15,6 +15,7 @@
  */
 package com.android.launcher3.allapps.search;
 
+import static android.text.style.DynamicDrawableSpan.ALIGN_CENTER;
 import static android.view.View.MeasureSpec.EXACTLY;
 import static android.view.View.MeasureSpec.getSize;
 import static android.view.View.MeasureSpec.makeMeasureSpec;
@@ -78,7 +79,8 @@ public class AppsSearchContainerLayout extends ExtendedEditText
 
         mSearchQueryBuilder = new SpannableStringBuilder();
         Selection.setSelection(mSearchQueryBuilder, 0);
-        setHint(prefixTextWithIcon(getContext(), R.drawable.ic_allapps_search, getHint()));
+        setHint(prefixTextWithIcon(getContext(), R.drawable.ic_allapps_search, getHint(),
+                ALIGN_CENTER));
 
         mContentOverlap =
                 getResources().getDimensionPixelSize(R.dimen.all_apps_search_bar_content_overlap);

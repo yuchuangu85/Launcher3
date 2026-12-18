@@ -31,7 +31,11 @@ public class TintedDrawableSpan extends DynamicDrawableSpan {
     private int mOldTint;
 
     public TintedDrawableSpan(Context context, int resourceId) {
-        super(ALIGN_BOTTOM);
+        this(context, resourceId, ALIGN_BOTTOM);
+    }
+
+    public TintedDrawableSpan(Context context, int resourceId, int alignment) {
+        super(alignment);
         mDrawable = context.getDrawable(resourceId).mutate();
         mOldTint = 0;
         mDrawable.setTint(0);
@@ -39,6 +43,14 @@ public class TintedDrawableSpan extends DynamicDrawableSpan {
 
     @Override
     public int getSize(Paint paint, CharSequence text, int start, int end, FontMetricsInt fm) {
+        if (mVerticalAlignment == ALIGN_CENTER) {
+            // Keep the text metrics: the default span extends the ascent from the baseline.
+            FontMetricsInt metrics = fm == null ? paint.getFontMetricsInt() : fm;
+            paint.getFontMetricsInt(metrics);
+            int iconSize = metrics.descent - metrics.ascent;
+            mDrawable.setBounds(0, 0, iconSize, iconSize);
+            return iconSize;
+        }
         fm = fm == null ? paint.getFontMetricsInt() : fm;
         int iconSize = fm.bottom - fm.top;
         mDrawable.setBounds(0, 0, iconSize, iconSize);
