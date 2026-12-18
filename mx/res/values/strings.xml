@@ -27,6 +27,7 @@
     <string name="mx_page_effect_sphere" tools:ignore="MissingTranslation">Sphere Roll</string>
     <string name="mx_page_effect_carousel" tools:ignore="MissingTranslation">3D Carousel</string>
     <string name="mx_page_effect_paper_curl" tools:ignore="MissingTranslation">Paper Curl</string>
+    <string name="mx_page_effect_card_shuffle" tools:ignore="MissingTranslation">Card Shuffle</string>
     <string name="mx_page_bounce_title">Elastic edge bounce</string>
     <string name="mx_page_bounce_summary">Pages spring back when you swipe past the first or last one</string>
     <string name="mx_page_effect_selected">Selected</string>

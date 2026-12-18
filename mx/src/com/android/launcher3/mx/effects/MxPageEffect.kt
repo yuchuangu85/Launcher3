@@ -21,7 +21,8 @@ enum class MxPageEffect(val key: String, @StringRes val label: Int) {
     CYLINDER("cylinder", R.string.mx_page_effect_cylinder),
     SPHERE("sphere", R.string.mx_page_effect_sphere),
     CAROUSEL("carousel", R.string.mx_page_effect_carousel),
-    PAPER_CURL("paper_curl", R.string.mx_page_effect_paper_curl);
+    PAPER_CURL("paper_curl", R.string.mx_page_effect_paper_curl),
+    CARD_SHUFFLE("card_shuffle", R.string.mx_page_effect_card_shuffle);
 
     internal val usesSurfaceProjection: Boolean
         get() = this == CYLINDER || this == SPHERE || this == PAPER_CURL
@@ -79,6 +80,10 @@ object MxPageTransforms {
 
     private const val ROTATE_DEGREES = 12.5f
     private const val CAROUSEL_MAX_TILT = 16f
+    private const val CARD_TILT = 14f
+    private const val CARD_UNDER_TILT = 0.4f
+    private const val CARD_UNDER_SLIDE = 0.25f
+    private const val CARD_SHRINK = 0.12f
     private const val CYLINDER_HALF_ANGLE = 1.08f
     private const val CYLINDER_DEPTH = 0.78f
     private const val CYLINDER_FLAT_FRACTION = 1f / 32f
@@ -131,6 +136,20 @@ object MxPageTransforms {
                     alpha = if (abs(p) < 1f) 1f else 0f,
                     pivotX = centerX,
                     pivotY = centerY,
+                )
+            }
+
+            // Cutting a deck: the left card swings off around its bottom edge while the right
+            // card rises from underneath, travelling only a quarter of the swipe.
+            MxPageEffect.CARD_SHUFFLE -> {
+                val d = abs(p)
+                PageTransform(
+                    translationX = if (p < 0) stride * p * (1f - CARD_UNDER_SLIDE) else 0f,
+                    rotation = if (p > 0) -CARD_TILT * d else CARD_TILT * CARD_UNDER_TILT * d,
+                    scale = 1f - CARD_SHRINK * d,
+                    alpha = 1f - d,
+                    pivotX = centerX,
+                    pivotY = height,
                 )
             }
 

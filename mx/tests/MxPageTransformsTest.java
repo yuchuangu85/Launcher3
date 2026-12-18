@@ -46,7 +46,41 @@ class MxPageTransformsTest {
         checkSphere();
         checkCarousel();
         checkPaperCurl();
-        System.out.println("PASS: Cascade, Cylinder, Sphere, Carousel, and Paper Curl transforms");
+        checkCardShuffle();
+        System.out.println(
+                "PASS: Cascade, Cylinder, Sphere, Carousel, Paper Curl, and Card Shuffle"
+                        + " transforms");
+    }
+
+    private static void checkCardShuffle() {
+        var effect = MxPageEffect.CARD_SHUFFLE;
+        if (!"card_shuffle".equals(effect.getKey())
+                || MxPageEffect.Companion.fromKey("card_shuffle") != effect) {
+            throw new AssertionError("Card Shuffle selection must round-trip through preferences");
+        }
+        var math = MxPageTransforms.INSTANCE;
+        for (float progress : new float[] {-2f, -1f, 1f, 2f}) {
+            equal(0f, math.compute(effect, progress, 1080f, 1920f, 1120f).getAlpha(),
+                    "Offscreen cards are hidden: " + progress);
+        }
+        for (int step = 1; step < 100; step++) {
+            float progress = step / 100f;
+            var top = math.compute(effect, progress, 1080f, 1920f, 1120f);
+            var under = math.compute(effect, progress - 1f, 1080f, 1920f, 1120f);
+            equal(0f, top.getTranslationX(), "Top card keeps the native slide");
+            equal(-14f * progress, top.getRotation(), "Top card swings off counterclockwise");
+            equal(1120f * (progress - 1f) * 0.75f, under.getTranslationX(),
+                    "Lower card travels a quarter of the swipe");
+            equal(14f * 0.4f * (1f - progress), under.getRotation(), "Lower card settles upright");
+            equal(1f - progress, top.getAlpha(), "Top card fades out");
+            equal(progress, under.getAlpha(), "Lower card fades in");
+            equal(1f - 0.12f * progress, top.getScale(), "Top card shrinks away");
+            for (var page : new PageTransform[] {top, under}) {
+                equal(0f, page.getRotationY(), "Cards stay in the screen plane");
+                equal(540f, page.getPivotX(), "Swing around the bottom center");
+                equal(1920f, page.getPivotY(), "Swing around the bottom edge");
+            }
+        }
     }
 
     private static void checkPaperCurl() {
