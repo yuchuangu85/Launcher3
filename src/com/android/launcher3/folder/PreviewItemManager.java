@@ -21,7 +21,6 @@ import static com.android.launcher3.LauncherSettings.Favorites.DESKTOP_ICON_FLAG
 import static com.android.launcher3.Utilities.dpToPx;
 import static com.android.launcher3.folder.ClippedFolderIconLayoutRule.ENTER_INDEX;
 import static com.android.launcher3.folder.ClippedFolderIconLayoutRule.EXIT_INDEX;
-import static com.android.launcher3.folder.ClippedFolderIconLayoutRule.MAX_NUM_ITEMS_IN_PREVIEW;
 import static com.android.launcher3.folder.FolderIcon.DROP_IN_ANIMATION_DURATION;
 import static com.android.launcher3.graphics.AutomatedIconDelegate.newAutomatedIcon;
 import static com.android.launcher3.graphics.PreloadIconDelegate.newPendingIcon;
@@ -61,7 +60,10 @@ import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.views.ActivityContext;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -87,6 +89,7 @@ public class PreviewItemManager {
 
     private final Context mContext;
     private final FolderIcon mIcon;
+    private final Set<ItemInfo> mHiddenItems = Collections.newSetFromMap(new IdentityHashMap<>());
     @VisibleForTesting
     public final int mIconSize;
 
@@ -199,7 +202,7 @@ public class PreviewItemManager {
         // The first item should be drawn last (ie. on top of later items)
         for (int i = params.size() - 1; i >= 0; i--) {
             PreviewItemDrawingParams p = params.get(i);
-            if (!p.hidden) {
+            if (!p.hidden && !mHiddenItems.contains(p.item)) {
                 // Exiting param should always be clipped.
                 boolean isExiting = p.index == EXIT_INDEX;
                 drawPreviewItem(canvas, p, offset, isExiting | shouldClipPath, clipPath);
@@ -263,17 +266,10 @@ public class PreviewItemManager {
         canvas.restore();
     }
 
-    public void hidePreviewItem(int index, boolean hidden) {
-        // If there are more params than visible in the preview, they are used for enter/exit
-        // animation purposes and they were added to the front of the list.
-        // To index the params properly, we need to skip these params.
-        index = index + Math.max(mFirstPageParams.size() - MAX_NUM_ITEMS_IN_PREVIEW, 0);
-
-        PreviewItemDrawingParams params = index < mFirstPageParams.size() ?
-                mFirstPageParams.get(index) : null;
-        if (params != null) {
-            params.hidden = hidden;
-        }
+    void hidePreviewItem(ItemInfo item, boolean hidden) {
+        if (hidden) mHiddenItems.add(item);
+        else mHiddenItems.remove(item);
+        onParamsChanged();
     }
 
     void buildParamsForPage(int page, ArrayList<PreviewItemDrawingParams> params, boolean animate) {
@@ -287,7 +283,7 @@ public class PreviewItemManager {
             params.add(new PreviewItemDrawingParams(0, 0, 0));
         }
 
-        int numItemsInFirstPagePreview = page == 0 ? items.size() : MAX_NUM_ITEMS_IN_PREVIEW;
+        int numItemsInFirstPagePreview = page == 0 ? items.size() : mIcon.getPreviewCapacity();
         for (int i = 0; i < params.size(); i++) {
             PreviewItemDrawingParams p = params.get(i);
             setDrawable(p, items.get(i));

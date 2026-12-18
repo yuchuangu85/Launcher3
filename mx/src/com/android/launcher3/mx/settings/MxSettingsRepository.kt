@@ -23,6 +23,7 @@ import com.android.launcher3.logging.StatsLogManager
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_QSB_WIDGET_SETTINGS_TAP
 import com.android.launcher3.mx.effects.MxPageEffect
 import com.android.launcher3.mx.effects.MxPageEffects
+import com.android.launcher3.mx.folder.MxFolderStyle
 import com.android.launcher3.mx.grid.MxGridSettings
 import com.android.launcher3.mx.grid.MxGridSettings.GridSize
 import com.android.launcher3.mx.icons.MxIconShapes
@@ -107,6 +108,10 @@ class MxSettingsRepository(private val context: Context) {
     var iconShapeKey: String
         get() = MxIconShapes.resolve(prefs.get(ThemeManager.PREF_ICON_SHAPE)).key
         set(value) = prefs.put(ThemeManager.PREF_ICON_SHAPE to MxIconShapes.resolve(value).key)
+
+    var folderStyle: MxFolderStyle
+        get() = MxFolderStyle.fromKey(prefs.get(MxFolderStyle.PREF))
+        set(value) = prefs.put(MxFolderStyle.PREF to value.key)
 
     // Notification dots
 

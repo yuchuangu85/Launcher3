@@ -18,7 +18,6 @@ package com.android.launcher3.folder;
 
 import static com.android.launcher3.UtilitiesKt.drawWorkspaceItemSelectionHighlight;
 import static com.android.launcher3.folder.ClippedFolderIconLayoutRule.ICON_OVERLAP_FACTOR;
-import static com.android.launcher3.folder.ClippedFolderIconLayoutRule.MAX_NUM_ITEMS_IN_PREVIEW;
 import static com.android.launcher3.folder.FolderGridOrganizer.createFolderGridOrganizer;
 import static com.android.launcher3.folder.PreviewItemManager.INITIAL_ITEM_ANIMATION_DURATION;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_FOLDER_AUTO_LABELED;
@@ -57,6 +56,8 @@ import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.DropTarget.DragObject;
 import com.android.launcher3.Flags;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.LauncherPrefChangeListener;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.LauncherSettings;
 import com.android.launcher3.OnAlarmListener;
 import com.android.launcher3.R;
@@ -85,6 +86,7 @@ import com.android.launcher3.model.data.FolderInfo.LabelState;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.WorkspaceItemFactory;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
+import com.android.launcher3.mx.folder.MxFolderStyle;
 import com.android.launcher3.popup.IconViewController;
 import com.android.launcher3.popup.Poppable;
 import com.android.launcher3.popup.PoppableType;
@@ -138,6 +140,9 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     private final PreviewItemManager mPreviewItemManager;
     private PreviewItemDrawingParams mTmpParams = new PreviewItemDrawingParams(0, 0, 0);
     private final List<ItemInfo> mCurrentPreviewItems = new ArrayList<>();
+    private final LauncherPrefChangeListener mStyleListener = key -> {
+        if (MxFolderStyle.PREF.getSharedPrefKey().equals(key)) updateFolderStyle();
+    };
 
     boolean mAnimating = false;
 
@@ -258,9 +263,37 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
         icon.mPreviewVerifier = createFolderGridOrganizer(activity.getDeviceProfile());
         icon.mPreviewVerifier.setFolderInfo(folderInfo);
+        icon.updateFolderStyle();
         icon.updatePreviewItems(false);
 
         return icon;
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        LauncherPrefs.get(getContext()).addListener(mStyleListener, MxFolderStyle.PREF);
+        updateFolderStyle();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        LauncherPrefs.get(getContext()).removeListener(mStyleListener, MxFolderStyle.PREF);
+        super.onDetachedFromWindow();
+    }
+
+    private void updateFolderStyle() {
+        MxFolderStyle style = MxFolderStyle.fromKey(LauncherPrefs.get(getContext())
+                .get(MxFolderStyle.PREF));
+        if (style != mPreviewLayoutRule.getStyle()) {
+            mPreviewLayoutRule.setStyle(style);
+            mBackground.setFolderStyle(style);
+            if (mInfo != null && mPreviewVerifier != null) {
+                updatePreviewItems(false);
+                setContentDescription(getAccessiblityTitle(mInfo.title));
+                invalidate();
+            }
+        }
     }
 
     public void animateBgShadowAndStroke() {
@@ -384,23 +417,14 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                 workspace.resetTransitionTransform();
             }
 
-            int numItemsInPreview = Math.min(MAX_NUM_ITEMS_IN_PREVIEW, index + 1);
             boolean itemAdded = false;
-            if (itemReturnedOnFailedDrop || index >= MAX_NUM_ITEMS_IN_PREVIEW) {
+            if (itemReturnedOnFailedDrop || index >= getPreviewCapacity()) {
                 List<ItemInfo> oldPreviewItems = new ArrayList<>(mCurrentPreviewItems);
                 getFolder().addFolderContent(item, index, false);
                 mCurrentPreviewItems.clear();
                 mCurrentPreviewItems.addAll(getPreviewItemsOnPage(0));
 
                 if (!oldPreviewItems.equals(mCurrentPreviewItems)) {
-                    int newIndex = mCurrentPreviewItems.indexOf(item);
-                    if (newIndex >= 0) {
-                        // If the item dropped is going to be in the preview, we update the
-                        // index here to reflect its position in the preview.
-                        index = newIndex;
-                    }
-
-                    mPreviewItemManager.hidePreviewItem(index, true);
                     mPreviewItemManager.onDrop(oldPreviewItems, mCurrentPreviewItems, item);
                     itemAdded = true;
                 } else {
@@ -412,15 +436,18 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                 getFolder().addFolderContent(item, index, true);
             }
 
+            int previewIndex = mCurrentPreviewItems.indexOf(item);
             int[] center = new int[2];
-            float scale = getLocalCenterForIndex(index, numItemsInPreview, center);
+            float scale = getLocalCenterForIndex(
+                    previewIndex >= 0 ? previewIndex : getPreviewCapacity(),
+                    mCurrentPreviewItems.size(), center);
             center[0] = Math.round(scaleRelativeToDragLayer * center[0]);
             center[1] = Math.round(scaleRelativeToDragLayer * center[1]);
 
             to.offset(center[0] - animateView.getMeasuredWidth() / 2,
                     center[1] - animateView.getMeasuredHeight() / 2);
 
-            float finalAlpha = index < MAX_NUM_ITEMS_IN_PREVIEW ? 1f : 0f;
+            float finalAlpha = previewIndex >= 0 ? 1f : 0f;
 
             float finalScale = scale * scaleRelativeToDragLayer;
 
@@ -432,19 +459,17 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                 finalScale *= containerScale;
             }
 
-            final int finalIndex = index;
+            mPreviewItemManager.hidePreviewItem(item, true);
+            mFolder.hideItem(item);
             dragLayer.animateView(animateView, to, finalAlpha,
                     finalScale, finalScale, DROP_IN_ANIMATION_DURATION,
                     Interpolators.DECELERATE_2,
                     () -> {
-                        mPreviewItemManager.hidePreviewItem(finalIndex, false);
+                        mPreviewItemManager.hidePreviewItem(item, false);
                         mFolder.showItem(item);
                     },
                     DragLayer.ANIMATION_END_DISAPPEAR, null);
 
-            mFolder.hideItem(item);
-
-            if (!itemAdded) mPreviewItemManager.hidePreviewItem(index, true);
             d.folderNameSuggestionLoader.getSuggestedFolderName(mInfo.getAppContents(),
                     folderNameInfos -> postDelayed(() -> {
                         setLabelSuggestion(folderNameInfos, d.logInstanceId);
@@ -586,7 +611,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
     private float getLocalCenterForIndex(int index, int curNumItems, int[] center) {
         mTmpParams = mPreviewItemManager.computePreviewItemDrawingParams(
-                Math.min(MAX_NUM_ITEMS_IN_PREVIEW, index), curNumItems, mTmpParams);
+                index, curNumItems, mTmpParams);
 
         mTmpParams.transX += mBackground.basePreviewOffsetX;
         mTmpParams.transY += mBackground.basePreviewOffsetY;
@@ -602,6 +627,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
     public void setFolderBackground(PreviewBackground bg) {
         mBackground = bg;
+        mBackground.setFolderStyle(mPreviewLayoutRule.getStyle());
         mBackground.setInvalidateDelegate(this);
     }
 
@@ -705,7 +731,16 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
      * Returns the list of items which should be visible in the preview
      */
     public List<ItemInfo> getPreviewItemsOnPage(int page) {
-        return mPreviewVerifier.setFolderInfo(mInfo).previewItemsForPage(page, mInfo.getContents());
+        return getPreviewItemsOnPage(page, mInfo.getContents());
+    }
+
+    <T> List<T> getPreviewItemsOnPage(int page, List<T> items) {
+        return mPreviewVerifier.setFolderInfo(mInfo).previewItemsForPage(page, items,
+                getPreviewCapacity(), mPreviewLayoutRule.getStyle() == MxFolderStyle.CLASSIC);
+    }
+
+    int getPreviewCapacity() {
+        return mPreviewLayoutRule.getPreviewCapacity();
     }
 
     @Override
@@ -818,7 +853,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                             : R.string.unnamed_folder);
         }
         int size = mInfo.getContents().size();
-        if (size < MAX_NUM_ITEMS_IN_PREVIEW) {
+        if (size < getPreviewCapacity()) {
             return getContext().getString(HomeScreenFilesUtils.isFeatureEnabled()
                     ? (hasDot()
                             ? R.string.app_group_name_format_exact_with_dot
@@ -835,7 +870,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                     : (hasDot()
                             ? R.string.folder_name_format_overflow_with_dot
                             : R.string.folder_name_format_overflow),
-                    title, MAX_NUM_ITEMS_IN_PREVIEW);
+                    title, getPreviewCapacity());
         }
     }
 

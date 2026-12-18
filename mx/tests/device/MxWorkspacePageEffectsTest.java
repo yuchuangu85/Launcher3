@@ -29,6 +29,7 @@ public class MxWorkspacePageEffectsTest extends Instrumentation {
         Bundle result = new Bundle();
         try {
             MxGridMigrationChecks.run();
+            MxFolderStyleChecks.run();
             Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                     .setPackage(getTargetContext().getPackageName())
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

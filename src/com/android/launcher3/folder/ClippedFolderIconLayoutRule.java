@@ -1,6 +1,7 @@
 package com.android.launcher3.folder;
 
 import com.android.launcher3.Flags;
+import com.android.launcher3.mx.folder.MxFolderStyle;
 
 public class ClippedFolderIconLayoutRule {
 
@@ -27,6 +28,19 @@ public class ClippedFolderIconLayoutRule {
     private boolean mIsRtl;
     private float mBaselineIconScale;
     private int mNumFolderColumns;
+    private MxFolderStyle mStyle = MxFolderStyle.CLASSIC;
+
+    public void setStyle(MxFolderStyle style) {
+        mStyle = style;
+    }
+
+    public MxFolderStyle getStyle() {
+        return mStyle;
+    }
+
+    public int getPreviewCapacity() {
+        return mStyle.capacity;
+    }
 
     /**
      * initialize the layout rule
@@ -57,7 +71,9 @@ public class ClippedFolderIconLayoutRule {
         float transX;
         float transY;
 
-        if (index == EXIT_INDEX) {
+        if (mStyle != MxFolderStyle.CLASSIC) {
+            getCustomPosition(index, totalScale, mTmpPoint);
+        } else if (index == EXIT_INDEX) {
             // 0 1 * <-- Exit position (row 0, col 2)
             // 2 3
             getGridPosition(0, 2, mTmpPoint);
@@ -97,7 +113,19 @@ public class ClippedFolderIconLayoutRule {
         float transX;
         float transY;
 
-        if (numItemsInPage <= MAX_NUM_ITEMS_IN_PREVIEW && page == 0) {
+        if (mStyle != MxFolderStyle.CLASSIC) {
+            if (index < getPreviewCapacity()) {
+                getCustomPosition(index, totalScale, mTmpPoint);
+            } else {
+                // Hidden icons begin on the same row/column axes as the expanded folder.
+                int columns = Math.max(1, numFolderColumns);
+                float step = mAvailableSpace / columns;
+                float x = (index % columns + 0.5f) * step;
+                mTmpPoint[0] = (mIsRtl ? mAvailableSpace - x : x) - mIconSize * totalScale / 2;
+                mTmpPoint[1] = (index / columns + 0.5f) * step
+                        - mIconSize * totalScale / 2;
+            }
+        } else if (numItemsInPage <= MAX_NUM_ITEMS_IN_PREVIEW && page == 0) {
             getPosition(index, numItemsInPage, mTmpPoint);
         } else {
             getGridPosition(index / numFolderColumns, index % numFolderColumns, mTmpPoint);
@@ -114,6 +142,31 @@ public class ClippedFolderIconLayoutRule {
         return params;
     }
 
+    private void getCustomPosition(int index, float scale, float[] result) {
+        float x = 0.5f;
+        float y = 0.5f;
+        if (index == EXIT_INDEX || index == ENTER_INDEX) {
+            x = 1.12f;
+            y = index == EXIT_INDEX ? 0.28f : 0.72f;
+        } else if (index >= 0 && index < getPreviewCapacity()) {
+            if (mStyle == MxFolderStyle.CIRCLE) {
+                if (index > 0) {
+                    double angle = (index - 1) * Math.PI / 3 - Math.PI / 2;
+                    x += 0.31f * (float) Math.cos(angle);
+                    y += 0.31f * (float) Math.sin(angle);
+                }
+            } else {
+                int columns = mStyle == MxFolderStyle.GRID_2X2 ? 2 : 3;
+                float step = columns == 2 ? 0.40f : 0.26f;
+                float first = 0.5f - (columns - 1) * step / 2;
+                x = first + index % columns * step;
+                y = first + index / columns * step;
+            }
+        }
+        float halfIcon = mIconSize * scale / 2;
+        result[0] = (mIsRtl ? 1 - x : x) * mAvailableSpace - halfIcon;
+        result[1] = y * mAvailableSpace - halfIcon;
+    }
 
     /**
      * Builds a grid based on the positioning of the items when there are
@@ -195,6 +248,12 @@ public class ClippedFolderIconLayoutRule {
      * @return scale for icons in Folder
      */
     public float scaleForItem(int numItems, int page) {
+        switch (mStyle) {
+            case GRID_2X2: return 0.38f * mBaselineIconScale;
+            case GRID_3X3: return 0.24f * mBaselineIconScale;
+            case CIRCLE: return 0.26f * mBaselineIconScale;
+            default: break;
+        }
         float scale;
         if (page > 0) {
             scale = MIN_SCALE;

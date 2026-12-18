@@ -33,4 +33,9 @@
     <string name="mx_icon_size_small">较小</string>
     <string name="mx_icon_size_large">较大</string>
     <string name="mx_icon_size_note">适用于桌面、底栏、文件夹和应用抽屉。图标超出网格可用空间时会自动缩小。</string>
+    <string name="mx_folder_style_title">文件夹图标样式</string>
+    <string name="mx_folder_style_classic">经典</string>
+    <string name="mx_folder_style_grid_2x2">2 × 2 网格</string>
+    <string name="mx_folder_style_grid_3x3">3 × 3 网格</string>
+    <string name="mx_folder_style_circle">环形</string>
 </resources>

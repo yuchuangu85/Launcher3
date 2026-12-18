@@ -69,6 +69,10 @@ fun MxSettingsScreen(activity: Activity, resumeCount: Int, onBack: () -> Unit) {
             BackHandler(onBack = backToMain)
             MxIconShapeScreen(repo = repo, onBack = backToMain)
         }
+        ROUTE_FOLDER_STYLE -> {
+            BackHandler(onBack = backToMain)
+            MxFolderStyleScreen(repo = repo, onBack = backToMain)
+        }
         else -> MainSettings(
             activity = activity,
             repo = repo,
@@ -76,6 +80,7 @@ fun MxSettingsScreen(activity: Activity, resumeCount: Int, onBack: () -> Unit) {
             onOpenGrid = { route = ROUTE_GRID },
             onOpenPageEffect = { route = ROUTE_PAGE_EFFECT },
             onOpenIconShape = { route = ROUTE_ICON_SHAPE },
+            onOpenFolderStyle = { route = ROUTE_FOLDER_STYLE },
             onBack = onBack,
         )
     }
@@ -124,12 +129,14 @@ private fun MainSettings(
     onOpenGrid: () -> Unit,
     onOpenPageEffect: () -> Unit,
     onOpenIconShape: () -> Unit,
+    onOpenFolderStyle: () -> Unit,
     onBack: () -> Unit,
 ) {
     // Re-read on resume: grid, notification access and search provider can change elsewhere.
     val grid = remember(resumeCount) { repo.currentGrid }
     val pageEffect = remember(resumeCount) { repo.pageEffect }
     val iconShape = MxIconShapes.resolve(repo.iconShapeKey)
+    val folderStyle = remember(resumeCount) { repo.folderStyle }
     val dotsState = remember(resumeCount) { repo.notificationDotsState() }
     val searchProviderIntent = remember(resumeCount) { repo.searchProviderIntent() }
     val searchProviderLabel = remember(resumeCount) { repo.searchProviderLabel() }
@@ -169,6 +176,13 @@ private fun MainSettings(
                             title = stringResource(R.string.mx_icon_shape_title),
                             summary = stringResource(iconShape.titleId),
                             onClick = onOpenIconShape,
+                        )
+                    }
+                    entry {
+                        SettingsItem(
+                            title = stringResource(R.string.mx_folder_style_title),
+                            summary = stringResource(folderStyle.label),
+                            onClick = onOpenFolderStyle,
                         )
                     }
                 }
@@ -417,6 +431,7 @@ private const val ROUTE_MAIN = "main"
 private const val ROUTE_GRID = "grid"
 private const val ROUTE_PAGE_EFFECT = "page_effect"
 private const val ROUTE_ICON_SHAPE = "icon_shape"
+private const val ROUTE_FOLDER_STYLE = "folder_style"
 
 private val OUTER_CORNER = 24.dp
 private val INNER_CORNER = 6.dp

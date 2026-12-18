@@ -22,7 +22,7 @@ import com.android.launcher3.model.data.ItemInfo;
 /**
  * Manages the parameters used to draw a Folder preview item.
  */
-class PreviewItemDrawingParams {
+public class PreviewItemDrawingParams {
     float index;
     float transX;
     float transY;
@@ -31,6 +31,12 @@ class PreviewItemDrawingParams {
     public boolean hidden;
     public Drawable drawable;
     public ItemInfo item;
+
+    public float getTransX() { return transX; }
+
+    public float getTransY() { return transY; }
+
+    public float getScale() { return scale; }
 
     PreviewItemDrawingParams(float transX, float transY, float scale) {
         this.transX = transX;

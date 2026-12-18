@@ -50,6 +50,7 @@ import com.android.launcher3.R;
 import com.android.launcher3.celllayout.DelegatedCellDrawing;
 import com.android.launcher3.graphics.PathWrapper;
 import com.android.launcher3.graphics.ShapeDelegate;
+import com.android.launcher3.mx.folder.MxFolderStyle;
 import com.android.launcher3.graphics.ThemeManager;
 import com.android.launcher3.views.ActivityContext;
 
@@ -74,6 +75,8 @@ public class PreviewBackground extends DelegatedCellDrawing {
 
     private final Matrix mShaderMatrix = new Matrix();
     private final PathWrapper mPath = new PathWrapper();
+    private final ShapeDelegate mCircleShape = new ShapeDelegate.Circle();
+    private MxFolderStyle mFolderStyle = MxFolderStyle.CLASSIC;
 
     private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -254,7 +257,12 @@ public class PreviewBackground extends DelegatedCellDrawing {
         drawShadow(canvas);
     }
 
-    private ShapeDelegate getShape() {
+    void setFolderStyle(MxFolderStyle style) {
+        mFolderStyle = style;
+    }
+
+    ShapeDelegate getShape() {
+        if (mFolderStyle == MxFolderStyle.CIRCLE) return mCircleShape;
         return ThemeManager.INSTANCE.get(mContext).getFolderShape();
     }
 

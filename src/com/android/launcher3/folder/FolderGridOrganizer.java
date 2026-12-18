@@ -169,17 +169,22 @@ public class FolderGridOrganizer {
      * Returns the preview items for the provided pageNo using the full list of contents
      */
     public <T, R extends T> ArrayList<R> previewItemsForPage(int page, List<T> contents) {
+        return previewItemsForPage(page, contents, MAX_NUM_ITEMS_IN_PREVIEW, true);
+    }
+
+    public <T, R extends T> ArrayList<R> previewItemsForPage(int page, List<T> contents,
+            int capacity, boolean classic) {
         ArrayList<R> result = new ArrayList<>();
         int itemsPerPage = mCountX * mCountY;
         int start = itemsPerPage * page;
         int end = Math.min(start + itemsPerPage, contents.size());
 
         for (int i = start, rank = 0; i < end; i++, rank++) {
-            if (isItemInPreview(page, rank)) {
+            if (!classic || isItemInPreview(page, rank)) {
                 result.add((R) contents.get(i));
             }
 
-            if (result.size() == MAX_NUM_ITEMS_IN_PREVIEW) {
+            if (result.size() == capacity) {
                 break;
             }
         }

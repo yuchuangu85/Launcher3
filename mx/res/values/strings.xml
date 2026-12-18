@@ -36,4 +36,9 @@
     <string name="mx_icon_size_small" tools:ignore="MissingTranslation">Smaller</string>
     <string name="mx_icon_size_large" tools:ignore="MissingTranslation">Larger</string>
     <string name="mx_icon_size_note" tools:ignore="MissingTranslation">Applies to the home screen, dock, folders and app drawer. Icons that would not fit the grid are kept smaller.</string>
+    <string name="mx_folder_style_title" tools:ignore="MissingTranslation">Folder icon style</string>
+    <string name="mx_folder_style_classic" tools:ignore="MissingTranslation">Classic</string>
+    <string name="mx_folder_style_grid_2x2" tools:ignore="MissingTranslation">2 × 2 grid</string>
+    <string name="mx_folder_style_grid_3x3" tools:ignore="MissingTranslation">3 × 3 grid</string>
+    <string name="mx_folder_style_circle" tools:ignore="MissingTranslation">Circle</string>
 </resources>

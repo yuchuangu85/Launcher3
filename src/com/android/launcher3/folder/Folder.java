@@ -100,7 +100,6 @@ import com.android.launcher3.dragndrop.SystemDragItemInfo.ItemInfoPayload;
 import com.android.launcher3.dragndrop.SystemDragItemInfo.Payload;
 import com.android.launcher3.graphics.PathWrapper;
 import com.android.launcher3.graphics.ShapeDelegate;
-import com.android.launcher3.graphics.ThemeManager;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils;
 import com.android.launcher3.logger.LauncherAtom.FromState;
 import com.android.launcher3.logger.LauncherAtom.ToState;
@@ -942,7 +941,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                 && Flags.enableExpressiveFolderExpansion();
         if (shouldUseSpringMotion) {
             ShapeDelegate shapeDelegate =
-                    ThemeManager.INSTANCE.get(mActivityContext.asContext()).getFolderShape();
+                    mFolderIcon.getFolderBackground().getShape();
             return new FolderAnimationSpringBuilderManager(
                     this, shapeDelegate, mLauncherDelegate
             );
