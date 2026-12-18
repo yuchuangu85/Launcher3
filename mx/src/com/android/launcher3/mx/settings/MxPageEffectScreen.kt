@@ -97,7 +97,7 @@ private fun PageEffectOptions(
 ) {
     val surfaceRenderer = remember { MxPageSurfaceRenderer.createOrNull() }
     val effects = remember(surfaceRenderer) {
-        MxPageEffect.entries.filter { !it.usesSurfaceProjection || surfaceRenderer != null }
+        MxPageEffect.entries.filter { !it.usesSurfaceProjection || surfaceRenderer?.supports(it) == true }
     }
     val displayedSelection = if (selected in effects) selected else MxPageEffect.CLASSIC
 
@@ -241,7 +241,7 @@ private fun EffectPreviewFrame(
     surfaceRenderer: MxPageSurfaceRenderer?,
     modifier: Modifier = Modifier,
 ) {
-    val previewEffect = if (effect.usesSurfaceProjection && surfaceRenderer == null) {
+    val previewEffect = if (effect.usesSurfaceProjection && surfaceRenderer?.supports(effect) != true) {
         MxPageEffect.CLASSIC
     } else {
         effect
@@ -334,6 +334,19 @@ private fun MxSphereMidSwipePreview() {
     MxSettingsTheme {
         EffectPreviewFrame(
             effect = MxPageEffect.SPHERE,
+            scroll = 0.5f,
+            surfaceRenderer = remember { MxPageSurfaceRenderer.createOrNull() },
+            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)),
+        )
+    }
+}
+
+@Preview(name = "Paper Curl mid-swipe", widthDp = 180, heightDp = 272)
+@Composable
+private fun MxPaperCurlMidSwipePreview() {
+    MxSettingsTheme {
+        EffectPreviewFrame(
+            effect = MxPageEffect.PAPER_CURL,
             scroll = 0.5f,
             surfaceRenderer = remember { MxPageSurfaceRenderer.createOrNull() },
             modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)),

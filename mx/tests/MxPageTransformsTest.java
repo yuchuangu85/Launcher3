@@ -2,6 +2,7 @@ import com.android.launcher3.mx.effects.CylinderFrame;
 import com.android.launcher3.mx.effects.MxPageEffect;
 import com.android.launcher3.mx.effects.MxPageTransforms;
 import com.android.launcher3.mx.effects.PageTransform;
+import com.android.launcher3.mx.effects.PaperCurlFrame;
 import com.android.launcher3.mx.effects.SphereLens;
 
 /** Dependency-free JVM regression checks; run against the Gradle-compiled effect classes. */
@@ -44,7 +45,71 @@ class MxPageTransformsTest {
         checkCylinder();
         checkSphere();
         checkCarousel();
-        System.out.println("PASS: Cascade, Cylinder, Sphere, and Carousel transforms");
+        checkPaperCurl();
+        System.out.println("PASS: Cascade, Cylinder, Sphere, Carousel, and Paper Curl transforms");
+    }
+
+    private static void checkPaperCurl() {
+        var effect = MxPageEffect.PAPER_CURL;
+        if (!"paper_curl".equals(effect.getKey())
+                || MxPageEffect.Companion.fromKey("paper_curl") != effect) {
+            throw new AssertionError("Paper Curl selection must round-trip through preferences");
+        }
+        var math = MxPageTransforms.INSTANCE;
+        for (float progress : new float[] {-2f, -1f, -0f, 0f, 1f, 2f, Float.NaN}) {
+            if (math.paperCurlFrame(progress) != null) {
+                throw new AssertionError("Unexpected curl outside the swipe: " + progress);
+            }
+            if (Float.isFinite(progress)) {
+                var page = math.compute(effect, progress, 1080f, 1920f, 1120f);
+                equal(0f, page.getTranslationX(), "Inactive curl does not cancel the slide");
+                equal(cylinder(progress).getAlpha(), page.getAlpha(), "Inactive curl visibility");
+            }
+        }
+
+        // Sample just inside each endpoint as well as across the swipe (no flat dead zone).
+        float near = 1f / (1 << 20);
+        for (int step = 0; step <= 100; step++) {
+            float p = step == 0 ? near : step == 100 ? 1f - near : step / 100f;
+            var left = math.paperCurlFrame(p);
+            var right = math.paperCurlFrame(p - 1f);
+            if (left == null || right == null) {
+                throw new AssertionError("Both layers must be active at " + p);
+            }
+            float envelope = 4f * p * (1f - p);
+            for (var frame : new PaperCurlFrame[] {left, right}) {
+                equal(1f - p, frame.getHinge(), "Shared hinge at " + p);
+                equal(0.15f * envelope, frame.getRadius(), "Shared radius at " + p);
+                equal(0.14f * envelope, frame.getSkew(), "Shared skew at " + p);
+                equal(envelope, frame.getStrength(), "Shared strength at " + p);
+                if (!(frame.getRadius() > 0f && frame.getSkew() > 0f
+                        && frame.getStrength() > 0f)) {
+                    throw new AssertionError("Curl must start immediately at " + p);
+                }
+            }
+            for (float progress : new float[] {p, p - 1f}) {
+                var page = math.compute(effect, progress, 1080f, 1920f, 1120f);
+                equal(progress * 1120f, page.getTranslationX(), "Curl cancels the base slide");
+                equal(1f, page.getAlpha(), "Both curl layers stay visible during the swipe");
+            }
+            // CPU reference for the curled sheet and the revealed layer's shared row boundary.
+            for (int row = 0; row <= 8; row++) {
+                float offset = 0.5f - row / 8f;
+                float fold = left.getHinge() + left.getSkew() * offset;
+                float revealFold = right.getHinge() + right.getSkew() * offset;
+                equal(fold, revealFold, "Shared row fold at " + p + ", row " + row);
+                float edge = paperCurlEdge(fold, left.getRadius());
+                equal(edge, paperCurlEdge(revealFold, right.getRadius()),
+                        "Reveal meets the curled edge at " + p + ", row " + row);
+                if (step == 0 || step == 100) {
+                    equal(step == 0 ? 1f : 0f, edge, "Continuous flat edge at the handoff");
+                }
+            }
+        }
+    }
+
+    private static float paperCurlEdge(float fold, float radius) {
+        return fold + radius * (float) Math.sin(Math.min((1f - fold) / radius, Math.PI / 2));
     }
 
     private static void checkCarousel() {

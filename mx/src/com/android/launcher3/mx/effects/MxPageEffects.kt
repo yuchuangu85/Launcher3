@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
 /**
  * Applies the selected [MxPageEffect] and the optional edge bounce to workspace pages.
  *
- * Most transforms are composited on the [CellLayout]. Cylinder and Sphere project the page layer;
+ * Most transforms are composited on the [CellLayout]. Surface effects project the page layer;
  * Wave moves icons through the translation slot reserved for the move-from-center animation.
  */
 object MxPageEffects {
@@ -76,13 +76,13 @@ object MxPageEffects {
         val selected = if (active) effect else MxPageEffect.CLASSIC
         val current = if (selected.usesSurfaceProjection &&
             (!page.isHardwareAccelerated || page.width <= 0 || page.height <= 0 ||
-                stride <= 0f || surfaceRenderer == null)) {
+                stride <= 0f || surfaceRenderer?.supports(selected) != true)) {
             MxPageEffect.CLASSIC
         } else selected
 
         // PagedView normalizes progress against the actual adjacent scroll stops. Recover
         // that pixel distance instead of assuming every pair is separated by the width + gap.
-        val surfaceActive = current.usesSurfaceProjection && MxPageTransforms.isSurfaceActive(progress)
+        val surfaceActive = MxPageTransforms.isSurfaceActive(current, progress)
         val effectStride = if (surfaceActive) {
             (scrollOffset / progress).roundToInt().toFloat().takeIf { it > 0f } ?: stride
         } else stride

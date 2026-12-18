@@ -20,10 +20,11 @@ enum class MxPageEffect(val key: String, @StringRes val label: Int) {
     WAVE("wave", R.string.mx_page_effect_wave),
     CYLINDER("cylinder", R.string.mx_page_effect_cylinder),
     SPHERE("sphere", R.string.mx_page_effect_sphere),
-    CAROUSEL("carousel", R.string.mx_page_effect_carousel);
+    CAROUSEL("carousel", R.string.mx_page_effect_carousel),
+    PAPER_CURL("paper_curl", R.string.mx_page_effect_paper_curl);
 
     internal val usesSurfaceProjection: Boolean
-        get() = this == CYLINDER || this == SPHERE
+        get() = this == CYLINDER || this == SPHERE || this == PAPER_CURL
 
     companion object {
         fun fromKey(key: String?): MxPageEffect = entries.firstOrNull { it.key == key } ?: CLASSIC
@@ -60,6 +61,13 @@ data class SphereLens(
     val latitudeLimit: Float,
 )
 
+data class PaperCurlFrame(
+    val hinge: Float,
+    val radius: Float,
+    val skew: Float,
+    val strength: Float,
+)
+
 /**
  * Pure transform math shared by the workspace and the settings previews.
  *
@@ -75,7 +83,13 @@ object MxPageTransforms {
     private const val CYLINDER_DEPTH = 0.78f
     private const val CYLINDER_FLAT_FRACTION = 1f / 32f
 
-    internal fun isSurfaceActive(progress: Float): Boolean {
+    internal fun isSurfaceActive(effect: MxPageEffect, progress: Float): Boolean = when (effect) {
+        MxPageEffect.PAPER_CURL -> abs(progress) > 0f && abs(progress) < 1f
+        MxPageEffect.CYLINDER, MxPageEffect.SPHERE -> isRoundSurfaceActive(progress)
+        else -> false
+    }
+
+    private fun isRoundSurfaceActive(progress: Float): Boolean {
         val distance = abs(progress)
         return distance > CYLINDER_FLAT_FRACTION && distance < 1f - CYLINDER_FLAT_FRACTION
     }
@@ -110,10 +124,10 @@ object MxPageTransforms {
                 pivotY = centerY,
             )
 
-            MxPageEffect.CYLINDER, MxPageEffect.SPHERE -> {
+            MxPageEffect.CYLINDER, MxPageEffect.SPHERE, MxPageEffect.PAPER_CURL -> {
                 // Keep both moving page containers centered so they share one projection viewport.
                 PageTransform(
-                    translationX = if (isSurfaceActive(p)) stride * p else 0f,
+                    translationX = if (isSurfaceActive(effect, p)) stride * p else 0f,
                     alpha = if (abs(p) < 1f) 1f else 0f,
                     pivotX = centerX,
                     pivotY = centerY,
@@ -165,7 +179,7 @@ object MxPageTransforms {
     /** Shared equatorial projection for Cylinder and Sphere, identical on both pages. */
     fun cylinderFrame(progress: Float): CylinderFrame? {
         val distance = abs(progress)
-        if (!isSurfaceActive(progress)) return null
+        if (!isRoundSurfaceActive(progress)) return null
         val ramp = ((minOf(distance, 1f - distance) - CYLINDER_FLAT_FRACTION) /
             (0.5f - CYLINDER_FLAT_FRACTION)).coerceIn(0f, 1f)
         // Advance the early bend without losing the zero slope at either end.
@@ -179,6 +193,15 @@ object MxPageTransforms {
         val boundaryAngle = halfAngle * (if (progress > 0f) 1f - 2f * progress else -1f - 2f * progress)
         val boundary = project(boundaryAngle) / edge
         return CylinderFrame(bend, halfAngle, depth, edge, boundary)
+    }
+
+    /** The left sheet curls away, revealing the right page. Reverse paging unwinds the same curl. */
+    fun paperCurlFrame(progress: Float): PaperCurlFrame? {
+        if (!isSurfaceActive(MxPageEffect.PAPER_CURL, progress)) return null
+        // Derive the left page remaining fraction from either side of the pair.
+        val remaining = if (progress > 0f) 1f - progress else -progress
+        val strength = 4f * remaining * (1f - remaining)
+        return PaperCurlFrame(remaining, 0.15f * strength, 0.14f * strength, strength)
     }
 
     fun sphereLens(frame: CylinderFrame, width: Float, height: Float, stride: Float): SphereLens {

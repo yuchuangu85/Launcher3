@@ -24,6 +24,7 @@
     <string name="mx_page_effect_cylinder">圆柱滚动</string>
     <string name="mx_page_effect_sphere">球形滚动</string>
     <string name="mx_page_effect_carousel">浅 3D 轮播</string>
+    <string name="mx_page_effect_paper_curl">纸张卷页</string>
     <string name="mx_page_bounce_title">边缘弹性回弹</string>
     <string name="mx_page_bounce_summary">在第一页或最后一页继续滑动时，页面会弹性回弹</string>
     <string name="mx_page_effect_selected">已选择</string>

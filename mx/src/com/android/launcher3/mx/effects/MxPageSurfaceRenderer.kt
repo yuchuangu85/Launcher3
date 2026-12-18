@@ -7,14 +7,40 @@ import android.util.Log
 import androidx.annotation.RequiresApi
 
 /** Resamples a live page layer as one continuous surface, without changing any child views. */
-internal class MxPageSurfaceRenderer private constructor(private val shader: RuntimeShader) {
+internal class MxPageSurfaceRenderer private constructor() {
+    private val roundShader by lazy { compileShader(SHADER, "Round surface") }
+    private val curlShader by lazy { compileShader(PAPER_CURL_SHADER, "Paper curl") }
+
+    fun supports(effect: MxPageEffect): Boolean = when (effect) {
+        MxPageEffect.PAPER_CURL -> curlShader != null
+        MxPageEffect.CYLINDER, MxPageEffect.SPHERE -> roundShader != null
+        else -> true
+    }
+
+    private fun compileShader(source: String, name: String): RuntimeShader? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        return try {
+            RuntimeShader(source)
+        } catch (e: IllegalArgumentException) {
+            Log.w("MxPageSurfaceRenderer", "$name shader is unavailable", e)
+            null
+        }
+    }
+
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun render(
         effect: MxPageEffect, progress: Float, width: Float, height: Float, stride: Float,
     ): RenderEffect? {
-        if (!effect.usesSurfaceProjection) return null
+        if (!effect.usesSurfaceProjection || !(width > 0f && height > 0f && stride > 0f)) return null
+        if (effect == MxPageEffect.PAPER_CURL) {
+            val frame = MxPageTransforms.paperCurlFrame(progress) ?: return null
+            val shader = curlShader ?: return null
+            shader.setFloatUniform("viewport", width, height, progress)
+            shader.setFloatUniform("curl", frame.hinge, frame.radius, frame.skew, frame.strength)
+            return RenderEffect.createRuntimeShaderEffect(shader, "pageLayer")
+        }
         val frame = MxPageTransforms.cylinderFrame(progress) ?: return null
-        if (!(width > 0f && height > 0f && stride > 0f)) return null
+        val shader = roundShader ?: return null
         shader.setFloatUniform("viewport", width, height, stride, progress)
         shader.setFloatUniform("pageBoundary", frame.pageBoundary)
         val spherical = effect == MxPageEffect.SPHERE
@@ -30,13 +56,9 @@ internal class MxPageSurfaceRenderer private constructor(private val shader: Run
 
     companion object {
         fun createOrNull(): MxPageSurfaceRenderer? {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
-            return try {
-                MxPageSurfaceRenderer(RuntimeShader(SHADER))
-            } catch (e: IllegalArgumentException) {
-                Log.w("MxPageSurfaceRenderer", "Page surface shader is unavailable", e)
-                null
-            }
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                MxPageSurfaceRenderer()
+            } else null
         }
 
         private const val SHADER = """
@@ -105,6 +127,56 @@ internal class MxPageSurfaceRenderer private constructor(private val shader: Run
                 half4 wall = half4(half3(tone * wallAlpha), wallAlpha);
                 wall = half4(half3(rim), rim) + wall * (1.0 - rim);
                 return ink + wall * (1.0 - ink.a);
+            }
+        """
+
+        private const val PAPER_CURL_SHADER = """
+            uniform shader pageLayer;
+            uniform float3 viewport; // width, height, signed page progress
+            uniform float4 curl; // hinge, radius and skew in page widths; strength
+
+            half4 main(float2 dest) {
+                if (dest.x < 0.0 || dest.y < 0.0 || dest.x >= viewport.x || dest.y >= viewport.y) {
+                    return half4(0.0);
+                }
+                const float halfPi = 1.5707963;
+                const float pi = 3.1415927;
+                float fold = curl.x + curl.z * (0.5 - dest.y / viewport.y);
+                float radius = max(curl.y, 0.000001);
+                float q = dest.x / viewport.x - fold;
+                float maxAngle = min((1.0 - fold) / radius, pi);
+                float edge = radius * sin(min(maxAngle, halfPi));
+
+                // The right page is underneath the sheet. Both layers use the same edge.
+                if (viewport.z < 0.0) {
+                    if (q <= edge) return half4(0.0);
+                    float shadowDistance = (q - edge) / radius;
+                    half shadow = half(0.33 * curl.w * (1.0 - smoothstep(0.0, 0.66, shadowDistance)));
+                    half4 ink = pageLayer.eval(dest);
+                    return half4(ink.rgb * (1.0 - shadow), ink.a + shadow * (1.0 - ink.a));
+                }
+                if (q <= 0.0) return pageLayer.eval(dest);
+                if (q > edge) return half4(0.0);
+
+                // Invert the visible cylindrical arc. The returning side occludes the front.
+                float frontAngle = asin(clamp(q / radius, 0.0, 1.0));
+                float backAngle = pi - frontAngle;
+                bool back = backAngle <= maxAngle;
+                float angle = back ? backAngle : frontAngle;
+                float src = min((fold + radius * angle) * viewport.x, viewport.x - 0.5);
+                half4 ink = pageLayer.eval(float2(src, dest.y));
+                half curve = half(sin(frontAngle));
+                if (back) {
+                    half light = 0.70 + 0.21 * (1.0 - curve);
+                    half print = dot(ink.rgb, half3(0.2126, 0.7152, 0.0722));
+                    half grain = 0.14 * max(0.0, ink.a - print);
+                    half alpha = half(min(1.0, 2.0 * curl.w));
+                    half3 paper = half3(1.0, 0.97, 0.90) * (light - grain);
+                    return half4(paper * alpha, alpha);
+                }
+                half paperAlpha = half(0.56 * curl.w) * curve;
+                half4 paper = half4(half3(0.89, 0.86, 0.80) * paperAlpha, paperAlpha);
+                return half4(ink.rgb * (1.0 - 0.24 * curve), ink.a) + paper * (1.0 - ink.a);
             }
         """
     }
