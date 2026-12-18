@@ -35,6 +35,8 @@ import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_STAN
 import com.android.launcher3.logging.StatsLogManager.StatsLogManagerFactory
 import com.android.launcher3.model.GridSizeMigrationDBController.isOneGridMigration
 import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.mx.grid.MxGridSettings
+import com.android.launcher3.mx.grid.MxHotseatMigration
 import com.android.launcher3.provider.LauncherDbUtils.SQLiteTransaction
 import com.android.launcher3.provider.LauncherDbUtils.copyTable
 import com.android.launcher3.provider.LauncherDbUtils.dropTable
@@ -79,20 +81,22 @@ constructor(
                 "$srcDeviceState\ndestDeviceState: $destDeviceState",
         )
 
-        val shouldMigrateToStrtictlyTallerGrid =
-            shouldMigrateToStrictlyTallerGrid(srcDeviceState, destDeviceState)
-        if (shouldMigrateToStrtictlyTallerGrid) {
+        val isMxGrid = MxGridSettings.canMigrate(srcDeviceState, destDeviceState)
+        val useRowShift = shouldMigrateToStrictlyTallerGrid(srcDeviceState, destDeviceState) &&
+            (!isMxGrid || srcDeviceState.numHotseat == destDeviceState.numHotseat)
+        if (useRowShift) {
             copyTable(source, TABLE_NAME, target.writableDatabase, TABLE_NAME, context)
         } else {
             copyTable(source, TABLE_NAME, target.writableDatabase, TMP_TABLE, context)
         }
 
         val migrationStartTime = System.currentTimeMillis()
+        var committed = false
         try {
             SQLiteTransaction(target.writableDatabase).use { t ->
                 // We want to add the extra row(s) to the top of the screen, so we shift the grid
                 // down.
-                if (shouldMigrateToStrtictlyTallerGrid) {
+                if (useRowShift) {
                     Log.d(TAG, "Migrating to strictly taller grid")
                     shiftWorkspaceByXCells(
                         target.writableDatabase,
@@ -100,8 +104,6 @@ constructor(
                         TABLE_NAME,
                     )
 
-                    // Save current configuration, so that the migration does not run again.
-                    destDeviceState.writeToPrefs(context)
                     t.commit()
 
                     if (isOneGridMigration(srcDeviceState, destDeviceState)) {
@@ -110,9 +112,12 @@ constructor(
                         statsLogManager.logger().log(LAUNCHER_ROW_SHIFT_GRID_MIGRATION)
                     }
 
-                    return
+                    return@use
                 }
 
+                if (isMxGrid) {
+                    MxHotseatMigration.moveOverflowToWorkspace(t.db, TMP_TABLE, destDeviceState)
+                }
                 val srcReader = DbReader(t.db, TMP_TABLE, context)
                 val destReader = DbReader(t.db, TABLE_NAME, context)
 
@@ -133,6 +138,7 @@ constructor(
                     destReader,
                     target,
                     idsInUse,
+                    preserveExtraDestinationSlots = !isMxGrid,
                 )
                 // Migrate workspace.
                 migrateWorkspace(srcReader, destReader, target, targetSize, idsInUse)
@@ -145,8 +151,10 @@ constructor(
                     statsLogManager.logger().log(LAUNCHER_STANDARD_GRID_MIGRATION)
                 }
             }
+            committed = true
         } catch (e: Exception) {
             FileLog.e(TAG, "Error during grid migration", e)
+            if (isMxGrid) throw e
         } finally {
             Log.v(
                 TAG,
@@ -154,11 +162,10 @@ constructor(
                     (System.currentTimeMillis() - migrationStartTime),
             )
 
-            // Save current configuration, so that the migration does not run again.
-            destDeviceState.writeToPrefs(context)
-
-            // Notify if we've migrated successfully
-            modelDelegate.gridMigrationComplete(srcDeviceState, destDeviceState)
+            if (committed || !isMxGrid) {
+                destDeviceState.writeToPrefs(context)
+                modelDelegate.gridMigrationComplete(srcDeviceState, destDeviceState)
+            }
         }
     }
 
@@ -171,6 +178,7 @@ constructor(
         destReader: DbReader,
         helper: DatabaseHelper,
         idsInUse: MutableList<Int>,
+        preserveExtraDestinationSlots: Boolean = true,
     ) {
         val srcHotseatItems = srcReader.loadHotseatEntries()
         val dstHotseatItems = destReader.loadHotseatEntries()
@@ -178,7 +186,17 @@ constructor(
         // We want to filter out the hotseat items that are placed beyond the size of the source
         // grid as we always want to keep those extra items from the destination grid.
         var filteredDstHotseatItems = dstHotseatItems
-        if (srcHotseatSize < destHotseatSize) {
+        if (!preserveExtraDestinationSlots) {
+            val invalidSlots = IntArray()
+            dstHotseatItems.filter { it.screenId !in 0 until destHotseatSize }
+                .forEach { invalidSlots.add(it.id) }
+            if (!invalidSlots.isEmpty) {
+                GridSizeMigrationDBController.removeEntryFromDb(
+                    destReader.mDb, destReader.mTableName, invalidSlots,
+                )
+            }
+            filteredDstHotseatItems = dstHotseatItems.filter { it.screenId in 0 until destHotseatSize }
+        } else if (srcHotseatSize < destHotseatSize) {
             filteredDstHotseatItems = filteredDstHotseatItems.filter { entry ->
                 entry.screenId < srcHotseatSize
             }

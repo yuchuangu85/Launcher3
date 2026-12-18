@@ -48,9 +48,11 @@ import com.android.launcher3.logging.FileLog
 import com.android.launcher3.model.GridMigrationOption.Companion.from
 import com.android.launcher3.model.GridSizeMigrationDBController.needsToMigrate
 import com.android.launcher3.mx.grid.MxGridSettings
+import com.android.launcher3.mx.grid.MxHotseatMigration
 import com.android.launcher3.pm.UserCache
 import com.android.launcher3.provider.LauncherDbUtils.SQLiteTransaction
 import com.android.launcher3.provider.LauncherDbUtils.tableExists
+import java.util.concurrent.CancellationException
 import com.android.launcher3.provider.RestoreDbTask.Companion.sendMetricsForFailedMigration
 import com.android.launcher3.provider.RestoreDbTaskHandler
 import com.android.launcher3.util.SQLiteTable
@@ -248,26 +250,41 @@ internal constructor(
         restoreEventLogger: LauncherRestoreEventLogger?,
         modelDelegate: ModelDelegate,
     ) {
+        val oldHelper = openHelper
+        val srcDeviceState = DeviceGridState(context)
+        val destDeviceState = DeviceGridState(idp)
+        val canMigrateCustom = MxGridSettings.canMigrate(srcDeviceState, destDeviceState)
+        // Existing MX grid databases used the preset dock size, regardless of workspace columns.
+        if (canMigrateCustom && srcDeviceState.isCompatible(destDeviceState) &&
+            oldHelper.databaseName == destDeviceState.dbFile &&
+            srcDeviceState.numHotseat != destDeviceState.numHotseat && !prefs.get(emptyDbCreatedKey)
+        ) {
+            try {
+                newTransaction().use { transaction ->
+                    MxHotseatMigration.moveOverflowToWorkspace(transaction.db, TABLE_NAME, destDeviceState)
+                    transaction.commit()
+                }
+                destDeviceState.writeToPrefs(context)
+            } catch (error: Exception) {
+                throw CancellationException("Dock migration did not commit")
+                    .apply { initCause(error) }
+            }
+            return
+        }
         if (shouldResetDb()) {
             resetLauncherDb(restoreEventLogger)
             return
         }
 
-        val oldHelper = openHelper
+        var targetHelper: DatabaseHelper? = null
 
         try {
-            // This is the current grid we have, given by the mContext
-            val srcDeviceState = DeviceGridState(context)
-            // This is the state we want to migrate to that is given by the idp
-            val destDeviceState = DeviceGridState(idp)
-
             val isAfterRestore = get(context).get(LauncherPrefs.IS_FIRST_LOAD_AFTER_RESTORE)
             val gridSizeMigrationLogic = migrationLogicFactory.get()
 
             // Check if the migration path from source to destination is valid before migrating.
             val sourceGridMigrationOption = from(srcDeviceState.columns, srcDeviceState.rows)
             val destinationGridMigrationOption = from(destDeviceState.columns, destDeviceState.rows)
-            val canMigrateCustom = MxGridSettings.canMigrate(srcDeviceState, destDeviceState)
             val canMigrateStock =
                 sourceGridMigrationOption != null &&
                     destinationGridMigrationOption != null &&
@@ -277,7 +294,9 @@ internal constructor(
                     )
             if (canMigrateCustom || (canMigrateStock &&
                     !MxGridSettings.involvesTabletCustomGrid(srcDeviceState, destDeviceState))) {
-                openHelper = createDatabaseHelper(forMigration = true, destDeviceState.dbFile)
+                val target = createDatabaseHelper(forMigration = true, destDeviceState.dbFile)
+                targetHelper = target
+                openHelper = target
                 gridSizeMigrationLogic.migrateGrid(
                     srcDeviceState,
                     destDeviceState,
@@ -295,6 +314,12 @@ internal constructor(
                 )
             }
         } catch (e: Exception) {
+            if (canMigrateCustom) {
+                openHelper = oldHelper
+                targetHelper?.close()
+                throw CancellationException("MX grid migration did not commit")
+                    .apply { initCause(e) }
+            }
             resetLauncherDb(restoreEventLogger)
             throw Exception("attemptMigrateDb: Failed to migrate grid", e)
         } finally {
@@ -363,6 +388,13 @@ internal constructor(
                         openHelper.writableDatabase,
                         getDefaultLayoutParser(widgetHolder),
                     )
+                }
+                val grid = DeviceGridState(idp)
+                if (MxGridSettings.canMigrate(grid, grid)) {
+                    newTransaction().use { transaction ->
+                        MxHotseatMigration.moveOverflowToWorkspace(transaction.db, TABLE_NAME, grid)
+                        transaction.commit()
+                    }
                 }
                 clearFlagEmptyDbCreated()
                 return true

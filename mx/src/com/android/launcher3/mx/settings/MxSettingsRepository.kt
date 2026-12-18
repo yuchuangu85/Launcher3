@@ -57,9 +57,6 @@ class MxSettingsRepository(private val context: Context) {
     val defaultGrid: GridSize?
         get() = MxGridSettings.baseSize
 
-    val hotseatCount: Int
-        get() = idp.numShownHotseatIcons
-
     /** Returns a message resource to show for either success or a rejected change. */
     suspend fun applyGrid(size: GridSize): Int {
         if (!isGridSupported) return R.string.mx_grid_apply_failed

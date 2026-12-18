@@ -82,9 +82,30 @@ object GridSizeMigrationDBController {
         ) {
             for (itemIds in entry.mFolderItems.values) {
                 for (itemId in itemIds) {
-                    copyEntryAndUpdate(helper, itemId, id, srcTableName, destTableName, idsInUse)
+                    copyChildTree(helper, itemId, id, srcTableName, destTableName, idsInUse)
                 }
             }
+        }
+    }
+
+    private fun copyChildTree(
+        helper: DatabaseHelper,
+        sourceId: Int,
+        parentId: Int,
+        srcTableName: String,
+        destTableName: String,
+        idsInUse: List<Int>,
+    ) {
+        val destId = copyEntryAndUpdate(
+            helper, sourceId, parentId, srcTableName, destTableName, idsInUse,
+        )
+        val children = helper.writableDatabase.query(
+            srcTableName, arrayOf(LauncherSettings.Favorites._ID),
+            "${LauncherSettings.Favorites.CONTAINER} = ?", arrayOf(sourceId.toString()),
+            null, null, null,
+        ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getInt(0)) } }
+        for (child in children) {
+            copyChildTree(helper, child, destId, srcTableName, destTableName, idsInUse)
         }
     }
 

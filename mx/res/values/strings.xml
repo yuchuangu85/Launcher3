@@ -9,7 +9,7 @@
     <string name="mx_grid_summary"><xliff:g id="columns" example="5">%1$d</xliff:g> columns × <xliff:g id="rows" example="6">%2$d</xliff:g> rows</string>
     <string name="mx_grid_columns">Columns</string>
     <string name="mx_grid_rows">Rows</string>
-    <string name="mx_grid_note">Icons and widgets are rearranged to fit the new grid.</string>
+    <string name="mx_grid_note">Dock slots match the number of columns. Extra dock items move to the home screen.</string>
     <string name="mx_grid_reset">Reset</string>
     <string name="mx_grid_apply">Apply</string>
     <string name="mx_grid_applied">Home screen grid updated</string>

@@ -64,6 +64,9 @@ object MxGridSettings {
         val searchSpansAllColumns = idp.numSearchContainerColumns == idp.numColumns
         idp.numColumns = size.columns
         idp.numRows = size.rows
+        idp.numShownHotseatIcons = size.columns
+        idp.numDatabaseHotseatIcons = size.columns
+        idp.displayOptionSpec = idp.displayOptionSpec.copy(numShownHotseatIcons = size.columns)
         idp.numSearchContainerColumns =
             if (searchSpansAllColumns) size.columns
             else minOf(idp.numSearchContainerColumns, size.columns)
@@ -74,13 +77,13 @@ object MxGridSettings {
     @JvmStatic
     fun canMigrate(src: DeviceGridState, dest: DeviceGridState): Boolean =
         src.deviceType == dest.deviceType && when (dest.deviceType) {
-            TYPE_PHONE -> isCustomDb(src) || isCustomDb(dest)
-            TYPE_TABLET -> src.numHotseat == dest.numHotseat && (isCustomDb(src) || isCustomDb(dest))
+            TYPE_PHONE, TYPE_TABLET -> isCustomDb(src) || isCustomDb(dest)
             else -> false
         }
 
     private fun isCustomDb(state: DeviceGridState): Boolean =
-        state.dbFile == customDbFile(state.deviceType, state.columns, state.rows)
+        state.columns in MIN_COLUMNS..MAX_COLUMNS && state.rows in MIN_ROWS..MAX_ROWS &&
+            state.dbFile == customDbFile(state.deviceType, state.columns, state.rows)
 
     @JvmStatic
     fun involvesTabletCustomGrid(src: DeviceGridState, dest: DeviceGridState): Boolean =

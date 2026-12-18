@@ -19,7 +19,8 @@ QPR2 的公共声明来自 `AndroidManifest-common.xml`，Quickstep 与 Go 分�
 
 - `mx/src/.../mx/settings/` 是 Compose 设置页 `MxSettingsActivity`，替代上游 `SettingsActivity` 作为 `APPLICATION_PREFERENCES` 入口。`mx/AndroidManifest.xml` 作为 debug/release build-type 清单（在 `mx/mx.gradle` 中接线）移除旧 Activity 的 intent-filter，不修改上游清单。带 `EXTRA_FRAGMENT_ARGS` 或未知 root key 的请求转发给旧 Activity。
 - 行列设置支持手机和平板（不含固定横屏配置），范围 3–7 列、3–8 行。同一设备横竖屏共用网格。手机保留 `mx_grid_size` 和 `launcher_mx_<列>_by_<行>.db`；平板使用 `mx_tablet_grid_size` 和 `launcher_mx_tablet_<列>_by_<行>.db`。偏好值为“列,行”，空值恢复预定义网格。
-- `InvariantDeviceProfile` 在 partner 覆盖之后调用 `applyOverride`，并监听两个网格偏好；`ModelDbController` 复用网格迁移。带平板自定义网格的迁移要求来源和目标均为平板且底栏容量相同。缩小平板网格前，在模型线程检查当前项目跨度；放不下时不保存新设置。
+- 自定义网格的底栏槽位数跟随桌面列数，预览也同步显示。缩减槽位时，越界项目移到桌面；中间保留的底栏槽位不变。缩小平板网格前，在模型线程检查当前项目跨度；放不下时不保存新设置。
+- `InvariantDeviceProfile` 在 partner 覆盖之后调用 `applyOverride`，并监听两个网格偏好；`ModelDbController` 复用网格迁移。平板自定义网格只允许同类设备间迁移。不改变数据库名的旧网格升级会原地迁移底栏溢出项目，保留项目 ID 和文件夹子项关系。
 
 ## 图标形状
 

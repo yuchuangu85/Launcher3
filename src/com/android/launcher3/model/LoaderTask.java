@@ -468,6 +468,10 @@ public class LoaderTask implements Runnable {
 
         try {
             dbController.attemptMigrateDb(restoreEventLogger, mModelDelegate);
+        } catch (CancellationException e) {
+            // A failed MX migration must not let the loader validate old rows against new slots.
+            FileLog.e(TAG, "Workspace migration cancelled", e);
+            throw e;
         } catch (Exception e) {
             FileLog.e(TAG, "Failed to migrate grid", e);
         }

@@ -95,7 +95,7 @@ internal fun MxGridScreen(repo: MxSettingsRepository, onBack: () -> Unit) {
     ) { padding ->
         GridSettingsContent(
             grid = pending,
-            hotseat = repo.hotseatCount,
+            hotseat = pending.columns,
             onColumnsChange = { if (!applying) columns = it },
             onRowsChange = { if (!applying) rows = it },
             modifier = Modifier.padding(padding),

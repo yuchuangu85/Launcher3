@@ -7,7 +7,7 @@
     <string name="mx_grid_summary"><xliff:g id="columns" example="5">%1$d</xliff:g> 列 × <xliff:g id="rows" example="6">%2$d</xliff:g> 行</string>
     <string name="mx_grid_columns">列数</string>
     <string name="mx_grid_rows">行数</string>
-    <string name="mx_grid_note">图标和小组件会重新排列，以适应新的网格。</string>
+    <string name="mx_grid_note">底栏槽位数跟随桌面列数。多出的底栏项目会移到桌面。</string>
     <string name="mx_grid_reset">恢复默认</string>
     <string name="mx_grid_apply">应用</string>
     <string name="mx_grid_applied">桌面网格已更新</string>
