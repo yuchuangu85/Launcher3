@@ -128,7 +128,8 @@ abstract class WindowManagerProxyModule {
 abstract class ActivityContextModule {
     @Binds
     abstract fun bindBackgroundBlurHelper(
-        quickstepBackgroundBlurHelper: QuickstepBackgroundBlurHelper
+        // MX: glass folders; delegates to QuickstepBackgroundBlurHelper for the native style.
+        quickstepBackgroundBlurHelper: com.android.launcher3.mx.glass.MxBlurBackgroundHelper
     ): BlurBackgroundHelper
 
     companion object {

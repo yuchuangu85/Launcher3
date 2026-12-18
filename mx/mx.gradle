@@ -1,6 +1,9 @@
 // MX standalone runtime and local compatibility sources, shared by every launcher flavor.
 android.sourceSets.main.java.srcDir 'mx/src'
 android.sourceSets.main.res.srcDir 'mx/res'
+// MX sources that extend Quickstep classes; only the flavors that compile quickstep/src.
+android.sourceSets.withquickstep.java.srcDir 'mx/src_quickstep'
+android.sourceSets.go.java.srcDir 'mx/src_quickstep'
 // Build-type manifests outrank main and flavor manifests, so the MX overlay applies to all flavors.
 android.sourceSets.debug.manifest.srcFile 'mx/AndroidManifest.xml'
 android.sourceSets.release.manifest.srcFile 'mx/AndroidManifest.xml'

@@ -250,10 +250,15 @@ public class PreviewBackground extends DelegatedCellDrawing {
     }
 
     public void drawBackground(Canvas canvas) {
-        mPaint.setStyle(Paint.Style.FILL);
-        mPaint.setColor(getBgColor());
+        // MX: glass folder icon; falls through to the upstream fill for the native style.
+        if (!com.android.launcher3.mx.glass.MxFolderIconGlass.drawBackground(mContext, this,
+                mInvalidateDelegate, canvas, getShape(), getOffsetX(), getOffsetY(),
+                getScaledRadius())) {
+            mPaint.setStyle(Paint.Style.FILL);
+            mPaint.setColor(getBgColor());
 
-        getShape().drawShape(canvas, getOffsetX(), getOffsetY(), getScaledRadius(), mPaint);
+            getShape().drawShape(canvas, getOffsetX(), getOffsetY(), getScaledRadius(), mPaint);
+        }
         drawShadow(canvas);
     }
 

@@ -336,6 +336,11 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     }
 
     public int getBackgroundColor() {
+        // MX: glass folder styles use a translucent body.
+        if (mBlurBackgroundHelper instanceof com.android.launcher3.mx.glass.MxFolderGlassHost host
+                && host.overridesFolderBackground()) {
+            return host.folderBackgroundColor();
+        }
         if (BlurBackgroundHelper.Companion.isHomescreenBlurFlagEnabled()) {
             boolean useFolderBlurFallback = !mBlurBackgroundHelper.isBlurEnabled()
                     || Utilities.shouldReduceWorkspaceBlurUsage(mActivityContext.asContext());
@@ -815,9 +820,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         Folder openFolder = getOpen(mActivityContext);
         closeOpenFolder(openFolder);
 
-        if (BlurBackgroundHelper.Companion.isHomescreenBlurFlagEnabled()) {
-            mBlurBackgroundHelper.prepareToOpenFolder(this);
-        }
+        // MX: always notify; the helper itself returns early when no blur applies, which keeps
+        // the upstream behavior and lets MX glass styles work without the platform flag.
+        mBlurBackgroundHelper.prepareToOpenFolder(this);
 
         mContent.bindItems(items);
         centerAboutIcon();

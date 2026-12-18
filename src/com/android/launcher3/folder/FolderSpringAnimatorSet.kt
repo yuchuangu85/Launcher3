@@ -298,7 +298,12 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 val folderBackground = folder.background as GradientDrawable
                 // Set up the Folder background.
                 val isOpening = animationData.isOpening
-                val initialColor = Themes.getAttrColor(context, R.attr.folderPreviewColor)
+                // MX: glass folders morph from/to the glass icon body, not the opaque preview color.
+                val initialColor =
+                    com.android.launcher3.mx.glass.MxFolderIconGlass.previewColor(
+                        context,
+                        Themes.getAttrColor(context, R.attr.folderPreviewColor),
+                    )
                 val finalColor = folder.backgroundColor
                 folderBackground.mutate()
                 folderBackground.setColor(if (isOpening) initialColor else finalColor)

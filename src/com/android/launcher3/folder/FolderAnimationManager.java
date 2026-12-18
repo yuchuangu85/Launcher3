@@ -182,7 +182,9 @@ public class FolderAnimationManager implements FolderAnimationCreator {
         final float yDistance = initialY - lp.y;
 
         // Set up the Folder background.
-        final int initialColor = Themes.getAttrColor(mContext, R.attr.folderPreviewColor);
+        // MX: glass folders morph from/to the glass icon body instead of the opaque preview color.
+        final int initialColor = com.android.launcher3.mx.glass.MxFolderIconGlass.previewColor(
+                mContext, Themes.getAttrColor(mContext, R.attr.folderPreviewColor));
         final int finalColor = mFolder.getBackgroundColor();
 
         mFolderBackground.mutate();
