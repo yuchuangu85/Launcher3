@@ -1,0 +1,14 @@
+// Opt-in device regression wiring; leaves the normal app build and dependencies unchanged.
+// Build: java -classpath gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain \
+//   -I mx/tests/chinese-search.init.gradle assembleWithquickstepDebugAndroidTest
+// Run after installing app/test APKs: adb shell am instrument -w \
+//   com.android.launcher3.test/com.android.launcher3.mx.tests.MxChineseSearchTest
+gradle.beforeProject { p ->
+    if (p.path == ":") {
+        p.pluginManager.withPlugin("com.android.application") {
+            p.android.sourceSets.androidTest.java.srcDir "mx/tests/device"
+            p.android.defaultConfig.testInstrumentationRunner =
+                    "com.android.launcher3.mx.tests.MxChineseSearchTest"
+        }
+    }
+}
