@@ -19,7 +19,8 @@ enum class MxPageEffect(val key: String, @StringRes val label: Int) {
     FADE("fade", R.string.mx_page_effect_fade),
     WAVE("wave", R.string.mx_page_effect_wave),
     CYLINDER("cylinder", R.string.mx_page_effect_cylinder),
-    SPHERE("sphere", R.string.mx_page_effect_sphere);
+    SPHERE("sphere", R.string.mx_page_effect_sphere),
+    CAROUSEL("carousel", R.string.mx_page_effect_carousel);
 
     internal val usesSurfaceProjection: Boolean
         get() = this == CYLINDER || this == SPHERE
@@ -69,6 +70,7 @@ data class SphereLens(
 object MxPageTransforms {
 
     private const val ROTATE_DEGREES = 12.5f
+    private const val CAROUSEL_MAX_TILT = 16f
     private const val CYLINDER_HALF_ANGLE = 1.08f
     private const val CYLINDER_DEPTH = 0.78f
     private const val CYLINDER_FLAT_FRACTION = 1f / 32f
@@ -98,6 +100,13 @@ object MxPageTransforms {
             MxPageEffect.CUBE -> PageTransform(
                 rotationY = -90f * p,
                 pivotX = if (p > 0) width else 0f,
+                pivotY = centerY,
+            )
+
+            // Preserve native slide. Tilt peaks at mid-swipe and vanishes at either end.
+            MxPageEffect.CAROUSEL -> PageTransform(
+                rotationY = -CAROUSEL_MAX_TILT * (4f * p * (1f - abs(p))),
+                pivotX = centerX,
                 pivotY = centerY,
             )
 

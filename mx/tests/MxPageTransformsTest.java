@@ -43,7 +43,39 @@ class MxPageTransformsTest {
         }
         checkCylinder();
         checkSphere();
-        System.out.println("PASS: Cascade, Cylinder Roll, and Sphere transforms");
+        checkCarousel();
+        System.out.println("PASS: Cascade, Cylinder, Sphere, and Carousel transforms");
+    }
+
+    private static void checkCarousel() {
+        var effect = MxPageEffect.CAROUSEL;
+        if (MxPageEffect.Companion.fromKey("carousel") != effect) {
+            throw new AssertionError("Carousel selection must round-trip through preferences");
+        }
+        var math = MxPageTransforms.INSTANCE;
+        for (float progress : new float[] {-2f, -1f, 0f, 1f, 2f}) {
+            if (!math.compute(effect, progress, 1080f, 1920f, 1120f).isIdentity()) {
+                throw new AssertionError("Centered and offscreen pages must be flat: " + progress);
+            }
+        }
+        equal(-16f, math.compute(effect, 0.5f, 1080f, 1920f, 1120f).getRotationY(),
+                "Mid-swipe tilt stays shallow");
+        for (int step = 1; step < 100; step++) {
+            float progress = step / 100f;
+            var outgoing = math.compute(effect, progress, 1080f, 1920f, 1120f);
+            var incoming = math.compute(effect, progress - 1f, 1080f, 1920f, 1120f);
+            if (outgoing.getRotationY() >= 0f || outgoing.getRotationY() < -16f) {
+                throw new AssertionError("Tilt must start immediately and stay shallow: " + progress);
+            }
+            equal(-outgoing.getRotationY(), incoming.getRotationY(), "Adjacent pages tilt oppositely");
+            for (var page : new PageTransform[] {outgoing, incoming}) {
+                equal(0f, page.getTranslationX(), "Keep native scrolling distance");
+                equal(1f, page.getScale(), "Keep page scale");
+                equal(1f, page.getAlpha(), "Keep icons opaque");
+                equal(540f, page.getPivotX(), "Rotate around the horizontal center");
+                equal(960f, page.getPivotY(), "Rotate around the vertical center");
+            }
+        }
     }
 
     private static PageTransform cylinder(float progress) {
