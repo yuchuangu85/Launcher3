@@ -213,7 +213,7 @@ private fun EffectPreview(
 ) {
     val transition = rememberInfiniteTransition(label = "effectPreview")
     // 0 = first page centered, 1 = second page centered.
-    val scroll by transition.animateFloat(
+    val scroll = transition.animateFloat(
         initialValue = 0f,
         // Must differ from initialValue, or the transition never runs; keyframes set the path.
         targetValue = 1f,
@@ -231,13 +231,17 @@ private fun EffectPreview(
         ),
         label = "scroll",
     )
-    EffectPreviewFrame(effect, scroll, surfaceRenderer, modifier)
+    EffectPreviewFrame(effect, { scroll.value }, surfaceRenderer, modifier)
 }
 
+/**
+ * [scroll] is read only inside layer and draw blocks, so the looping preview redraws each frame
+ * without recomposing or remeasuring the card.
+ */
 @Composable
 private fun EffectPreviewFrame(
     effect: MxPageEffect,
-    scroll: Float,
+    scroll: () -> Float,
     surfaceRenderer: MxPageSurfaceRenderer?,
     modifier: Modifier = Modifier,
 ) {
@@ -249,27 +253,26 @@ private fun EffectPreviewFrame(
     val cameraDistance = with(LocalDensity.current) { 8.dp.toPx() } * 8f
     val pageColors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)
     val wallpaper = MaterialTheme.colorScheme.surfaceContainerHighest
-    val miniPageInset = with(LocalDensity.current) { MiniPageHorizontalPadding.roundToPx() }
+    // Padding rounds to whole pixels; match it so blinds slats line up with the icon columns.
+    val miniPageInset = with(LocalDensity.current) { MiniPageHorizontalPadding.roundToPx() }.toFloat()
+    val blindsEnds = remember(previewEffect, miniPageInset) {
+        if (previewEffect == MxPageEffect.BLINDS) BlindsEnds(miniPageInset) else null
+    }
 
-    BoxWithConstraints(modifier.graphicsLayer { clip = true }) {
-        val width = constraints.maxWidth.toFloat()
-        val height = constraints.maxHeight.toFloat()
-        val blindsEnds = if (previewEffect == MxPageEffect.BLINDS) {
-            remember(width, miniPageInset) {
-                val cell = (width - 2 * miniPageInset) / MiniPageColumns
-                if (cell <= 0f) floatArrayOf(width) else FloatArray(MiniPageColumns) { index ->
-                    if (index == MiniPageColumns - 1) width else miniPageInset + (index + 1) * cell
-                }
-            }
-        } else null
+    Box(modifier.graphicsLayer { clip = true }) {
         Canvas(Modifier.fillMaxSize()) { drawRect(wallpaper) }
         for (index in 0..1) {
-            val progress = scroll - index
-            val t = MxPageTransforms.compute(previewEffect, progress, width, height, stride = width)
             Box(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
+                        val width = size.width
+                        val height = size.height
+                        if (width <= 0f || height <= 0f) return@graphicsLayer
+                        val progress = scroll() - index
+                        val t = MxPageTransforms.compute(
+                            previewEffect, progress, width, height, stride = width,
+                        )
                         this.cameraDistance = cameraDistance
                         transformOrigin = TransformOrigin(t.pivotX / width, t.pivotY / height)
                         // Base slide of a paged view, plus the effect's own offset.
@@ -281,7 +284,8 @@ private fun EffectPreviewFrame(
                         alpha = t.alpha
                         renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             surfaceRenderer?.render(
-                                previewEffect, progress, width, height, stride = width, blindsEnds = blindsEnds,
+                                previewEffect, progress, width, height, stride = width,
+                                blindsEnds = blindsEnds?.forWidth(width),
                             )?.asComposeRenderEffect()
                         } else {
                             null
@@ -290,25 +294,49 @@ private fun EffectPreviewFrame(
             ) {
                 MiniPage(
                     color = pageColors[index],
-                    waveProgress = if (previewEffect == MxPageEffect.WAVE) progress else 0f,
-                    stride = width,
+                    waveProgress = if (previewEffect == MxPageEffect.WAVE) {
+                        { scroll() - index }
+                    } else null,
+                    strideInset = miniPageInset,
                 )
             }
         }
     }
 }
 
-/** A 4×5 grid of rounded icons, as on a phone home page. */
+/** Column ends of the mini page grid, recomputed only when the preview width changes. */
+private class BlindsEnds(private val inset: Float) {
+    private var width = Float.NaN
+    private var ends = FloatArray(0)
+
+    fun forWidth(width: Float): FloatArray {
+        if (width != this.width) {
+            this.width = width
+            val cell = (width - 2 * inset) / MiniPageColumns
+            ends = if (cell <= 0f) floatArrayOf(width) else FloatArray(MiniPageColumns) { index ->
+                if (index == MiniPageColumns - 1) width else inset + (index + 1) * cell
+            }
+        }
+        return ends
+    }
+}
+
+/**
+ * A 4×5 grid of rounded icons, as on a phone home page. [waveProgress] is read while drawing;
+ * the page stride is the canvas width plus the horizontal [strideInset] on both sides.
+ */
 @Composable
-private fun MiniPage(color: Color, waveProgress: Float, stride: Float) {
+private fun MiniPage(color: Color, waveProgress: (() -> Float)?, strideInset: Float) {
     Canvas(Modifier.fillMaxSize().padding(horizontal = MiniPageHorizontalPadding, vertical = 16.dp)) {
         val rows = 5
         val cellW = size.width / MiniPageColumns
         val cellH = size.height / rows
         val icon = minOf(cellW, cellH) * 0.6f
+        val wave = waveProgress?.invoke() ?: 0f
+        val stride = size.width + 2 * strideInset
         for (r in 0 until rows) {
             val rowFraction = (r + 0.5f) / rows
-            val lag = MxPageTransforms.waveOffset(waveProgress, stride, rowFraction)
+            val lag = MxPageTransforms.waveOffset(wave, stride, rowFraction)
             for (c in 0 until MiniPageColumns) {
                 drawRoundRect(
                     color = color,
@@ -333,7 +361,7 @@ private fun MxBlindsMidSwipePreview() {
     MxSettingsTheme {
         EffectPreviewFrame(
             effect = MxPageEffect.BLINDS,
-            scroll = 0.5f,
+            scroll = { 0.5f },
             surfaceRenderer = remember { MxPageSurfaceRenderer.createOrNull() },
             modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)),
         )
@@ -346,7 +374,7 @@ private fun MxCylinderMidSwipePreview() {
     MxSettingsTheme {
         EffectPreviewFrame(
             effect = MxPageEffect.CYLINDER,
-            scroll = 0.5f,
+            scroll = { 0.5f },
             surfaceRenderer = remember { MxPageSurfaceRenderer.createOrNull() },
             modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)),
         )
@@ -359,7 +387,7 @@ private fun MxSphereMidSwipePreview() {
     MxSettingsTheme {
         EffectPreviewFrame(
             effect = MxPageEffect.SPHERE,
-            scroll = 0.5f,
+            scroll = { 0.5f },
             surfaceRenderer = remember { MxPageSurfaceRenderer.createOrNull() },
             modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)),
         )
@@ -372,7 +400,7 @@ private fun MxPaperCurlMidSwipePreview() {
     MxSettingsTheme {
         EffectPreviewFrame(
             effect = MxPageEffect.PAPER_CURL,
-            scroll = 0.5f,
+            scroll = { 0.5f },
             surfaceRenderer = remember { MxPageSurfaceRenderer.createOrNull() },
             modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)),
         )
