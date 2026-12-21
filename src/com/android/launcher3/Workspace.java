@@ -140,6 +140,7 @@ import com.android.launcher3.logger.LauncherAtom;
 import com.android.launcher3.logging.InstanceId;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent;
+import com.android.launcher3.mx.effects.MxIconDissolve;
 import com.android.launcher3.mx.effects.MxPageEffects;
 import com.android.launcher3.mx.glass.MxFolderIconGlass;
 import com.android.launcher3.model.data.AppPairInfo;
@@ -3754,6 +3755,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                                 final boolean success) {
         if (success) {
             if (target != this && d.originalDragInfo != null) {
+                if (target instanceof SecondaryDropTarget
+                        && d.originalDragInfo instanceof WorkspaceItemInfo) {
+                    // The package callback may already have removed and animated the icon.
+                    MxIconDissolve.onWorkspaceRemoval(mLauncher,
+                            getViewByItemId(d.originalDragInfo.id), true);
+                }
                 bindItemRemoved(d.originalDragInfo);
             }
         } else if (mDragInfo != null) {
@@ -3931,6 +3938,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
      * @param persistChanges if true, any dependent changes will be persisted to the DB
      */
     public void removeItemsByMatcher(final Predicate<ItemInfo> matcher, boolean persistChanges) {
+        removeItemsByMatcher(matcher, persistChanges, false);
+    }
+
+    public void removeItemsByMatcher(final Predicate<ItemInfo> matcher, boolean persistChanges,
+            boolean animateRemoval) {
         for (CellLayout layout : getWorkspaceAndHotseatCellLayouts()) {
             ShortcutAndWidgetContainer container = layout.getShortcutsAndWidgets();
             // Iterate in reverse order as we are removing items
@@ -3939,6 +3951,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 ItemInfo info = (ItemInfo) child.getTag();
 
                 if (matcher.test(info)) {
+                    if (animateRemoval && info instanceof WorkspaceItemInfo) {
+                        MxIconDissolve.onWorkspaceRemoval(mLauncher, child, true);
+                    }
                     layout.removeViewInLayout(child);
                     if (child instanceof DropTarget) {
                         mDragController.removeDropTarget((DropTarget) child);

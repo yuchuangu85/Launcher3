@@ -32,6 +32,7 @@ import com.android.launcher3.model.data.CollectionInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
+import com.android.launcher3.mx.effects.MxIconDissolve
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.views.Snackbar
 import javax.inject.Inject
@@ -136,13 +137,21 @@ constructor(
     }
 
     /** Completes a delete operation for [item] */
-    fun completeDelete(item: ItemInfo, reason: String) {
+    @JvmOverloads
+    fun completeDelete(item: ItemInfo, reason: String, dragPreview: DragView? = null) {
         if (item.isFileSystemItem() && HomeScreenFilesUtils.isTrashingEnabled()) {
             onDeleteCompleteForHomeScreenFile(item)
             return
         }
 
         val stateToRestore = restoreStateProvider.onPrepareToDelete(item)
+        val particles = if (item is WorkspaceItemInfo || item is CollectionInfo) {
+            MxIconDissolve.play(
+                activityContext.dragLayer,
+                activityContext.content.getViewByItemId(item.id),
+                dragPreview,
+            )
+        } else null
 
         removeItem(item, deleteFromDb = true, reason)
         activityContext.content.stripEmptyScreens()
@@ -163,6 +172,7 @@ constructor(
             undoDeleteController.commit()
         }
         val onUndoClicked = Runnable {
+            particles?.cancel()
             stateToRestore.run()
             undoDeleteController.abort()
             activityContext.statsLogManager.logger().log(LauncherEvent.LAUNCHER_UNDO)

@@ -28,6 +28,7 @@ import android.view.View;
 
 import com.android.launcher3.accessibility.LauncherAccessibilityDelegate;
 import com.android.launcher3.dragndrop.DragOptions;
+import com.android.launcher3.dragndrop.DragView;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtilsKt;
 import com.android.launcher3.logging.StatsLogManager;
@@ -133,8 +134,10 @@ public class DeleteDropTarget extends ButtonDropTarget {
                 mStatsLogManager.logger().withItemInfo(item).log(
                         LAUNCHER_HOME_SCREEN_FILES_DELETE_VIA_DRAG_AND_DROP);
             }
+            DragView preview = mLauncher.getDragLayer().getAnimatedView() instanceof DragView drag
+                    ? drag : null;
             mLauncher.getActivityComponent().getItemDeleteHandler().completeDelete(
-                    item, "Item deleted via dropTarget");
+                    item, "Item deleted via dropTarget", preview);
         } else if (mText == getResources().getText(R.string.remove_drop_target_label)) {
             Log.wtf("b/379606516", "If the drop target text is 'remove', then"
                     + " users should always be able to delete the item from launcher's db."

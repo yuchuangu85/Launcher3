@@ -301,7 +301,7 @@ class ModelCallbacks(private var launcher: Launcher) : BgDataModel.Callbacks {
      * hotseat, where as package-removal should clear all items by package name.
      */
     private fun bindWorkspaceItemsRemoved(matcher: Predicate<ItemInfo?>) {
-        launcher.workspace.removeItemsByMatcher(matcher, true)
+        launcher.workspace.removeItemsByMatcher(matcher, true, launcher.isInState(LauncherState.NORMAL))
         launcher.dragController.onAppsRemoved(matcher)
         PopupContainer.dismissInvalidPopup(launcher)
         hybridHotseatOrganizer?.onModelItemsRemoved(matcher)

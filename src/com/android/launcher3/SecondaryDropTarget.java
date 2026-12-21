@@ -25,6 +25,8 @@ import android.widget.Toast;
 import androidx.annotation.Nullable;
 
 import com.android.launcher3.dragndrop.DragOptions;
+import com.android.launcher3.dragndrop.DragView;
+import com.android.launcher3.mx.effects.MxIconDissolve;
 import com.android.launcher3.logging.FileLog;
 import com.android.launcher3.logging.InstanceId;
 import com.android.launcher3.logging.InstanceIdSequence;
@@ -124,6 +126,7 @@ public class SecondaryDropTarget extends ButtonDropTarget {
     public void completeDrop(final DragObject d) {
         ComponentName target = performDropAction(d.dragInfo);
         if (d.dragSource instanceof DeferredOnComplete deferred) {
+            deferred.mParticle = MxIconDissolve.captureForDrag(mLauncher.getDragLayer(), d.dragView);
             if (target != null) {
                 deferred.mPackageName = target.getPackageName();
                 mLauncher.addEventCallback(EVENT_RESUMED, deferred::onLauncherResume);
@@ -188,6 +191,7 @@ public class SecondaryDropTarget extends ButtonDropTarget {
 
         protected String mPackageName;
         private DragObject mDragObject;
+        private MxIconDissolve.Burst mParticle;
 
         public DeferredOnComplete(DragSource original, Context context) {
             mOriginal = original;
@@ -205,6 +209,10 @@ public class SecondaryDropTarget extends ButtonDropTarget {
                     .getInfo() == null) {
                 mDragObject.dragSource = mOriginal;
                 mOriginal.onDropCompleted(SecondaryDropTarget.this, mDragObject, true);
+                if (mParticle != null) {
+                    mParticle.play(mLauncher.getDragLayer());
+                }
+                mParticle = null;
                 mStatsLogManager.logger().withInstanceId(mDragObject.logInstanceId)
                         .log(LAUNCHER_ITEM_UNINSTALL_COMPLETED);
             } else {
@@ -218,6 +226,7 @@ public class SecondaryDropTarget extends ButtonDropTarget {
             mDragObject.dragSource = mOriginal;
             mDragObject.cancelled = true;
             mOriginal.onDropCompleted(SecondaryDropTarget.this, mDragObject, false);
+            mParticle = null;
         }
     }
 }
