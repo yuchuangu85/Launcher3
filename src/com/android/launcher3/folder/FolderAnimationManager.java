@@ -142,7 +142,8 @@ public class FolderAnimationManager implements FolderAnimationCreator {
         float scaleRelativeToDragLayer = mFolder.mActivityContext.getDragLayer()
                 .getDescendantRectRelativeToSelf(mFolderIcon, folderIconPos);
         int scaledRadius = mPreviewBackground.getScaledRadius();
-        float initialSize = (scaledRadius * 2) * scaleRelativeToDragLayer;
+        float initialWidth = (scaledRadius * 2) * scaleRelativeToDragLayer;
+        float initialHeight = mPreviewBackground.getScaledHeight() * scaleRelativeToDragLayer;
 
         // Match size/scale of icons in the preview
         float previewScale = rule.scaleForItem(itemsInPreview.size(), 0);
@@ -166,7 +167,7 @@ public class FolderAnimationManager implements FolderAnimationCreator {
 
         int previewItemOffsetX = 0;
         if (Utilities.isRtl(mContext.getResources())) {
-            previewItemOffsetX = (int) (lp.width * initialScale - initialSize);
+            previewItemOffsetX = (int) (lp.width * initialScale - initialWidth);
         }
 
         final int paddingOffsetX = (int) (mContent.getPaddingLeft() * initialScale);
@@ -194,8 +195,8 @@ public class FolderAnimationManager implements FolderAnimationCreator {
         int totalOffsetX = paddingOffsetX + previewItemOffsetX;
         Rect startRect = new Rect(totalOffsetX,
                 paddingOffsetY,
-                Math.round((totalOffsetX + initialSize)),
-                Math.round((paddingOffsetY + initialSize)));
+                Math.round((totalOffsetX + initialWidth)),
+                Math.round((paddingOffsetY + initialHeight)));
         Rect endRect = new Rect(0, 0, lp.width, lp.height);
         float finalRadius = mFolderBackground.getCornerRadius();
 
@@ -353,10 +354,13 @@ public class FolderAnimationManager implements FolderAnimationCreator {
         }
 
         int radiusDiff = scaledRadius - mPreviewBackground.getRadius();
+        int verticalRadiusDiff = (mPreviewBackground.getScaledHeight()
+                - mPreviewBackground.getPreviewHeight()) / 2;
         addPreviewItemAnimators(a, initialScale / scaleRelativeToDragLayer,
                 // Background can have a scaled radius in drag and drop mode, so we need to add the
                 // difference to keep the preview items centered.
-                (int) (previewItemOffsetX / scaleRelativeToDragLayer) + radiusDiff, radiusDiff);
+                (int) (previewItemOffsetX / scaleRelativeToDragLayer) + radiusDiff,
+                verticalRadiusDiff);
         return a;
     }
 

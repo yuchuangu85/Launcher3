@@ -4,6 +4,8 @@ import android.graphics.Rect
 import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.Toast
 import com.android.launcher3.CellLayout
@@ -20,37 +22,39 @@ import com.android.launcher3.touch.ItemClickHandler
 import com.android.launcher3.views.ActivityContext
 import java.util.WeakHashMap
 import kotlin.math.ceil
-import kotlin.math.min
 
 /**
- * Large folders: a desktop folder resized to 2x2 or 3x3 cells whose preview icons launch their
+ * Large folders: desktop folders resized to 3x2 or 4x2 cells whose preview icons launch their
  * apps directly. The size is stored in the folder's own spanX/spanY, so no extra data is kept.
  *
  * Upstream code reaches this class through small hooks only; everything else stays in MX.
  */
 object MxLargeFolder {
 
-    /** Spans a folder can take; 1 is the regular folder. */
-    @JvmField val SPANS = intArrayOf(1, 2, 3)
+    data class Size(val width: Int, val height: Int)
+
+    val SMALL = Size(1, 1)
+    val SIZES = listOf(SMALL, Size(3, 2), Size(4, 2))
 
     private val layouts = WeakHashMap<View, MxLargeFolderLayout>()
 
-    /** Span to keep when loading a folder from the database. */
+    /** Size to keep when loading a desktop folder from the database. */
     @JvmStatic
-    fun loadedSpan(item: ItemInfo, spanX: Int, spanY: Int): Int =
-        if (item is FolderInfo && item.container == CONTAINER_DESKTOP && spanX == spanY &&
-            spanX in 2..3) spanX else 1
+    fun loadedSize(item: ItemInfo, spanX: Int, spanY: Int): Size =
+        if (item is FolderInfo && item.container == CONTAINER_DESKTOP) {
+            SIZES.firstOrNull { it.width == spanX && it.height == spanY } ?: SMALL
+        } else SMALL
 
     @JvmStatic
-    fun spanOf(item: ItemInfo): Int = loadedSpan(item, item.spanX, item.spanY)
+    fun sizeOf(item: ItemInfo): Size = loadedSize(item, item.spanX, item.spanY)
 
     /** Attaches or detaches the large layout to match the folder's span. */
     @JvmStatic
     fun bind(icon: FolderIcon) {
         val info = icon.tag as? FolderInfo ?: return
-        val span = spanOf(info)
+        val size = sizeOf(info)
         val current = layouts[icon]
-        if (span == 1) {
+        if (size == SMALL) {
             if (current != null) {
                 layouts.remove(icon)
                 icon.layoutRule.setMxLargeLayout(null)
@@ -58,8 +62,8 @@ object MxLargeFolder {
             }
             return
         }
-        if (current?.span == span) return
-        val layout = MxLargeFolderLayout(span)
+        if (current?.widthCells == size.width && current.heightCells == size.height) return
+        val layout = MxLargeFolderLayout(size.width, size.height)
         layouts[icon] = layout
         icon.layoutRule.setMxLargeLayout(layout)
     }
@@ -86,8 +90,8 @@ object MxLargeFolder {
         val textHeight = ceil(fm.bottom - fm.top).toInt()
 
         val cellLayout = icon.parent?.parent as? CellLayout
-        val cellWidth = cellLayout?.cellWidth?.takeIf { it > 0 } ?: (width / layout.span)
-        val cellHeight = cellLayout?.cellHeight?.takeIf { it > 0 } ?: (height / layout.span)
+        val cellWidth = cellLayout?.cellWidth?.takeIf { it > 0 } ?: (width / layout.widthCells)
+        val cellHeight = cellLayout?.cellHeight?.takeIf { it > 0 } ?: (height / layout.heightCells)
 
         // Align the panel with the icons of the outer cells it covers.
         val iconTop = if (profile.iconCenterVertically) {
@@ -98,13 +102,15 @@ object MxLargeFolder {
         val horizontalInset = ((cellWidth - iconSize) / 2).coerceAtLeast(0)
         val availableWidth = width - 2 * horizontalInset
         val availableHeight = height - cellHeight + iconSize
-        val size = min(availableWidth, availableHeight).coerceAtLeast(iconSize)
-        val left = (width - size) / 2
-        layout.setPanel(left, iconTop, size, iconSize * CORNER_FRACTION)
+        val panelWidth = availableWidth.coerceAtLeast(iconSize)
+        val panelHeight = availableHeight.coerceAtLeast(iconSize)
+        val left = (width - panelWidth) / 2
+        layout.setPanel(left, iconTop, panelWidth, panelHeight, iconSize * CORNER_FRACTION)
 
         val lp = label.layoutParams as FrameLayout.LayoutParams
-        val topMargin = iconTop + size + drawablePadding - icon.paddingTop
-        if (lp.topMargin != topMargin) {
+        val topMargin = iconTop + panelHeight + drawablePadding - icon.paddingTop
+        if (lp.height != WRAP_CONTENT || lp.topMargin != topMargin) {
+            lp.height = WRAP_CONTENT
             lp.topMargin = topMargin
             label.layoutParams = lp
         }
@@ -147,16 +153,16 @@ object MxLargeFolder {
         return true
     }
 
-    /** Resizes a desktop folder to [span] x [span] cells, if the space around it is free. */
+    /** Resizes a desktop folder to [size], if the space around it is free. */
     @JvmStatic
-    fun resize(launcher: Launcher, icon: FolderIcon, span: Int) {
+    fun resize(launcher: Launcher, icon: FolderIcon, size: Size) {
         val info = icon.tag as? FolderInfo ?: return
-        if (info.container != CONTAINER_DESKTOP || spanOf(info) == span) return
+        if (info.container != CONTAINER_DESKTOP || size !in SIZES || sizeOf(info) == size) return
         val lp = icon.layoutParams as? CellLayoutLayoutParams ?: return
         val cellLayout = icon.parent?.parent as? CellLayout ?: return
 
         cellLayout.markCellsAsUnoccupiedForView(icon)
-        val origin = findOrigin(cellLayout, lp.cellX, lp.cellY, span)
+        val origin = findOrigin(cellLayout, lp.cellX, lp.cellY, size.width, size.height)
         if (origin == null) {
             cellLayout.markCellsAsOccupiedForView(icon)
             Toast.makeText(launcher, R.string.mx_large_folder_no_space, Toast.LENGTH_SHORT).show()
@@ -167,28 +173,30 @@ object MxLargeFolder {
             lp.cellY = origin[1]
             lp.tmpCellX = origin[0]
             lp.tmpCellY = origin[1]
-            lp.cellHSpan = span
-            lp.cellVSpan = span
+            lp.cellHSpan = size.width
+            lp.cellVSpan = size.height
             cellLayout.markCellsAsOccupiedForView(icon)
 
             launcher.modelWriter.modifyItemInDatabase(
                 info, CONTAINER_DESKTOP, launcher.workspace.getCellLayoutId(cellLayout),
-                origin[0], origin[1], span, span,
+                origin[0], origin[1], size.width, size.height,
             )
             bind(icon)
             icon.onItemsChanged(false)
         }
     }
 
-    /** Finds a free square of [span] cells that still covers the folder's current cell. */
-    private fun findOrigin(cellLayout: CellLayout, cellX: Int, cellY: Int, span: Int): IntArray? {
-        for (dy in 0 until span) {
-            for (dx in 0 until span) {
+    /** Finds a free rectangle that still covers the folder's current cell. */
+    private fun findOrigin(
+        cellLayout: CellLayout, cellX: Int, cellY: Int, width: Int, height: Int,
+    ): IntArray? {
+        for (dy in 0 until height) {
+            for (dx in 0 until width) {
                 val x = cellX - dx
                 val y = cellY - dy
-                if (x < 0 || y < 0 || x + span > cellLayout.countX ||
-                    y + span > cellLayout.countY) continue
-                if (cellLayout.isRegionVacant(x, y, span, span)) return intArrayOf(x, y)
+                if (x < 0 || y < 0 || x + width > cellLayout.countX ||
+                    y + height > cellLayout.countY) continue
+                if (cellLayout.isRegionVacant(x, y, width, height)) return intArrayOf(x, y)
             }
         }
         return null
@@ -198,6 +206,7 @@ object MxLargeFolder {
         val profile = workspaceProfile(icon)
         val label = icon.folderName
         val lp = label.layoutParams as FrameLayout.LayoutParams
+        lp.height = MATCH_PARENT
         lp.topMargin = profile.iconSizePx + profile.iconDrawablePaddingPx
         label.layoutParams = lp
     }

@@ -171,6 +171,58 @@ interface ShapeDelegate {
         override fun hashCode() = radiusRatio.hashCode()
     }
 
+    /** Rounded rectangle whose height is [heightRatio] times its width. */
+    class RoundedRectangle(
+        val heightRatio: Float,
+        val radiusRatio: Float,
+    ) : ShapeDelegate {
+        private val roundedSquare = RoundedSquare(radiusRatio)
+
+        override fun drawShape(
+            canvas: Canvas,
+            offsetX: Float,
+            offsetY: Float,
+            radius: Float,
+            paint: Paint,
+        ) {
+            val width = radius * 2f
+            val height = width * heightRatio
+            val corner = radius * radiusRatio
+            canvas.drawRoundRect(offsetX, offsetY, offsetX + width, offsetY + height,
+                corner, corner, paint)
+        }
+
+        override fun addToPath(path: Path, offsetX: Float, offsetY: Float, radius: Float) {
+            val width = radius * 2f
+            val height = width * heightRatio
+            val corner = radius * radiusRatio
+            path.addRoundRect(offsetX, offsetY, offsetX + width, offsetY + height,
+                corner, corner, Path.Direction.CW)
+        }
+
+        override fun addToPath(path: PathWrapper, offsetX: Float, offsetY: Float, radius: Float) {
+            addToPath(path.path, offsetX, offsetY, radius)
+            path.setBounds(offsetX, offsetY, offsetX + radius * 2f,
+                offsetY + radius * 2f * heightRatio)
+            path.cornerRadius = radius * radiusRatio
+        }
+
+        override fun <T> createRevealAnimator(
+            target: T,
+            startRect: Rect,
+            endRect: Rect,
+            endRadius: Float,
+            isReversed: Boolean,
+        ): ValueAnimator where T : View, T : ClipPathView =
+            roundedSquare.createRevealAnimator(target, startRect, endRect, endRadius, isReversed)
+
+        override fun equals(other: Any?) =
+            other is RoundedRectangle && other.heightRatio == heightRatio &&
+                other.radiusRatio == radiusRatio
+
+        override fun hashCode() = 31 * heightRatio.hashCode() + radiusRatio.hashCode()
+    }
+
     /** Generic shape delegate with pathString in bounds [0, 0, 100, 100] */
     data class GenericPathShape(private val pathString: String) : ShapeDelegate {
         private val poly =

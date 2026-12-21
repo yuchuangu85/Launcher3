@@ -265,7 +265,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         icon.mPreviewVerifier = createFolderGridOrganizer(activity.getDeviceProfile());
         icon.mPreviewVerifier.setFolderInfo(folderInfo);
         icon.updateFolderStyle();
-        // MX: large folders (2x2 / 3x3) own their preview layout.
+        // MX: rectangular large folders own their preview layout.
         com.android.launcher3.mx.folder.MxLargeFolder.bind(icon);
         icon.updatePreviewItems(false);
 

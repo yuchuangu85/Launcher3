@@ -59,8 +59,8 @@ data class ClipRevealData(
                     Rect(
                         previewOffsetX,
                         contentOffsetY,
-                        Math.round((previewOffsetX + initialFolderSize)),
-                        Math.round((contentOffsetY + initialFolderSize)),
+                        Math.round((previewOffsetX + initialFolderWidth)),
+                        Math.round((contentOffsetY + initialFolderHeight)),
                     )
                 val backgroundEndRect = Rect(0, 0, layoutParams.width, layoutParams.height)
                 val finalBackgroundRadius = folderBackground.cornerRadius

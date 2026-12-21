@@ -13,6 +13,7 @@ import androidx.graphics.shapes.toPath
 import com.android.app.animation.Interpolators.FAST_OUT_SLOW_IN
 import com.android.launcher3.graphics.ShapeDelegate
 import com.android.launcher3.graphics.ShapeDelegate.GenericPathShape
+import com.android.launcher3.graphics.ShapeDelegate.RoundedRectangle
 import com.android.launcher3.graphics.ShapeDelegate.RoundedSquare
 import com.android.launcher3.model.data.ItemInfo
 import java.util.IdentityHashMap
@@ -92,7 +93,8 @@ class FolderResizeAnimation private constructor(
         val left = lerp(start.panelX, target.panelX, t) - dx
         val top = lerp(start.panelY, target.panelY, t) - dy
         val radius = lerp(start.radius, target.radius, t)
-        icon.folderBackground.drawPanel(canvas, panelShape.at(t, radius), left, top, radius)
+        val panelHeight = lerp(start.panelHeight, target.panelHeight, t)
+        icon.folderBackground.drawPanel(canvas, panelShape.at(t, radius, panelHeight), left, top, radius)
         for (i in items.indices.reversed()) {
             items[i].draw(canvas, t, dx, dy)
         }
@@ -118,6 +120,7 @@ class FolderResizeAnimation private constructor(
         val panelX: Float,
         val panelY: Float,
         val radius: Float,
+        val panelHeight: Float,
         val shape: ShapeDelegate,
         val labelX: Float,
         val labelY: Float,
@@ -128,6 +131,8 @@ class FolderResizeAnimation private constructor(
     private class PanelShape(private val from: Frame, private val to: Frame) {
         private val fromRound = from.shape as? RoundedSquare
         private val toRound = to.shape as? RoundedSquare
+        private val fromRectangle = from.shape as? RoundedRectangle
+        private val toRectangle = to.shape as? RoundedRectangle
         private val round = fromRound ?: toRound
         private val generic = (from.shape as? GenericPathShape) ?: (to.shape as? GenericPathShape)
         private val morph = if (round != null) generic?.morphToRoundedSquare(round.radiusRatio) else null
@@ -144,9 +149,19 @@ class FolderResizeAnimation private constructor(
             }
         }
 
-        fun at(t: Float, radius: Float): ShapeDelegate {
+        fun at(t: Float, radius: Float, panelHeight: Float): ShapeDelegate {
             if (t <= 0f) return from.shape
             if (t >= 1f) return to.shape
+            if (fromRectangle != null || toRectangle != null) {
+                val fromRatio = fromRectangle?.heightRatio ?: 1f
+                val toRatio = toRectangle?.heightRatio ?: 1f
+                val fromCorner = from.radius * (fromRectangle?.radiusRatio ?: fromRound?.radiusRatio ?: 0.25f)
+                val toCorner = to.radius * (toRectangle?.radiusRatio ?: toRound?.radiusRatio ?: 0.25f)
+                return RoundedRectangle(
+                    heightRatio = panelHeight / (radius * 2f),
+                    radiusRatio = lerp(fromCorner, toCorner, t) / radius,
+                )
+            }
             if (fromRound != null && toRound != null) {
                 val corner = lerp(from.radius * fromRound.radiusRatio, to.radius * toRound.radiusRatio, t)
                 return RoundedSquare(corner / radius)
@@ -211,6 +226,7 @@ class FolderResizeAnimation private constructor(
                 panelX = (x + bg.offsetX).toFloat(),
                 panelY = (y + bg.offsetY).toFloat(),
                 radius = radius,
+                panelHeight = bg.scaledHeight.toFloat(),
                 shape = bg.shape,
                 labelX = x + label.x + label.width / 2f,
                 labelY = y + label.y,
@@ -239,11 +255,12 @@ class FolderResizeAnimation private constructor(
         private fun PreviewItem.placement() = Placement(left + size / 2, top + size / 2, size)
 
         private fun project(item: Placement, from: Frame, to: Frame): Placement {
-            val scale = to.radius / from.radius
+            val scaleX = to.radius / from.radius
+            val scaleY = to.panelHeight / from.panelHeight
             return Placement(
-                to.panelX + (item.x - from.panelX) * scale,
-                to.panelY + (item.y - from.panelY) * scale,
-                item.size * scale * HIDDEN_ITEM_SCALE,
+                to.panelX + (item.x - from.panelX) * scaleX,
+                to.panelY + (item.y - from.panelY) * scaleY,
+                item.size * minOf(scaleX, scaleY) * HIDDEN_ITEM_SCALE,
             )
         }
 

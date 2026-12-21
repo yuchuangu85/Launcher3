@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="mx_large_folder_size_small">变为小文件夹</string>
-    <string name="mx_large_folder_size_2x2">大文件夹 2×2</string>
-    <string name="mx_large_folder_size_3x3">大文件夹 3×3</string>
+    <string name="mx_large_folder_size_3x2">大文件夹 3×2</string>
+    <string name="mx_large_folder_size_4x2">大文件夹 4×2</string>
     <string name="mx_large_folder_no_space">文件夹周围空间不足</string>
 </resources>

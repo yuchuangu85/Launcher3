@@ -112,7 +112,7 @@ data class IconAnimationData(
                         .toInt()
                 val paddingTop = currentIcon.paddingTop * iconScale
                 val iconPositionY =
-                    ((mTmpParams.transY + folderAnimationData.folderRadiusDifference - paddingTop) /
+                    ((mTmpParams.transY + folderAnimationData.folderVerticalRadiusDifference - paddingTop) /
                             folderAnimationData.folderScale)
                         .toInt()
                 val xDistance = (iconPositionX - iconLayoutParams.x).toFloat()

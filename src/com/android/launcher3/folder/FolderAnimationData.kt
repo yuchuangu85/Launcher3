@@ -38,12 +38,16 @@ data class FolderAnimationData(
     val yDistance: Float,
     /** change in content area height from scaling */
     val contentHeightDifference: Float,
-    /** change in preview background radius from scaling */
+    /** change in preview background horizontal radius from scaling */
     val folderRadiusDifference: Int,
+    /** change in preview background vertical center from scaling */
+    val folderVerticalRadiusDifference: Int,
     /** initial scale of folder icon before animation */
     val initialFolderScale: Float,
-    /** initial size of preview background before animation */
-    val initialFolderSize: Float,
+    /** initial width of preview background before animation */
+    val initialFolderWidth: Float,
+    /** initial height of preview background before animation */
+    val initialFolderHeight: Float,
     /** initial x offset of folder content */
     val previewOffsetX: Int,
     /** scaled offset X for folder preview */
@@ -76,13 +80,14 @@ data class FolderAnimationData(
             val scaledFolderRadius: Int = previewBackground.scaledRadius
             val baseIconSize: Float = getBubbleTextView(itemsInPreview[0]).iconSize.toFloat()
             val folderScale: Float = if (baseIconSize > 0f) previewSize / baseIconSize else 1f
-            val initialFolderSize = (scaledFolderRadius * 2) * scaleRelativeToDragLayer
+            val initialFolderWidth = (scaledFolderRadius * 2) * scaleRelativeToDragLayer
+            val initialFolderHeight = previewBackground.scaledHeight * scaleRelativeToDragLayer
             val initialFolderScale = folderScale * scaleRelativeToDragLayer
 
             // Get offsets for Previews and Content
             val initialPreviewItemOffsetX =
                 if (Utilities.isRtl(context.resources)) {
-                    (layoutParams.width * initialFolderScale - initialFolderSize).toInt()
+                    (layoutParams.width * initialFolderScale - initialFolderWidth).toInt()
                 } else 0
             val contentOffsetX = (content.paddingLeft * initialFolderScale).toInt()
             val contentOffsetY = (content.paddingTop * initialFolderScale).toInt()
@@ -104,6 +109,8 @@ data class FolderAnimationData(
             val scaledContentHeight = contentAreaHeight.toFloat() * initialFolderScale
             val contentHeightDifference = contentAreaHeight.toFloat() - scaledContentHeight
             val folderRadiusDifference = previewBackground.scaledRadius - previewBackground.radius
+            val folderVerticalRadiusDifference =
+                (previewBackground.scaledHeight - previewBackground.previewHeight) / 2
             /**
              * Background can have a scaled radius in drag and drop mode, so we need to add the
              * difference to keep the preview items centered.
@@ -123,8 +130,10 @@ data class FolderAnimationData(
                 yDistance = (initialY - layoutParams.y).toFloat(),
                 contentHeightDifference = contentHeightDifference,
                 folderRadiusDifference = folderRadiusDifference,
+                folderVerticalRadiusDifference = folderVerticalRadiusDifference,
                 initialFolderScale = initialFolderScale,
-                initialFolderSize = initialFolderSize,
+                initialFolderWidth = initialFolderWidth,
+                initialFolderHeight = initialFolderHeight,
                 previewOffsetX = initialPreviewItemOffsetX + contentOffsetX,
                 scaledPreviewOffsetX = scaledPreviewOffsetX,
                 contentOffsetY = contentOffsetY,

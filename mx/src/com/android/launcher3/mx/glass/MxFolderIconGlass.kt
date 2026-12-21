@@ -46,8 +46,13 @@ object MxFolderIconGlass {
         val left = offsetX
         val top = offsetY
         val right = offsetX + radius * 2
-        val bottom = offsetY + radius * 2
-        val corner = (shape as? ShapeDelegate.RoundedSquare)?.let { radius * it.radiusRatio }
+        val rectangle = shape as? ShapeDelegate.RoundedRectangle
+        val bottom = offsetY + radius * 2 * (rectangle?.heightRatio ?: 1f)
+        val corner = when (shape) {
+            is ShapeDelegate.RoundedSquare -> radius * shape.radiusRatio
+            is ShapeDelegate.RoundedRectangle -> radius * shape.radiusRatio
+            else -> null
+        }
 
         if (corner != null && host != null && MxGlass.canBlurBehindWindow(context, canvas)) {
             // Blur regions are composited at the view's untransformed position, so they would

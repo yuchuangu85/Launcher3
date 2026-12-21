@@ -90,6 +90,7 @@ public class PreviewBackground extends DelegatedCellDrawing {
     private View mInvalidateDelegate;
 
     int previewSize;
+    private int mPreviewHeight;
     int basePreviewOffsetX;
     int basePreviewOffsetY;
 
@@ -179,6 +180,7 @@ public class PreviewBackground extends DelegatedCellDrawing {
 
         DeviceProfile grid = activity.getDeviceProfile();
         previewSize = grid.getFolderProfile().getFolderIconSizePx();
+        mPreviewHeight = previewSize;
 
         basePreviewOffsetX = (availableSpaceX - previewSize) / 2;
         basePreviewOffsetY = topPadding + grid.getFolderProfile().getFolderIconOffsetYPx();
@@ -188,7 +190,8 @@ public class PreviewBackground extends DelegatedCellDrawing {
                 com.android.launcher3.mx.folder.MxLargeFolder.layoutOf(invalidateDelegate);
         mMxLargeShape = large != null ? large.getShape() : null;
         if (large != null) {
-            previewSize = large.getPanelSize();
+            previewSize = large.getPanelWidth();
+            mPreviewHeight = large.getPanelHeight();
             basePreviewOffsetX = large.getPanelLeft();
             basePreviewOffsetY = large.getPanelTop();
         }
@@ -213,7 +216,7 @@ public class PreviewBackground extends DelegatedCellDrawing {
         int top = basePreviewOffsetY;
         int left = basePreviewOffsetX;
         int right = left + previewSize;
-        int bottom = top + previewSize;
+        int bottom = top + mPreviewHeight;
         outBounds.set(left, top, right, bottom);
     }
 
@@ -229,8 +232,22 @@ public class PreviewBackground extends DelegatedCellDrawing {
         return basePreviewOffsetX - (getScaledRadius() - getRadius());
     }
 
+    int getPreviewHeight() {
+        return mPreviewHeight;
+    }
+
+    int getScaledHeight() {
+        return mMxLargeShape == null ? 2 * getScaledRadius()
+                : Math.round(2 * getScaledRadius() * (float) mPreviewHeight / previewSize);
+    }
+
     int getOffsetY() {
-        return basePreviewOffsetY - (getScaledRadius() - getRadius());
+        return basePreviewOffsetY - getVerticalRadiusDifference();
+    }
+
+    int getVerticalRadiusDifference() {
+        return mMxLargeShape == null ? getScaledRadius() - getRadius()
+                : Math.round((getScaledHeight() - mPreviewHeight) / 2f);
     }
 
     /**
@@ -401,7 +418,8 @@ public class PreviewBackground extends DelegatedCellDrawing {
         // Find the difference in radius so that the clip path remains centered.
         float radiusDifference = radius - getRadius();
         float offsetX = basePreviewOffsetX - radiusDifference;
-        float offsetY = basePreviewOffsetY - radiusDifference;
+        float offsetY = basePreviewOffsetY - radiusDifference *
+                (previewSize > 0 ? (float) mPreviewHeight / previewSize : 1f);
         getShape().addToPath(mPath, offsetX, offsetY, radius);
         return mPath;
     }
