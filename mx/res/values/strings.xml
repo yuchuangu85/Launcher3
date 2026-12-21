@@ -48,4 +48,7 @@
     <string name="mx_folder_style_grid_2x2" tools:ignore="MissingTranslation">2 × 2 grid</string>
     <string name="mx_folder_style_grid_3x3" tools:ignore="MissingTranslation">3 × 3 grid</string>
     <string name="mx_folder_style_circle" tools:ignore="MissingTranslation">Circle</string>
+    <string name="mx_folder_open_mode_title" tools:ignore="MissingTranslation">Folder open mode</string>
+    <string name="mx_folder_open_mode_popup" tools:ignore="MissingTranslation">Popup</string>
+    <string name="mx_folder_open_mode_immersive" tools:ignore="MissingTranslation">Immersive</string>
 </resources>

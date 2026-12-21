@@ -44,4 +44,7 @@
     <string name="mx_folder_style_grid_2x2">2 × 2 网格</string>
     <string name="mx_folder_style_grid_3x3">3 × 3 网格</string>
     <string name="mx_folder_style_circle">环形</string>
+    <string name="mx_folder_open_mode_title">文件夹打开方式</string>
+    <string name="mx_folder_open_mode_popup">弹窗</string>
+    <string name="mx_folder_open_mode_immersive">沉浸式</string>
 </resources>

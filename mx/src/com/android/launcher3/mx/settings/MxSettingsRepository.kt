@@ -24,6 +24,7 @@ import com.android.launcher3.logging.StatsLogManager
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_QSB_WIDGET_SETTINGS_TAP
 import com.android.launcher3.mx.effects.MxPageEffect
 import com.android.launcher3.mx.effects.MxPageEffects
+import com.android.launcher3.mx.folder.MxFolderOpenMode
 import com.android.launcher3.mx.folder.MxFolderStyle
 import com.android.launcher3.mx.glass.MxGlass
 import com.android.launcher3.mx.glass.MxGlassStyle
@@ -126,6 +127,10 @@ class MxSettingsRepository(private val context: Context) {
     var folderStyle: MxFolderStyle
         get() = MxFolderStyle.fromKey(prefs.get(MxFolderStyle.PREF))
         set(value) = prefs.put(MxFolderStyle.PREF to value.key)
+
+    var folderOpenMode: MxFolderOpenMode
+        get() = MxFolderOpenMode.fromKey(prefs.get(MxFolderOpenMode.PREF))
+        set(value) = prefs.put(MxFolderOpenMode.PREF to value.key)
 
     var folderGlass: MxGlassStyle
         get() = MxGlassStyle.fromKey(prefs.get(MxGlass.STYLE))

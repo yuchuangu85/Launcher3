@@ -60,6 +60,7 @@ import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewDebug;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -110,6 +111,8 @@ import com.android.launcher3.model.data.FolderInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.WorkspaceItemFactory;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
+import com.android.launcher3.mx.folder.MxFolderOpenMode;
+import com.android.launcher3.mx.folder.MxImmersiveFolderBackdrop;
 import com.android.launcher3.pageindicators.HorizontalPagerDotsWithArrowsView;
 import com.android.launcher3.pageindicators.PageIndicator;
 import com.android.launcher3.pageindicators.PaginationArrow;
@@ -288,6 +291,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     private final @NonNull GradientDrawable mBackground;
     private final BoxSelectionHelper mBoxSelectionHelper;
     private final BlurBackgroundHelper mBlurBackgroundHelper;
+    @Nullable
+    private MxImmersiveFolderBackdrop mImmersiveBackdrop;
+    private int mImmersiveSidePadding;
 
     private CustomEventsTouchHandler mCustomEventsTouchHandler;
 
@@ -826,6 +832,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mBlurBackgroundHelper.prepareToOpenFolder(this);
 
         mContent.bindItems(items);
+        prepareMxFolderPresentation();
         centerAboutIcon();
         mItemsInvalidated = true;
         updateTextViewFocus();
@@ -851,6 +858,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         cancelRunningAnimations();
         AnimatorSet animatorSet = getFolderAnimationManager()
                 .createAnimatorSet(/* isOpening */ true);
+        if (mImmersiveBackdrop != null) {
+            mImmersiveBackdrop.addFade(animatorSet, true);
+        }
 
         animatorSet.addListener(new AnimatorListenerAdapter() {
             @Override
@@ -1022,6 +1032,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         cancelRunningAnimations();
         AnimatorSet animatorSet = getFolderAnimationManager()
                 .createAnimatorSet(/* isOpening */ false);
+        if (mImmersiveBackdrop != null) {
+            mImmersiveBackdrop.addFade(animatorSet, false);
+        }
 
         animatorSet.addListener(new AnimatorListenerAdapter() {
             @Override
@@ -1091,6 +1104,12 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
         // TODO: Clear all active animations.
         BaseDragLayer parent = (BaseDragLayer) getParent();
+        if (mImmersiveBackdrop != null) {
+            if (mImmersiveBackdrop.getParent() instanceof ViewGroup backdropParent) {
+                backdropParent.removeView(mImmersiveBackdrop);
+            }
+            mImmersiveBackdrop = null;
+        }
         if (parent != null) {
             parent.removeView(this);
         }
@@ -1161,7 +1180,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     private int getTargetRank(DragObject d, float[] recycle) {
         recycle = d.getVisualCenter(recycle);
         return mContent.findNearestArea(
-                (int) recycle[0] - getPaddingLeft(), (int) recycle[1] - getPaddingTop());
+                (int) recycle[0] - getPaddingLeft() - mImmersiveSidePadding,
+                (int) recycle[1] - getPaddingTop());
     }
 
     @Override
@@ -1383,6 +1403,25 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         return mState != STATE_ANIMATING;
     }
 
+    private void prepareMxFolderPresentation() {
+        DeviceProfile profile = mActivityContext.getDeviceProfile();
+        var folderProfile = profile.getFolderProfile();
+        int sidePadding = folderProfile.getContentPaddingLeftRight();
+        int topPadding = folderProfile.getContentPaddingTop();
+        mContent.setPadding(sidePadding, topPadding, sidePadding, 0);
+        mImmersiveSidePadding = 0;
+        if (MxFolderOpenMode.isImmersive(getContext())) {
+            mImmersiveSidePadding = MxImmersiveFolderBackdrop.extraSidePadding(getContext(),
+                    getFolderWidth(), profile.getAbsoluteOpenFolderBounds().width());
+            int paddedSide = sidePadding + mImmersiveSidePadding;
+            mContent.setPadding(paddedSide, topPadding, paddedSide, 0);
+            if (mImmersiveBackdrop == null) {
+                mImmersiveBackdrop = new MxImmersiveFolderBackdrop(getContext());
+                mImmersiveBackdrop.attach(mActivityContext.getDragLayer(), this);
+            }
+        }
+    }
+
     private void centerAboutIcon() {
         BaseDragLayer.LayoutParams lp = (BaseDragLayer.LayoutParams) getLayoutParams();
         BaseDragLayer parent = mActivityContext.getDragLayer();
@@ -1395,13 +1434,21 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         int centeredLeft = centerX - width / 2;
         int centeredTop = centerY - height / 2;
 
-        sTempRect.set(mActivityContext.getFolderBoundingBox());
-        int left = Utilities.boundToRange(centeredLeft, sTempRect.left, sTempRect.right - width);
-        int top = Utilities.boundToRange(centeredTop, sTempRect.top, sTempRect.bottom - height);
-        int[] inOutPosition = new int[]{left, top};
-        mActivityContext.updateOpenFolderPosition(inOutPosition, sTempRect, width, height);
-        left = inOutPosition[0];
-        top = inOutPosition[1];
+        int left;
+        int top;
+        if (mImmersiveBackdrop != null) {
+            Rect bounds = mActivityContext.getDeviceProfile().getAbsoluteOpenFolderBounds();
+            left = bounds.left + (bounds.width() - width) / 2;
+            top = bounds.top + (bounds.height() - height) / 2;
+        } else {
+            sTempRect.set(mActivityContext.getFolderBoundingBox());
+            left = Utilities.boundToRange(centeredLeft, sTempRect.left, sTempRect.right - width);
+            top = Utilities.boundToRange(centeredTop, sTempRect.top, sTempRect.bottom - height);
+            int[] inOutPosition = new int[]{left, top};
+            mActivityContext.updateOpenFolderPosition(inOutPosition, sTempRect, width, height);
+            left = inOutPosition[0];
+            top = inOutPosition[1];
+        }
 
         int folderPivotX = width / 2 + (centeredLeft - left);
         int folderPivotY = height / 2 + (centeredTop - top);

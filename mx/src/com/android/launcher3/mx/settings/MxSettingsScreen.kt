@@ -77,6 +77,20 @@ fun MxSettingsScreen(activity: Activity, resumeCount: Int, onBack: () -> Unit) {
             BackHandler(onBack = backToMain)
             MxFolderStyleScreen(repo = repo, onBack = backToMain)
         }
+        ROUTE_FOLDER_OPEN_MODE -> {
+            BackHandler(onBack = backToMain)
+            var selectedMode by remember(repo) { mutableStateOf(repo.folderOpenMode) }
+            FolderOpenModePicker(
+                selectedMode = selectedMode,
+                onModeSelected = {
+                    if (it != selectedMode) {
+                        repo.folderOpenMode = it
+                        selectedMode = it
+                    }
+                },
+                onBack = backToMain,
+            )
+        }
         ROUTE_FOLDER_GLASS -> {
             BackHandler(onBack = backToMain)
             MxFolderGlassScreen(repo = repo, onBack = backToMain)
@@ -90,6 +104,7 @@ fun MxSettingsScreen(activity: Activity, resumeCount: Int, onBack: () -> Unit) {
             onOpenIconShape = { route = ROUTE_ICON_SHAPE },
             onOpenIconSize = { route = ROUTE_ICON_SIZE },
             onOpenFolderStyle = { route = ROUTE_FOLDER_STYLE },
+            onOpenFolderOpenMode = { route = ROUTE_FOLDER_OPEN_MODE },
             onOpenFolderGlass = { route = ROUTE_FOLDER_GLASS },
             onBack = onBack,
         )
@@ -141,6 +156,7 @@ private fun MainSettings(
     onOpenIconShape: () -> Unit,
     onOpenIconSize: () -> Unit,
     onOpenFolderStyle: () -> Unit,
+    onOpenFolderOpenMode: () -> Unit,
     onOpenFolderGlass: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -150,6 +166,7 @@ private fun MainSettings(
     val iconShape = MxIconShapes.resolve(repo.iconShapeKey)
     val iconSize = remember(resumeCount) { repo.iconSizePercent }
     val folderStyle = remember(resumeCount) { repo.folderStyle }
+    val folderOpenMode = remember(resumeCount) { repo.folderOpenMode }
     val folderGlass = remember(resumeCount) { repo.folderGlass }
     val dotsState = remember(resumeCount) { repo.notificationDotsState() }
     val searchProviderIntent = remember(resumeCount) { repo.searchProviderIntent() }
@@ -204,6 +221,13 @@ private fun MainSettings(
                             title = stringResource(R.string.mx_folder_style_title),
                             summary = stringResource(folderStyle.label),
                             onClick = onOpenFolderStyle,
+                        )
+                    }
+                    entry {
+                        SettingsItem(
+                            title = stringResource(R.string.mx_folder_open_mode_title),
+                            summary = stringResource(folderOpenMode.label),
+                            onClick = onOpenFolderOpenMode,
                         )
                     }
                     entry {
@@ -461,6 +485,7 @@ private const val ROUTE_PAGE_EFFECT = "page_effect"
 private const val ROUTE_ICON_SHAPE = "icon_shape"
 private const val ROUTE_ICON_SIZE = "icon_size"
 private const val ROUTE_FOLDER_STYLE = "folder_style"
+private const val ROUTE_FOLDER_OPEN_MODE = "folder_open_mode"
 private const val ROUTE_FOLDER_GLASS = "folder_glass"
 
 private val OUTER_CORNER = 24.dp
