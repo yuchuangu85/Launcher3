@@ -187,6 +187,10 @@ interface ShapeDelegate {
         private val tmpPath = Path()
         private val tmpMatrix = Matrix()
 
+        /** Morphs the normalized path to a rounded folder panel. */
+        fun morphToRoundedSquare(radiusRatio: Float): Morph =
+            Morph(poly, createRoundedRect(0f, 0f, 100f, 100f, 50f * radiusRatio))
+
         override fun drawShape(
             canvas: Canvas,
             offsetX: Float,

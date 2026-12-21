@@ -38,6 +38,7 @@ import android.animation.AnimatorSet;
 import android.annotation.SuppressLint;
 import android.appwidget.AppWidgetHostView;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Insets;
 import android.graphics.Rect;
@@ -1993,7 +1994,15 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             canvas.clipPath(mClipPath.getPath());
 
             mBlurBackgroundHelper.drawFolderBlur(canvas, mClipPath, this);
-            mBackground.draw(canvas);
+            // The reveal can be wider or taller than the open panel. Let the reveal path
+            // shape the animated fill, rather than clipping it again to the final drawable.
+            ColorStateList fill = mBackground.getColor();
+            if (fill != null) {
+                canvas.drawColor(fill.getColorForState(mBackground.getState(),
+                        fill.getDefaultColor()));
+            } else {
+                mBackground.draw(canvas);
+            }
 
             if (!mIsAnimatingClosed) {
                 // If animating open, clip the content to the clip path to keep in bounds.

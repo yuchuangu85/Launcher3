@@ -162,20 +162,22 @@ object MxLargeFolder {
             Toast.makeText(launcher, R.string.mx_large_folder_no_space, Toast.LENGTH_SHORT).show()
             return
         }
-        lp.cellX = origin[0]
-        lp.cellY = origin[1]
-        lp.tmpCellX = origin[0]
-        lp.tmpCellY = origin[1]
-        lp.cellHSpan = span
-        lp.cellVSpan = span
-        cellLayout.markCellsAsOccupiedForView(icon)
+        icon.animateResize {
+            lp.cellX = origin[0]
+            lp.cellY = origin[1]
+            lp.tmpCellX = origin[0]
+            lp.tmpCellY = origin[1]
+            lp.cellHSpan = span
+            lp.cellVSpan = span
+            cellLayout.markCellsAsOccupiedForView(icon)
 
-        launcher.modelWriter.modifyItemInDatabase(
-            info, CONTAINER_DESKTOP, launcher.workspace.getCellLayoutId(cellLayout),
-            origin[0], origin[1], span, span,
-        )
-        bind(icon)
-        icon.onItemsChanged(false)
+            launcher.modelWriter.modifyItemInDatabase(
+                info, CONTAINER_DESKTOP, launcher.workspace.getCellLayoutId(cellLayout),
+                origin[0], origin[1], span, span,
+            )
+            bind(icon)
+            icon.onItemsChanged(false)
+        }
     }
 
     /** Finds a free square of [span] cells that still covers the folder's current cell. */

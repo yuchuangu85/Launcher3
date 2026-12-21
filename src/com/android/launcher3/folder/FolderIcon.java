@@ -138,6 +138,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     FolderGridOrganizer mPreviewVerifier;
     final ClippedFolderIconLayoutRule mPreviewLayoutRule;
     private final PreviewItemManager mPreviewItemManager;
+    private FolderResizeAnimation mResizeAnimation;
     private PreviewItemDrawingParams mTmpParams = new PreviewItemDrawingParams(0, 0, 0);
     private final List<ItemInfo> mCurrentPreviewItems = new ArrayList<>();
     private final LauncherPrefChangeListener mStyleListener = key -> {
@@ -280,6 +281,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
     @Override
     protected void onDetachedFromWindow() {
+        finishResizeAnimation();
         LauncherPrefs.get(getContext()).removeListener(mStyleListener, MxFolderStyle.PREF);
         super.onDetachedFromWindow();
     }
@@ -635,6 +637,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
     @Override
     public void setIconVisible(boolean visible) {
+        if (!visible) finishResizeAnimation();
         mBackgroundIsVisible = visible;
         invalidate();
     }
@@ -651,6 +654,23 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         return mPreviewItemManager;
     }
 
+    /** Updates the workspace layout immediately and animates only the folder's presentation. */
+    public void animateResize(Runnable updateLayout) {
+        finishResizeAnimation();
+        mResizeAnimation = FolderResizeAnimation.capture(this);
+        updateLayout.run();
+        if (mResizeAnimation != null) mResizeAnimation.startAfterLayout();
+    }
+
+    private void finishResizeAnimation() {
+        if (mResizeAnimation != null) mResizeAnimation.finish();
+    }
+
+    void clearResizeAnimation(FolderResizeAnimation animation) {
+        if (mResizeAnimation == animation) mResizeAnimation = null;
+        invalidate();
+    }
+
     @Override
     protected void dispatchDraw(Canvas canvas) {
         // Draw selection highlight before super.dispatchDraw() so that it appears behind the title
@@ -661,6 +681,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         super.dispatchDraw(canvas);
 
         if (!mBackgroundIsVisible) return;
+        if (mResizeAnimation != null && mResizeAnimation.draw(canvas)) return;
 
         mPreviewItemManager.recomputePreviewDrawingParams();
 
@@ -680,25 +701,30 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     }
 
     public void drawDot(Canvas canvas) {
+        drawDotAt(canvas, null);
+    }
+
+    void drawDotAt(Canvas canvas, @Nullable Rect bounds) {
         if (!mForceHideDot && ((mDotInfo != null && mDotInfo.hasDot()) || mDotScale > 0)) {
-            Rect iconBounds = mDotParams.iconBounds;
-            // MX: a large folder puts the dot on its panel corner.
-            if (!com.android.launcher3.mx.folder.MxLargeFolder.getDotBounds(this, iconBounds)) {
-                // FolderIcon draws the icon to be top-aligned (with padding) & horizontally-centered
-                int iconSize = mActivity.getDeviceProfile().getWorkspaceProfile().getIconSizePx();
-                iconBounds.left = (getWidth() - iconSize) / 2;
-                iconBounds.right = iconBounds.left + iconSize;
-                iconBounds.top = getPaddingTop();
-                iconBounds.bottom = iconBounds.top + iconSize;
-
-                float iconScale = (float) mBackground.previewSize / iconSize;
-                Utilities.scaleRectAboutCenter(iconBounds, iconScale);
+            if (bounds == null) {
+                getDotBounds(mDotParams.iconBounds);
+            } else {
+                mDotParams.iconBounds.set(bounds);
             }
-
             // If we are animating to the accepting state, animate the dot out.
             mDotParams.scale = Math.max(0, mDotScale - mBackground.getAcceptScaleProgress());
             mDotRenderer.draw(canvas, mDotParams);
         }
+    }
+
+    void getDotBounds(Rect bounds) {
+        if (com.android.launcher3.mx.folder.MxLargeFolder.getDotBounds(this, bounds)) return;
+
+        int iconSize = mActivity.getDeviceProfile().getWorkspaceProfile().getIconSizePx();
+        int left = (getWidth() - iconSize) / 2;
+        int top = getPaddingTop();
+        bounds.set(left, top, left + iconSize, top + iconSize);
+        Utilities.scaleRectAboutCenter(bounds, (float) mBackground.previewSize / iconSize);
     }
 
     @Override
@@ -789,6 +815,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) finishResizeAnimation();
         // MX: remember the tap position so a large folder can launch the tapped app.
         com.android.launcher3.mx.folder.MxLargeFolder.onTouch(this, event);
         return onDelegateTouchEvent(event);

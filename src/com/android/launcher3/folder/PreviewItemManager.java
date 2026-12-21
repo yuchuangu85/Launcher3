@@ -238,6 +238,20 @@ public class PreviewItemManager {
         mIcon.invalidate();
     }
 
+    List<FolderResizeAnimation.PreviewItem> captureResizeItems() {
+        List<FolderResizeAnimation.PreviewItem> items = new ArrayList<>(mFirstPageParams.size());
+        PreviewBackground bg = mIcon.getFolderBackground();
+        for (PreviewItemDrawingParams p : mFirstPageParams) {
+            if (p.item != null && p.drawable != null && !p.hidden && !mHiddenItems.contains(p.item)
+                    && p.index != EXIT_INDEX && p.scale > 0) {
+                items.add(new FolderResizeAnimation.PreviewItem(p.item, p.drawable,
+                        bg.basePreviewOffsetX + p.transX, bg.basePreviewOffsetY + p.transY,
+                        mIntrinsicIconSize * p.scale));
+            }
+        }
+        return items;
+    }
+
     /**
      * Draws each preview item.
      *
