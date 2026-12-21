@@ -3,9 +3,13 @@ package com.android.launcher3.mx.glass
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RuntimeShader
+import android.graphics.Shader
 import android.os.Build
+import com.android.launcher3.graphics.ShapeDelegate
 import com.android.launcher3.mx.glass.MxGlassShaders.setGlassRect
 
 /**
@@ -27,6 +31,10 @@ internal class MxGlassMaterial(context: Context, private val surface: Surface) {
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rimShader: RuntimeShader? =
         if (MxGlass.supportsShaders) MxGlassShaders.rim().also { rimPaint.shader = it } else null
+    private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val iconMatrix = Matrix()
+    private val frostedBody by lazy { iconGradient(MxGlassStyle.FROSTED, 0x64, 0x44) }
+    private val liquidBody by lazy { iconGradient(MxGlassStyle.LIQUID, 0x50, 0x30) }
 
     /** Blur radius, px, applied to whatever is behind the glass. */
     val blurRadius: Float = dp(if (surface == Surface.PANEL) 34f else 24f)
@@ -42,6 +50,26 @@ internal class MxGlassMaterial(context: Context, private val surface: Surface) {
         }
         val rgb = if (isDark) 0x1F1F23 else 0xFFFFFF
         return (alpha shl 24) or rgb
+    }
+
+    /** The same translucent body is used with and without a window backdrop. */
+    fun drawIconBody(
+        canvas: Canvas, style: MxGlassStyle, shape: ShapeDelegate,
+        left: Float, top: Float, radius: Float, height: Float,
+    ) {
+        if (radius <= 0f || height <= 0f) return
+        val gradient = if (style == MxGlassStyle.LIQUID) liquidBody else frostedBody
+        iconMatrix.setScale(radius * 2f, height)
+        iconMatrix.postTranslate(left, top)
+        gradient.setLocalMatrix(iconMatrix)
+        iconPaint.shader = gradient
+        shape.drawShape(canvas, left, top, radius, iconPaint)
+    }
+
+    private fun iconGradient(style: MxGlassStyle, light: Int, shade: Int): LinearGradient {
+        val rgb = tint(style) and 0xFFFFFF
+        return LinearGradient(0f, 0f, 1f, 1f,
+            (light shl 24) or rgb, (shade shl 24) or rgb, Shader.TileMode.CLAMP)
     }
 
     /**

@@ -141,6 +141,7 @@ import com.android.launcher3.logging.InstanceId;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent;
 import com.android.launcher3.mx.effects.MxPageEffects;
+import com.android.launcher3.mx.glass.MxFolderIconGlass;
 import com.android.launcher3.model.data.AppPairInfo;
 import com.android.launcher3.model.data.FolderInfo;
 import com.android.launcher3.model.data.ItemInfo;
@@ -1784,11 +1785,16 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 }
             }
 
+            boolean canKeepGlassBlur = isPageInTransition() && !mIsSwitchingState
+                    && !workspaceInModalState() && !mDragController.isDragging()
+                    && !mWorkspaceFadeInAdjacentScreens
+                    && (getPanelCount() != 1 || MxPageEffects.isTranslationOnly(getContext()));
             for (int i = 0; i < screenCount; i++) {
                 final CellLayout layout = (CellLayout) getPageAt(i);
                 // enable layers between left and right screen inclusive.
                 boolean enableLayer = leftScreen <= i && i <= rightScreen;
-                layout.enableHardwareLayer(enableLayer);
+                layout.enableHardwareLayer(enableLayer, enableLayer && canKeepGlassBlur
+                        && MxFolderIconGlass.needsUncachedPage(layout));
             }
         }
     }

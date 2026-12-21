@@ -374,13 +374,22 @@ public class CellLayout extends ViewGroup {
     }
 
     public void enableHardwareLayer(boolean hasLayer) {
+        enableHardwareLayer(hasLayer, false);
+    }
+
+    void enableHardwareLayer(boolean hasLayer, boolean keepFolderBlur) {
         Trace.beginSection(hasLayer
                 ? "CellLayout#enableHardwareLayer:true"
                 : "CellLayout#enableHardwareLayer:false");
         try {
-            if (Flags.enableIndividualHwLayersOnSwipe()) {
+            boolean individualLayers = Flags.enableIndividualHwLayersOnSwipe();
+            if (individualLayers || keepFolderBlur) {
+                if (!individualLayers && isHardwareLayerEnabled()) {
+                    mShortcutsAndWidgets.setLayerType(LAYER_TYPE_NONE, null);
+                }
                 mShortcutsAndWidgets.setWidgetLayersEnabled(hasLayer);
             } else {
+                mShortcutsAndWidgets.setWidgetLayersEnabled(false);
                 mShortcutsAndWidgets.setLayerType(
                         hasLayer ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE, sPaint);
             }

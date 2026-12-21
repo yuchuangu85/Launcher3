@@ -66,8 +66,10 @@ object MxGlass {
      * in this standalone build because its hidden listener API is unavailable.
      */
     internal fun canBlurBehindWindow(context: Context, canvas: Canvas): Boolean =
-        canvas.isHardwareAccelerated &&
-            context.getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled == true
+        canvas.isHardwareAccelerated && isWindowBlurAvailable(context)
+
+    internal fun isWindowBlurAvailable(context: Context): Boolean =
+        context.getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled == true
 
     /** Remembers [view] so a style change repaints it. Main thread only. */
     internal fun trackDrawn(view: View) {

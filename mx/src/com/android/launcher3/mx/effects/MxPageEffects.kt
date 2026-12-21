@@ -63,6 +63,12 @@ object MxPageEffects {
         edgeBounce = p.get(EDGE_BOUNCE)
     }
 
+    @JvmStatic
+    fun isTranslationOnly(context: Context): Boolean {
+        ensureInitialized(context)
+        return effect == MxPageEffect.CLASSIC || effect == MxPageEffect.WAVE
+    }
+
     /**
      * Updates one page for the current scroll. With [enabled] false (drag, state change, modal
      * workspace) any transform left by an earlier frame is cleared.
