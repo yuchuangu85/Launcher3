@@ -47,4 +47,5 @@
     <string name="mx_folder_open_mode_title">文件夹打开方式</string>
     <string name="mx_folder_open_mode_popup">弹窗</string>
     <string name="mx_folder_open_mode_immersive">沉浸式</string>
+    <string name="mx_folder_open_mode_fullscreen">全屏</string>
 </resources>

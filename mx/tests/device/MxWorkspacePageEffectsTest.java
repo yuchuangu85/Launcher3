@@ -22,9 +22,13 @@ import java.lang.reflect.Field;
 
 /** Device regression runner without additional test-library dependencies. */
 public class MxWorkspacePageEffectsTest extends Instrumentation {
+    private boolean mFullscreenFolderOnly;
+
     @Override
     public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        mFullscreenFolderOnly = arguments != null
+                && "true".equals(arguments.getString("fullscreenFolder"));
         start();
     }
 
@@ -32,14 +36,22 @@ public class MxWorkspacePageEffectsTest extends Instrumentation {
     public void onStart() {
         Bundle result = new Bundle();
         try {
-            MxGridMigrationChecks.run();
-            MxFolderStyleChecks.run();
+            if (!mFullscreenFolderOnly) {
+                MxGridMigrationChecks.run();
+                MxFolderStyleChecks.run();
+            }
             Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                     .setPackage(getTargetContext().getPackageName())
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             home.setComponent(home.resolveActivity(getTargetContext().getPackageManager()));
             getTargetContext().startActivity(home);
             Launcher launcher = awaitWorkspace();
+            if (mFullscreenFolderOnly) {
+                MxFullscreenFolderChecks.run(this, launcher);
+                result.putString("stream", "PASS: fullscreen folder 12/13 apps and popup reopen\n");
+                finish(Activity.RESULT_OK, result);
+                return;
+            }
             onMain(() -> assertIdentity(currentPage(launcher), "Startup without scrolling"));
             onMain(() -> checkAllAppsPadding(launcher));
             LauncherPrefs prefs = LauncherPrefs.get(launcher);
@@ -217,7 +229,7 @@ public class MxWorkspacePageEffectsTest extends Instrumentation {
         }
     }
 
-    private void onMain(CheckedRunnable action) throws Exception {
+    void onMain(CheckedRunnable action) throws Exception {
         Throwable[] failure = {null};
         runOnMainSync(() -> {
             try {
@@ -229,7 +241,7 @@ public class MxWorkspacePageEffectsTest extends Instrumentation {
         if (failure[0] != null) throw new AssertionError(failure[0]);
     }
 
-    private interface CheckedRunnable {
+    interface CheckedRunnable {
         void run() throws Exception;
     }
 }

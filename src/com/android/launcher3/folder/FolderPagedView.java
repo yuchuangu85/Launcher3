@@ -24,6 +24,7 @@ import static com.android.launcher3.folder.FolderGridOrganizer.createFolderGridO
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Point;
 import android.util.ArrayMap;
 import android.util.AttributeSet;
@@ -46,6 +47,7 @@ import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.celllayout.CellLayoutLayoutParams;
 import com.android.launcher3.graphics.PathWrapper;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils;
+import com.android.launcher3.mx.folder.MxFullscreenFolderLayout;
 import com.android.launcher3.keyboard.ViewGroupFocusHelper;
 import com.android.launcher3.model.data.AppPairInfo;
 import com.android.launcher3.model.data.ItemInfo;
@@ -54,6 +56,7 @@ import com.android.launcher3.pageindicators.PageIndicator;
 import com.android.launcher3.touch.CustomTouchDelegate;
 import com.android.launcher3.touch.WorkspaceItemCustomActionsListener;
 import com.android.launcher3.util.LauncherBindableItemsContainer.ItemOperator;
+import com.android.launcher3.util.Themes;
 import com.android.launcher3.util.Thunk;
 import com.android.launcher3.util.ViewCache;
 import com.android.launcher3.views.ActivityContext;
@@ -88,7 +91,9 @@ public class FolderPagedView extends PagedView<View> implements ClipPathView {
 
     @Thunk final ArrayMap<View, Runnable> mPendingAnimations = new ArrayMap<>();
 
-    private final FolderGridOrganizer mOrganizer;
+    private final FolderGridOrganizer mDefaultOrganizer;
+    private FolderGridOrganizer mOrganizer;
+    private @Nullable MxFullscreenFolderLayout mFullscreenLayout;
     private final ViewCache mViewCache;
 
     private int mAllocatedContentSize;
@@ -122,7 +127,7 @@ public class FolderPagedView extends PagedView<View> implements ClipPathView {
     ) {
         super(context, attrs);
         ActivityContext activityContext = ActivityContext.lookupContext(context);
-        mOrganizer = folderGridOrganizer;
+        mDefaultOrganizer = mOrganizer = folderGridOrganizer;
 
         mIsRtl = Utilities.isRtl(getResources());
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -136,6 +141,13 @@ public class FolderPagedView extends PagedView<View> implements ClipPathView {
         mFolder = folder;
         mPageIndicator = folder.findViewById(R.id.folder_page_indicator);
         initParentViews(folder);
+    }
+
+    void setFullscreenLayout(@Nullable MxFullscreenFolderLayout layout) {
+        if (mFullscreenLayout == layout) return;
+        mFullscreenLayout = layout;
+        mOrganizer = layout == null ? mDefaultOrganizer : new FolderGridOrganizer(
+                MxFullscreenFolderLayout.COLUMNS, MxFullscreenFolderLayout.ROWS, true);
     }
 
     /**
@@ -256,7 +268,10 @@ public class FolderPagedView extends PagedView<View> implements ClipPathView {
                     getContext()), null , api, BubbleTextView.DISPLAY_FOLDER);
         } else {
             icon = mViewCache.getView(R.layout.folder_application, getContext(), null);
-            ((BubbleTextView) icon).applyFromWorkspaceItem((WorkspaceItemInfo) item);
+            BubbleTextView text = (BubbleTextView) icon;
+            text.setTextColor(mFullscreenLayout == null
+                    ? Themes.getAttrColor(getContext(), R.attr.folderTextColor) : Color.WHITE);
+            text.applyFromWorkspaceItem((WorkspaceItemInfo) item);
         }
 
         icon.setOnClickListener(mFolder.mActivityContext.getItemOnClickListener());
@@ -293,8 +308,12 @@ public class FolderPagedView extends PagedView<View> implements ClipPathView {
     private CellLayout createAndAddNewPage() {
         DeviceProfile grid = mFolder.mActivityContext.getDeviceProfile();
         CellLayout page = mViewCache.getView(R.layout.folder_page, getContext(), this);
-        page.setCellDimensions(grid.getFolderProfile().getCellWidthPx(),
-                grid.getFolderProfile().getCellHeightPx());
+        if (mFullscreenLayout == null) {
+            page.setCellDimensions(grid.getFolderProfile().getCellWidthPx(),
+                    grid.getFolderProfile().getCellHeightPx());
+        } else {
+            page.setCellDimensions(mFullscreenLayout.cellWidth, mFullscreenLayout.cellHeight);
+        }
         page.getShortcutsAndWidgets().setMotionEventSplittingEnabled(false);
         page.setInvertIfRtl(true);
         page.setGridSize(mGridCountX, mGridCountY);
@@ -412,7 +431,7 @@ public class FolderPagedView extends PagedView<View> implements ClipPathView {
         mPageIndicator.setVisibility(getPageCount() > 1 ? View.VISIBLE : View.GONE);
         mFolder.onIndicatorVisibilityChanged();
         // Set the gravity as LEFT or RIGHT instead of START, as START depends on the actual text.
-        int horizontalGravity = getPageCount() > 1
+        int horizontalGravity = mFullscreenLayout == null && getPageCount() > 1
                 ? (mIsRtl ? Gravity.RIGHT : Gravity.LEFT) : Gravity.CENTER_HORIZONTAL;
         mFolder.getFolderName().setGravity(horizontalGravity | Gravity.CENTER_VERTICAL);
     }

@@ -9,7 +9,8 @@ import com.android.launcher3.R;
 
 public enum MxFolderOpenMode {
     POPUP("popup", R.string.mx_folder_open_mode_popup),
-    IMMERSIVE("immersive", R.string.mx_folder_open_mode_immersive);
+    IMMERSIVE("immersive", R.string.mx_folder_open_mode_immersive),
+    FULLSCREEN("fullscreen", R.string.mx_folder_open_mode_fullscreen);
 
     public static final ConstantItem<String> PREF = LauncherPrefs.backedUpItem(
             "mx_folder_open_mode", POPUP.key, EncryptionType.ENCRYPTED);
@@ -23,10 +24,17 @@ public enum MxFolderOpenMode {
     }
 
     public static MxFolderOpenMode fromKey(String key) {
-        return IMMERSIVE.key.equals(key) ? IMMERSIVE : POPUP;
+        for (MxFolderOpenMode mode : values()) {
+            if (mode.key.equals(key)) return mode;
+        }
+        return POPUP;
+    }
+
+    public static MxFolderOpenMode get(Context context) {
+        return fromKey(LauncherPrefs.get(context).get(PREF));
     }
 
     public static boolean isImmersive(Context context) {
-        return fromKey(LauncherPrefs.get(context).get(PREF)) == IMMERSIVE;
+        return get(context) == IMMERSIVE;
     }
 }

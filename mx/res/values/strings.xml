@@ -51,4 +51,5 @@
     <string name="mx_folder_open_mode_title" tools:ignore="MissingTranslation">Folder open mode</string>
     <string name="mx_folder_open_mode_popup" tools:ignore="MissingTranslation">Popup</string>
     <string name="mx_folder_open_mode_immersive" tools:ignore="MissingTranslation">Immersive</string>
+    <string name="mx_folder_open_mode_fullscreen" tools:ignore="MissingTranslation">Fullscreen</string>
 </resources>

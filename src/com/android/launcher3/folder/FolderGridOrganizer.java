@@ -36,6 +36,7 @@ public class FolderGridOrganizer {
     private final int mMaxCountX;
     private final int mMaxCountY;
     private final int mMaxItemsPerPage;
+    private final boolean mFixedGrid;
 
     private int mNumItemsInFolder;
     private int mCountX;
@@ -48,9 +49,18 @@ public class FolderGridOrganizer {
      * Note: must call {@link #setFolderInfo(FolderInfo)} manually for verifier to work.
      */
     public FolderGridOrganizer(int maxCountX, int maxCountY) {
+        this(maxCountX, maxCountY, false);
+    }
+
+    public FolderGridOrganizer(int maxCountX, int maxCountY, boolean fixedGrid) {
         mMaxCountX = maxCountX;
         mMaxCountY = maxCountY;
         mMaxItemsPerPage = mMaxCountX * mMaxCountY;
+        mFixedGrid = fixedGrid;
+        if (fixedGrid) {
+            mCountX = maxCountX;
+            mCountY = maxCountY;
+        }
     }
 
     /**
@@ -105,7 +115,7 @@ public class FolderGridOrganizer {
         int gridCountX = mCountX;
         int gridCountY = mCountY;
 
-        if (count >= mMaxItemsPerPage) {
+        if (mFixedGrid || count >= mMaxItemsPerPage) {
             gridCountX = mMaxCountX;
             gridCountY = mMaxCountY;
             done = true;

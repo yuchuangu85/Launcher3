@@ -35,11 +35,14 @@ import static com.android.launcher3.util.window.RefreshRateTracker.getSingleFram
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
 import android.annotation.SuppressLint;
 import android.appwidget.AppWidgetHostView;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Rect;
 import android.graphics.Typeface;
@@ -74,9 +77,11 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.core.content.res.ResourcesCompat;
+import androidx.core.view.OneShotPreDrawListener;
 
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.Alarm;
+import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.CellLayout;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.DragSource;
@@ -112,6 +117,8 @@ import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.WorkspaceItemFactory;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.mx.folder.MxFolderOpenMode;
+import com.android.launcher3.mx.folder.MxFullscreenFolderBackdrop;
+import com.android.launcher3.mx.folder.MxFullscreenFolderLayout;
 import com.android.launcher3.mx.folder.MxImmersiveFolderBackdrop;
 import com.android.launcher3.pageindicators.HorizontalPagerDotsWithArrowsView;
 import com.android.launcher3.pageindicators.PageIndicator;
@@ -294,6 +301,11 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     @Nullable
     private MxImmersiveFolderBackdrop mImmersiveBackdrop;
     private int mImmersiveSidePadding;
+    private @Nullable MxFullscreenFolderLayout mFullscreenLayout;
+    private @Nullable MxFullscreenFolderBackdrop mFullscreenBackdrop;
+    private @Nullable OneShotPreDrawListener mFullscreenOpenPreDraw;
+    private LinearLayout.LayoutParams mPopupNameParams;
+    private int mPopupFooterGravity;
 
     private CustomEventsTouchHandler mCustomEventsTouchHandler;
 
@@ -434,6 +446,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             mLeftArrow.setVisibility(mPageIndicator.getVisibility());
             mRightArrow.setVisibility(mPageIndicator.getVisibility());
         }
+
+        if (mFullscreenLayout != null) return;
 
         if (mPageIndicator.getVisibility() == View.VISIBLE) {
             ((MarginLayoutParams) mFolderName.getLayoutParams()).setMarginEnd(
@@ -600,6 +614,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     @Override
     public WindowInsets onApplyWindowInsets(WindowInsets windowInsets) {
         this.setTranslationY(0);
+        if (mFullscreenLayout != null) return windowInsets;
 
         if (windowInsets.isVisible(WindowInsets.Type.ime())) {
             Insets keyboardInsets = windowInsets.getInsets(WindowInsets.Type.ime());
@@ -803,7 +818,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mEmptyCellRank = items.size();
         items.add(null);    // Add an empty spot at the end
 
-        animateOpen(items, mEmptyCellRank / mContent.itemsPerPage());
+        animateOpen(items);
     }
 
     /**
@@ -812,7 +827,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
      * is played.
      */
     public void animateOpen() {
-        animateOpen(mInfo.getContents(), 0);
+        animateOpen(mInfo.getContents());
     }
 
     /**
@@ -820,26 +835,33 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
      * is animated relative to the specified View. If the View is null, no animation
      * is played.
      */
-    private void animateOpen(List<ItemInfo> items, int pageNo) {
+    private void animateOpen(List<ItemInfo> items) {
         if (!shouldAnimateOpen(items)) {
             return;
         }
         Folder openFolder = getOpen(mActivityContext);
-        closeOpenFolder(openFolder);
-
-        // MX: always notify; the helper itself returns early when no blur applies, which keeps
-        // the upstream behavior and lets MX glass styles work without the platform flag.
-        mBlurBackgroundHelper.prepareToOpenFolder(this);
+        if (openFolder == this) return;
+        BaseDragLayer dragLayer = mActivityContext.getDragLayer();
+        MxFolderOpenMode mode = MxFolderOpenMode.get(getContext());
+        if (mode == MxFolderOpenMode.FULLSCREEN) {
+            if (openFolder != null) openFolder.close(false);
+            prepareMxFullscreen(dragLayer);
+        } else {
+            closeOpenFolder(openFolder);
+            mContent.setFullscreenLayout(null);
+            mBlurBackgroundHelper.prepareToOpenFolder(this);
+        }
 
         mContent.bindItems(items);
-        prepareMxFolderPresentation();
-        centerAboutIcon();
+        if (mFullscreenLayout == null) {
+            prepareMxFolderPresentation(mode);
+            centerAboutIcon();
+        }
         mItemsInvalidated = true;
         updateTextViewFocus();
 
         mIsOpen = true;
 
-        BaseDragLayer dragLayer = mActivityContext.getDragLayer();
         // Just verify that the folder hasn't already been added to the DragLayer.
         // There was a one-off crash where the folder had a parent already.
         if (getParent() == null) {
@@ -848,16 +870,30 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         }
 
         mContent.completePendingPageChanges();
-        mContent.setCurrentPage(pageNo);
+        mContent.setCurrentPage(mIsExternalDrag ? mEmptyCellRank / mContent.itemsPerPage() : 0);
 
         // This is set to true in close(), but isn't reset to false until onDropCompleted(). This
         // leads to an inconsistent state if you drag out of the folder and drag back in without
         // dropping. One resulting issue is that replaceFolderWithFinalItem() can be called twice.
         mDeleteFolderOnDropCompleted = false;
 
+        if (mFullscreenLayout != null) {
+            // Flight targets are valid only after the visible page has been laid out.
+            setAlpha(0f);
+            setState(STATE_ANIMATING);
+            mFullscreenOpenPreDraw = OneShotPreDrawListener.add(this, () -> {
+                mFullscreenOpenPreDraw = null;
+                setAlpha(1f);
+                startOpenAnimation();
+            });
+        } else {
+            startOpenAnimation();
+        }
+    }
+
+    private void startOpenAnimation() {
         cancelRunningAnimations();
-        AnimatorSet animatorSet = getFolderAnimationManager()
-                .createAnimatorSet(/* isOpening */ true);
+        AnimatorSet animatorSet = createOpenCloseAnimator(true);
         if (mImmersiveBackdrop != null) {
             mImmersiveBackdrop.addFade(animatorSet, true);
         }
@@ -887,7 +923,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         });
 
         // Footer animation
-        if (mContent.getPageCount() > 1 && !mInfo.hasOption(FolderInfo.FLAG_MULTI_PAGE_ANIMATION)) {
+        if (mFullscreenLayout == null && mContent.getPageCount() > 1
+                && !mInfo.hasOption(FolderInfo.FLAG_MULTI_PAGE_ANIMATION)) {
             int footerWidth = mContent.getDesiredWidth()
                     - mFooter.getPaddingLeft() - mFooter.getPaddingRight();
 
@@ -929,8 +966,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         // Because t=0 has the folder match the folder icon, we can skip the
         // first frame and have the same movement one frame earlier.
         Log.d("b/311077782", "Folder.animateOpen");
-        animatorSet.setCurrentPlayTime(Math.min(
-                getSingleFrameMs(getContext()), animatorSet.getTotalDuration()));
+        if (mFullscreenLayout == null) {
+            animatorSet.setCurrentPlayTime(Math.min(
+                    getSingleFrameMs(getContext()), animatorSet.getTotalDuration()));
+        }
         animatorSet.start();
 
 
@@ -950,6 +989,124 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             return false;
         }
         return true;
+    }
+
+    private AnimatorSet createOpenCloseAnimator(boolean opening) {
+        return mFullscreenBackdrop == null
+                ? getFolderAnimationManager().createAnimatorSet(opening)
+                : createFullscreenAnimator(opening);
+    }
+
+    private AnimatorSet createFullscreenAnimator(boolean opening) {
+        AnimatorSet animation = new AnimatorSet();
+        mFullscreenBackdrop.addFade(animation, opening);
+        for (View control : new View[]{mFolderName, mFooter}) {
+            float start = opening ? 0f : 1f;
+            control.setAlpha(start);
+            ObjectAnimator fade = ObjectAnimator.ofFloat(control, ALPHA, start, 1f - start);
+            fade.setStartDelay(opening ? 95 : 0);
+            animation.play(fade.setDuration(150));
+        }
+        addFullscreenIconFlights(animation, opening);
+        return animation;
+    }
+
+    private void addFullscreenIconFlights(AnimatorSet animation, boolean opening) {
+        CellLayout page = mContent.getCurrentCellLayout();
+        if (page == null) return;
+        ShortcutAndWidgetContainer icons = page.getShortcutsAndWidgets();
+        BaseDragLayer<?> dragLayer = mActivityContext.getDragLayer();
+        PreviewBackground preview = mFolderIcon.getFolderBackground();
+        List<FolderResizeAnimation.PreviewItem> previewItems =
+                mFolderIcon.getPreviewItemManager().captureResizeItems();
+        Rect iconBounds = new Rect();
+        float[] origin = new float[2];
+        float[] target = new float[2];
+        var interpolator = AnimationUtils.loadInterpolator(getContext(),
+                android.R.interpolator.fast_out_slow_in);
+        List<View> animatedIcons = new ArrayList<>(icons.getChildCount());
+        for (int i = 0; i < icons.getChildCount(); i++) {
+            View icon = icons.getChildAt(i);
+            if (icon.getVisibility() != VISIBLE || icon.getWidth() == 0) continue;
+            if (icon instanceof BubbleTextView text) {
+                text.getIconBounds(iconBounds);
+            } else {
+                iconBounds.set(0, 0, icon.getWidth(), icon.getHeight());
+            }
+            FolderResizeAnimation.PreviewItem slot = null;
+            for (var item : previewItems) {
+                if (item.getItem() == icon.getTag()) {
+                    slot = item;
+                    break;
+                }
+            }
+            float size = slot == null ? 0f : slot.getSize();
+            origin[0] = slot == null ? preview.getOffsetX() + preview.getScaledRadius()
+                    : slot.getLeft() + size / 2f;
+            origin[1] = slot == null ? preview.getOffsetY() + preview.getScaledHeight() / 2f
+                    : slot.getTop() + size / 2f;
+            float sourceScale = dragLayer.getDescendantCoordRelativeToSelf(mFolderIcon, origin);
+            float iconX = iconBounds.exactCenterX();
+            float iconY = iconBounds.exactCenterY();
+            target[0] = iconX;
+            target[1] = iconY;
+            dragLayer.getDescendantCoordRelativeToSelf(icon, target);
+            float scale = slot == null ? 0.22f : Utilities.boundToRange(
+                    size * sourceScale / Math.max(1, iconBounds.width()), 0.1f, 1f);
+            // Position the drawable's center, which is above the center of the labeled cell.
+            float dx = origin[0] - target[0] + (1f - scale) * (iconX - icon.getPivotX());
+            float dy = origin[1] - target[1] + (1f - scale) * (iconY - icon.getPivotY());
+            float previewAlpha = slot == null ? 0f : 1f;
+            if (opening) {
+                icon.setTranslationX(dx);
+                icon.setTranslationY(dy);
+                icon.setScaleX(scale);
+                icon.setScaleY(scale);
+                icon.setAlpha(previewAlpha);
+            }
+            ObjectAnimator motion = ObjectAnimator.ofPropertyValuesHolder(icon,
+                    PropertyValuesHolder.ofFloat(View.TRANSLATION_X,
+                            opening ? dx : 0f, opening ? 0f : dx),
+                    PropertyValuesHolder.ofFloat(View.TRANSLATION_Y,
+                            opening ? dy : 0f, opening ? 0f : dy),
+                    PropertyValuesHolder.ofFloat(View.SCALE_X,
+                            opening ? scale : 1f, opening ? 1f : scale),
+                    PropertyValuesHolder.ofFloat(View.SCALE_Y,
+                            opening ? scale : 1f, opening ? 1f : scale),
+                    PropertyValuesHolder.ofFloat(View.ALPHA,
+                            opening ? previewAlpha : 1f, opening ? 1f : previewAlpha));
+            motion.setStartDelay(slot != null ? 0 : Math.min(18L * (i + 1), 96L));
+            motion.setInterpolator(interpolator);
+            animation.play(motion.setDuration(opening ? 335 : 250));
+            animatedIcons.add(icon);
+        }
+
+        // Traveling icons may be outside the grid before reaching their destination.
+        ViewGroup[] groups = {this, mContent, page, icons};
+        boolean[] clipChildren = new boolean[groups.length];
+        boolean[] clipToPadding = new boolean[groups.length];
+        for (int i = 0; i < groups.length; i++) {
+            clipChildren[i] = groups[i].getClipChildren();
+            clipToPadding[i] = groups[i].getClipToPadding();
+            groups[i].setClipChildren(false);
+            groups[i].setClipToPadding(false);
+        }
+        animation.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animator) {
+                for (View icon : animatedIcons) {
+                    icon.setTranslationX(0f);
+                    icon.setTranslationY(0f);
+                    icon.setScaleX(1f);
+                    icon.setScaleY(1f);
+                    icon.setAlpha(1f);
+                }
+                for (int i = 0; i < groups.length; i++) {
+                    groups[i].setClipChildren(clipChildren[i]);
+                    groups[i].setClipToPadding(clipToPadding[i]);
+                }
+            }
+        });
     }
 
     private FolderAnimationCreator getFolderAnimationManager() {
@@ -986,6 +1143,11 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     @Override
     protected void handleClose(boolean animate) {
+        if (mFullscreenOpenPreDraw != null) {
+            mFullscreenOpenPreDraw.removeListener();
+            mFullscreenOpenPreDraw = null;
+            animate = false;
+        }
         if (!animate && mCurrentAnimator != null && mCurrentAnimator.isRunning()) {
             mCurrentAnimator.cancel();
         }
@@ -1030,8 +1192,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mContent.snapToPageImmediately(mContent.getDestinationPage());
 
         cancelRunningAnimations();
-        AnimatorSet animatorSet = getFolderAnimationManager()
-                .createAnimatorSet(/* isOpening */ false);
+        AnimatorSet animatorSet = createOpenCloseAnimator(false);
         if (mImmersiveBackdrop != null) {
             mImmersiveBackdrop.addFade(animatorSet, false);
         }
@@ -1092,7 +1253,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             mFolderIcon.mFolderName.getFloatingViewTextAlpha().setValue(1f);
             if (wasAnimated) {
                 mFolderIcon.animateBgShadowAndStroke();
-                mFolderIcon.onFolderClose(mContent.getCurrentPage());
+                mFolderIcon.onFolderClose(mFullscreenLayout == null ? mContent.getCurrentPage() : 0);
                 if (mFolderIcon.hasDot()) {
                     mFolderIcon.animateDotScale(0f, 1f);
                 }
@@ -1133,6 +1294,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         clearDragInfo();
         setState(STATE_CLOSED);
         mContent.setCurrentPage(0);
+        clearMxFullscreen();
 
         if (Flags.enableExpressiveFolderExpansion()) {
             FolderAnimationSpringBuilderManager.resetLauncherScale(mLauncherDelegate);
@@ -1179,6 +1341,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     private int getTargetRank(DragObject d, float[] recycle) {
         recycle = d.getVisualCenter(recycle);
+        if (mFullscreenLayout != null) {
+            return mContent.findNearestArea((int) recycle[0] - mContent.getLeft(),
+                    (int) recycle[1] - mContent.getTop());
+        }
         return mContent.findNearestArea(
                 (int) recycle[0] - getPaddingLeft() - mImmersiveSidePadding,
                 (int) recycle[1] - getPaddingTop());
@@ -1205,12 +1371,17 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         }
 
         float x = r[0];
+        int scrollWidth = getWidth();
+        if (mFullscreenLayout != null) {
+            x -= mContent.getLeft();
+            scrollWidth = mContent.getWidth();
+        }
         int currentPage = mContent.getNextPage();
 
         float cellOverlap = mContent.getCurrentCellLayout().getCellWidth()
                 * ICON_OVERSCROLL_WIDTH_FACTOR;
         boolean isOutsideLeftEdge = x < cellOverlap;
-        boolean isOutsideRightEdge = x > (getWidth() - cellOverlap);
+        boolean isOutsideRightEdge = x > (scrollWidth - cellOverlap);
 
         if (currentPage > 0 && (mContent.mIsRtl ? isOutsideRightEdge : isOutsideLeftEdge)) {
             showScrollHint(SCROLL_LEFT, d);
@@ -1403,14 +1574,69 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         return mState != STATE_ANIMATING;
     }
 
-    private void prepareMxFolderPresentation() {
+    private void prepareMxFullscreen(BaseDragLayer<?> dragLayer) {
+        DeviceProfile profile = mActivityContext.getDeviceProfile();
+        mFullscreenLayout = new MxFullscreenFolderLayout(getContext(),
+                profile.getAbsoluteOpenFolderBounds(),
+                profile.getFolderProfile().getCellLayoutBorderSpacePx());
+        mContent.setPadding(0, 0, 0, 0);
+        mContent.setFullscreenLayout(mFullscreenLayout);
+
+        mPopupNameParams = (LinearLayout.LayoutParams) mFolderName.getLayoutParams();
+        mPopupFooterGravity = mFooter.getGravity();
+        mFooter.removeView(mFolderName);
+        addView(mFolderName, 0, new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        mFolderName.setVisibility(VISIBLE);
+        mFolderName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
+        mFolderName.setTextColor(Color.WHITE);
+        mFolderName.setHintTextColor(0xCCFFFFFF);
+        mFooter.setGravity(Gravity.CENTER);
+        mPageIndicator.setPaintColor(Color.WHITE);
+        setWindowInsetsAnimationCallback(null);
+
+        BaseDragLayer.LayoutParams lp = (BaseDragLayer.LayoutParams) getLayoutParams();
+        lp.x = 0;
+        lp.y = 0;
+        lp.width = dragLayer.getWidth();
+        lp.height = dragLayer.getHeight();
+
+        mFullscreenBackdrop = new MxFullscreenFolderBackdrop(getContext());
+        mFullscreenBackdrop.attach(dragLayer, this);
+    }
+
+    private void clearMxFullscreen() {
+        if (mFullscreenLayout == null) return;
+        mFullscreenBackdrop.detach();
+        mFullscreenBackdrop = null;
+        mFullscreenLayout = null;
+        setAlpha(1f);
+        mFolderName.setAlpha(1f);
+        mFooter.setAlpha(1f);
+        setScaleX(1f);
+        setScaleY(1f);
+        setTranslationX(0f);
+        setTranslationY(0f);
+        removeView(mFolderName);
+        mFooter.addView(mFolderName, 0, mPopupNameParams);
+        mPopupNameParams = null;
+        mFooter.setGravity(mPopupFooterGravity);
+        mFolderName.setTextSize(TypedValue.COMPLEX_UNIT_PX,
+                mActivityContext.getDeviceProfile().getFolderProfile().getLabelTextSizePx());
+        mFolderName.setTextColor(Themes.getAttrColor(getContext(), R.attr.folderTextColor));
+        mFolderName.setHintTextColor(Themes.getAttrColor(getContext(), R.attr.folderHintTextColor));
+        mPageIndicator.setPaintColor(Themes.getAttrColor(getContext(), R.attr.pageIndicatorDotColor));
+        setWindowInsetsAnimationCallback(mKeyboardInsetAnimationCallback);
+    }
+
+    private void prepareMxFolderPresentation(MxFolderOpenMode mode) {
         DeviceProfile profile = mActivityContext.getDeviceProfile();
         var folderProfile = profile.getFolderProfile();
         int sidePadding = folderProfile.getContentPaddingLeftRight();
         int topPadding = folderProfile.getContentPaddingTop();
         mContent.setPadding(sidePadding, topPadding, sidePadding, 0);
         mImmersiveSidePadding = 0;
-        if (MxFolderOpenMode.isImmersive(getContext())) {
+        if (mode == MxFolderOpenMode.IMMERSIVE) {
             mImmersiveSidePadding = MxImmersiveFolderBackdrop.extraSidePadding(getContext(),
                     getFolderWidth(), profile.getAbsoluteOpenFolderBounds().width());
             int paddedSide = sidePadding + mImmersiveSidePadding;
@@ -1502,6 +1728,21 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     }
 
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (mFullscreenLayout != null) {
+            int width = MeasureSpec.getSize(widthMeasureSpec);
+            int height = MeasureSpec.getSize(heightMeasureSpec);
+            int gridWidth = getContentAreaWidth();
+            int gridHeight = mContent.getDesiredHeight();
+            int gridWidthSpec = MeasureSpec.makeMeasureSpec(gridWidth, MeasureSpec.EXACTLY);
+            mContent.setFixedSize(gridWidth, gridHeight);
+            mContent.measure(gridWidthSpec, MeasureSpec.makeMeasureSpec(gridHeight, MeasureSpec.EXACTLY));
+            mFolderName.measure(gridWidthSpec, MeasureSpec.makeMeasureSpec(
+                    mFullscreenLayout.titleHeight, MeasureSpec.EXACTLY));
+            mFooter.measure(gridWidthSpec, MeasureSpec.makeMeasureSpec(
+                    mFullscreenLayout.indicatorHeight, MeasureSpec.EXACTLY));
+            setMeasuredDimension(width, height);
+            return;
+        }
         int contentWidth = getContentAreaWidth();
         int contentHeight = getContentAreaHeight();
 
@@ -1519,6 +1760,24 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         setMeasuredDimension(folderWidth, folderHeight);
     }
 
+    @Override
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        if (mFullscreenLayout == null) {
+            super.onLayout(changed, l, t, r, b);
+            return;
+        }
+        int width = mContent.getMeasuredWidth();
+        int totalHeight = mFolderName.getMeasuredHeight() + mContent.getMeasuredHeight()
+                + mFooter.getMeasuredHeight();
+        int left = mFullscreenLayout.area.centerX() - width / 2;
+        int top = mFullscreenLayout.area.centerY() - totalHeight / 2;
+        for (View view : new View[]{mFolderName, mContent, mFooter}) {
+            int bottom = top + view.getMeasuredHeight();
+            view.layout(left, top, left + width, bottom);
+            top = bottom;
+        }
+    }
+
     /**
      * If the Folder Title has less than 100dp of available width, we hide it. The reason we do this
      * calculation in onSizeChange is because this callback is called 1x when the folder is opened.
@@ -1530,6 +1789,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
+        if (mFullscreenLayout != null) return;
         int minTitleWidth = getResources().getDimensionPixelSize(R.dimen.folder_title_min_width);
         if (mFolderName.getMeasuredWidth() < minTitleWidth) {
             ((MarginLayoutParams) mFolderName.getLayoutParams()).setMarginEnd(0);
@@ -1900,6 +2160,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     @Override
     public void getHitRectRelativeToDragLayer(Rect outRect) {
         getHitRect(outRect);
+        if (mFullscreenLayout != null) {
+            outRect.set(getLeft() + mContent.getLeft(), getTop() + mContent.getTop(),
+                    getLeft() + mContent.getRight(), getTop() + mContent.getBottom());
+        }
         outRect.left -= mScrollAreaOffset;
         outRect.right += mScrollAreaOffset;
     }
@@ -2010,7 +2274,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                     return true;
                 }
                 return false;
-            } else if (!dl.isEventOverView(this, ev)
+            } else if ((mFullscreenLayout == null ? !dl.isEventOverView(this, ev)
+                    : !dl.isEventOverView(mContent, ev) && !dl.isEventOverView(mFolderName, ev)
+                            && !dl.isEventOverView(mFooter, ev))
                     && mLauncherDelegate.interceptOutsideTouch(ev, dl, this)) {
                 return true;
             }
@@ -2035,6 +2301,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
+        if (mFullscreenLayout != null) {
+            super.dispatchDraw(canvas);
+            return;
+        }
         if (mClipPath != null) {
             // clipPath is non-null while clip reveal animation is playing
             int count = canvas.save();
