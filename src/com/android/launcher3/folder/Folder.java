@@ -120,6 +120,7 @@ import com.android.launcher3.mx.folder.MxFolderOpenMode;
 import com.android.launcher3.mx.folder.MxFullscreenFolderBackdrop;
 import com.android.launcher3.mx.folder.MxFullscreenFolderLayout;
 import com.android.launcher3.mx.folder.MxImmersiveFolderBackdrop;
+import com.android.launcher3.mx.feedback.MxHapticFeedback;
 import com.android.launcher3.pageindicators.HorizontalPagerDotsWithArrowsView;
 import com.android.launcher3.pageindicators.PageIndicator;
 import com.android.launcher3.pageindicators.PaginationArrow;
@@ -861,6 +862,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         updateTextViewFocus();
 
         mIsOpen = true;
+        MxHapticFeedback.folderOpened(getContext());
 
         // Just verify that the folder hasn't already been added to the DragLayer.
         // There was a one-off crash where the folder had a parent already.
@@ -1143,6 +1145,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     @Override
     protected void handleClose(boolean animate) {
+        if (mIsOpen) {
+            MxHapticFeedback.folderClosed(getContext());
+        }
         if (mFullscreenOpenPreDraw != null) {
             mFullscreenOpenPreDraw.removeListener();
             mFullscreenOpenPreDraw = null;
@@ -1482,6 +1487,11 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     @Override
     public void onDropCompleted(final @Nullable View target, final DragObject d,
             final boolean success) {
+        if (!success) {
+            MxHapticFeedback.dropFailed(getContext());
+        } else {
+            MxHapticFeedback.iconPlaced(getContext());
+        }
         if (success) {
             if (getItemCount() <= 1) {
                 mDeleteFolderOnDropCompleted = true;

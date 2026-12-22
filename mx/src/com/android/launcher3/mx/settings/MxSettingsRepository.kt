@@ -26,6 +26,7 @@ import com.android.launcher3.mx.effects.MxPageEffect
 import com.android.launcher3.mx.effects.MxPageEffects
 import com.android.launcher3.mx.folder.MxFolderOpenMode
 import com.android.launcher3.mx.folder.MxFolderStyle
+import com.android.launcher3.mx.feedback.MxHapticFeedback
 import com.android.launcher3.mx.glass.MxGlass
 import com.android.launcher3.mx.glass.MxGlassStyle
 import com.android.launcher3.mx.grid.MxGridSettings
@@ -104,6 +105,10 @@ class MxSettingsRepository(private val context: Context) {
     var edgeBounce: Boolean
         get() = prefs.get(MxPageEffects.EDGE_BOUNCE)
         set(value) = prefs.put(MxPageEffects.EDGE_BOUNCE to value)
+
+    var hapticFeedbackEnabled: Boolean
+        get() = prefs.get(MxHapticFeedback.ENABLED)
+        set(value) = prefs.put(MxHapticFeedback.ENABLED to value)
 
     // Icon shape: ThemeManager owns regeneration and model rebinds for this preference.
 

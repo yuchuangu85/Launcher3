@@ -23,7 +23,6 @@ import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import android.content.res.Resources;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
-import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -33,6 +32,7 @@ import androidx.annotation.VisibleForTesting;
 import com.android.launcher3.DropTarget;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
+import com.android.launcher3.mx.feedback.MxHapticFeedback;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.widget.util.WidgetDragScaleUtils;
 
@@ -99,7 +99,7 @@ public class LauncherDragController extends DragController {
 
     @Override
     protected void onDragViewInitialized() {
-        mLauncher.getDragLayer().performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        MxHapticFeedback.dragStart(mLauncher);
         if (!isItemPinnable() || (!mIsInPreDrag && !mLauncher.isTouchInProgress()
                 && mOptions.simulatedDndStartPoint == null)) {
             // If it is an internal drag and the touch is already complete, cancel immediately

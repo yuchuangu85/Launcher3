@@ -52,6 +52,7 @@ import com.android.launcher3.keyboard.ViewGroupFocusHelper;
 import com.android.launcher3.model.data.AppPairInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
+import com.android.launcher3.mx.feedback.MxHapticFeedback;
 import com.android.launcher3.pageindicators.PageIndicator;
 import com.android.launcher3.touch.CustomTouchDelegate;
 import com.android.launcher3.touch.WorkspaceItemCustomActionsListener;
@@ -595,6 +596,14 @@ public class FolderPagedView extends PagedView<View> implements ClipPathView {
         // Ensure that adjacent pages have high resolution icons
         verifyVisibleHighResIcons(getCurrentPage() - 1);
         verifyVisibleHighResIcons(getCurrentPage() + 1);
+    }
+
+    @Override
+    protected void onPageEndTransition() {
+        super.onPageEndTransition();
+        if (mHapticTransitionWasTouchDriven && mHapticPageAtTransitionStart != getCurrentPage()) {
+            MxHapticFeedback.page(getContext());
+        }
     }
 
     int getTotalChildCount() {

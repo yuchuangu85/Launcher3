@@ -130,6 +130,8 @@ public abstract class PagedView<T extends View> extends ViewGroup {
     // We should always check pageScrollsInitialized() is true when using mPageScrolls.
     @Nullable protected int[] mPageScrolls = null;
     private boolean mIsBeingDragged;
+    protected int mHapticPageAtTransitionStart = INVALID_PAGE;
+    protected boolean mHapticTransitionWasTouchDriven;
 
     // The amount of movement to begin scrolling
     protected int mTouchSlop;
@@ -511,6 +513,8 @@ public abstract class PagedView<T extends View> extends ViewGroup {
     protected void pageBeginTransition() {
         if (!mIsPageInTransition) {
             mIsPageInTransition = true;
+            mHapticPageAtTransitionStart = mCurrentPage;
+            mHapticTransitionWasTouchDriven = mIsBeingDragged;
             onPageBeginTransition();
         }
     }
@@ -520,6 +524,8 @@ public abstract class PagedView<T extends View> extends ViewGroup {
                 && (!isShown() || (mEdgeGlowLeft.isFinished() && mEdgeGlowRight.isFinished()))) {
             mIsPageInTransition = false;
             onPageEndTransition();
+            mHapticPageAtTransitionStart = INVALID_PAGE;
+            mHapticTransitionWasTouchDriven = false;
         }
     }
 

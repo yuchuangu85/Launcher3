@@ -163,6 +163,9 @@ private fun MainSettings(
     // Re-read on resume: grid, notification access and search provider can change elsewhere.
     val grid = remember(resumeCount) { repo.currentGrid }
     val pageEffect = remember(resumeCount) { repo.pageEffect }
+    var hapticFeedbackEnabled by remember(resumeCount) {
+        mutableStateOf(repo.hapticFeedbackEnabled)
+    }
     val iconShape = MxIconShapes.resolve(repo.iconShapeKey)
     val iconSize = remember(resumeCount) { repo.iconSizePercent }
     val folderStyle = remember(resumeCount) { repo.folderStyle }
@@ -266,6 +269,17 @@ private fun MainSettings(
                                 },
                             )
                         }
+                    }
+                    entry {
+                        SwitchItem(
+                            title = stringResource(R.string.mx_haptic_feedback_title),
+                            summary = stringResource(R.string.mx_haptic_feedback_summary),
+                            checked = hapticFeedbackEnabled,
+                            onCheckedChange = {
+                                hapticFeedbackEnabled = it
+                                repo.hapticFeedbackEnabled = it
+                            },
+                        )
                     }
                     entry {
                         SwitchItem(

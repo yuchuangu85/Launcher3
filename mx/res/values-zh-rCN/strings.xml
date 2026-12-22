@@ -48,4 +48,6 @@
     <string name="mx_folder_open_mode_popup">弹窗</string>
     <string name="mx_folder_open_mode_immersive">沉浸式</string>
     <string name="mx_folder_open_mode_fullscreen">全屏</string>
+    <string name="mx_haptic_feedback_title">触感反馈</string>
+    <string name="mx_haptic_feedback_summary">翻页、拖拽、落位和文件夹动画时提供振动反馈</string>
 </resources>

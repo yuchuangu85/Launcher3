@@ -9,7 +9,6 @@
 - [ ] **天气动效**：桌面或壁纸上实时显示下雨、下雪、起雾，跟随当地天气变化（Pixel 有类似效果）。
   - 基础：`platform_frameworks_libs/frameworks_libs_systemui/weathereffects`，是 AOSP 用 AGSL shader 写的天气效果。
   - 注意：这个模块有自己的 `settings.gradle`，目前不在 Launcher3 构建的子项目中，接入前要先加进构建。AGSL 需要 Android 13 以上。
-- [ ] **多感官触感反馈**：翻页、拖拽、图标落位、文件夹开合时给出不同的振动，配合动画节奏。
   - 基础：子项目 `:msdllib`（Multi-Sensory Design Language）。
 - [ ] **壁纸景深缩放**：打开应用、进入抽屉、下拉通知时，壁纸同步缩放和模糊。
   - 基础：`quickstep/src/com/android/launcher3/statehandlers/DepthController.java` 已实现一部分，分析见 [DepthController分析报告.md](DepthController分析报告.md)。

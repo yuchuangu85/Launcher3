@@ -149,6 +149,7 @@ import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
 import com.android.launcher3.model.data.LauncherAppWidgetInfo;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
+import com.android.launcher3.mx.feedback.MxHapticFeedback;
 import com.android.launcher3.pageindicators.PageIndicator;
 import com.android.launcher3.popup.Poppable;
 import com.android.launcher3.popup.Popup;
@@ -1438,6 +1439,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     protected void onPageEndTransition() {
         super.onPageEndTransition();
+        if (mHapticTransitionWasTouchDriven && mHapticPageAtTransitionStart != getCurrentPage()) {
+            MxHapticFeedback.page(getContext());
+        }
         updateChildrenLayersEnabled();
 
         endPageTransitionTrace();
@@ -3753,6 +3757,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
      */
     public void onDropCompleted(final @Nullable View target, final DragObject d,
                                 final boolean success) {
+        if (!success) {
+            MxHapticFeedback.dropFailed(mLauncher);
+        } else {
+            // The drag landing animation starts from onDrop; this feedback marks its accepted end.
+            MxHapticFeedback.iconPlaced(mLauncher);
+        }
         if (success) {
             if (target != this && d.originalDragInfo != null) {
                 if (target instanceof SecondaryDropTarget

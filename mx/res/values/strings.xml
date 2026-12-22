@@ -52,4 +52,6 @@
     <string name="mx_folder_open_mode_popup" tools:ignore="MissingTranslation">Popup</string>
     <string name="mx_folder_open_mode_immersive" tools:ignore="MissingTranslation">Immersive</string>
     <string name="mx_folder_open_mode_fullscreen" tools:ignore="MissingTranslation">Fullscreen</string>
+    <string name="mx_haptic_feedback_title" tools:ignore="MissingTranslation">Haptic feedback</string>
+    <string name="mx_haptic_feedback_summary" tools:ignore="MissingTranslation">Vibrate for page turns, dragging, drops and folder animations</string>
 </resources>
