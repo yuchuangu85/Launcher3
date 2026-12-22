@@ -87,6 +87,7 @@ import com.android.launcher3.model.data.LauncherAppWidgetInfo;
 import com.android.launcher3.model.data.LoaderParams;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.model.tasks.BrowserIconMigratorFactory;
+import com.android.launcher3.mx.home.MxHomeOnlyMode;
 import com.android.launcher3.pm.InstallSessionHelper;
 import com.android.launcher3.pm.PackageInstallInfo;
 import com.android.launcher3.pm.UserCache;
@@ -425,6 +426,11 @@ public class LoaderTask implements Runnable {
             loadAllSurfacesOrdered(memoryLogger, restoreEventLogger);
 
             transaction.commit();
+            if (mParams.getLoadNonWorkspaceItems()
+                    && LauncherPrefs.isHomeOnlyModeEnabled(mContext)) {
+                MODEL_EXECUTOR.post(() ->
+                        mModel.enqueueModelUpdateTask(MxHomeOnlyMode.createSyncTask()));
+            }
             memoryLogger.clearLogs();
             if (mIsRestoreFromBackup) {
                 mPrefs.putSync(IS_FIRST_LOAD_AFTER_RESTORE.to(false));

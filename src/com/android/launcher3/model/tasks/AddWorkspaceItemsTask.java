@@ -19,6 +19,7 @@ import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICA
 import static com.android.launcher3.WorkspaceLayoutManager.FIRST_SCREEN_ID;
 import static com.android.launcher3.WorkspaceLayoutManager.TAG;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.os.UserHandle;
 
@@ -59,6 +60,7 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
 
     @NonNull
     private final WorkspaceItemSpaceFinder mItemSpaceFinder;
+    private final boolean mHomeOnlyMode;
 
     /**
      * @param itemList items to add on the workspace
@@ -66,8 +68,19 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
      */
     public AddWorkspaceItemsTask(@NonNull final List<Supplier<ItemInfo>> itemList,
             @NonNull final WorkspaceItemSpaceFinder itemSpaceFinder) {
+        this(itemList, itemSpaceFinder, false);
+    }
+
+    /**
+     * Creates a task that can place all regular launcher activities (including preinstalled and
+     * archived apps, deduplicated by component) on the Home screen for Home-only mode.
+     */
+    public AddWorkspaceItemsTask(@NonNull final List<Supplier<ItemInfo>> itemList,
+            @NonNull final WorkspaceItemSpaceFinder itemSpaceFinder,
+            boolean homeOnlyMode) {
         mItemList = itemList;
         mItemSpaceFinder = itemSpaceFinder;
+        mHomeOnlyMode = homeOnlyMode;
     }
 
 
@@ -96,20 +109,26 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
                     var targetPackage = item.getTargetPackage();
                     if (targetPackage == null) continue;
 
+                    var targetComponent = item.getTargetComponent();
                     var user = item.user;
                     // Short-circuit this logic if a similar icon exists somewhere on the workspace
-                    if (containsAppTarget(dataModel.itemsIdMap, targetPackage, user)
-                            || containsAppTarget(addedItemsFinal, targetPackage, user)) {
+                    if (containsAppTarget(dataModel.itemsIdMap, targetComponent, targetPackage, user)
+                            || containsAppTarget(addedItemsFinal, targetComponent, targetPackage,
+                            user)) {
                         continue;
                     }
 
-                    // b/139663018 Short-circuit this logic if the icon is a system app
-                    if (new ApplicationInfoWrapper(context, targetPackage, item.user).isSystem()) {
-                        continue;
-                    }
-
-                    if (item instanceof ItemInfoWithIcon iiwi && iiwi.isArchived()) {
-                        continue;
+                    // Normal auto-add keeps preinstalled and archived apps out. Home-only mode
+                    // explicitly places every regular launcher activity on the Home screen so
+                    // nothing becomes unreachable without the app drawer.
+                    if (!mHomeOnlyMode) {
+                        if (new ApplicationInfoWrapper(context, targetPackage, item.user)
+                                .isSystem()) {
+                            continue;
+                        }
+                        if (item instanceof ItemInfoWithIcon iiwi && iiwi.isArchived()) {
+                            continue;
+                        }
                     }
                 }
                 if (!(item instanceof WorkspaceItemInfo
@@ -140,9 +159,19 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
         }
     }
 
-    private boolean containsAppTarget(Iterable<ItemInfo> container, String pkg, UserHandle user) {
-        return StreamSupport.stream(container.spliterator(), false).anyMatch(i ->
-                i.itemType == ITEM_TYPE_APPLICATION
-                        && user.equals(i.user) && pkg.equals(i.getTargetPackage()));
+    private boolean containsAppTarget(Iterable<ItemInfo> container, ComponentName cn, String pkg,
+            UserHandle user) {
+        return StreamSupport.stream(container.spliterator(), false).anyMatch(i -> {
+            if (i.itemType != ITEM_TYPE_APPLICATION || !user.equals(i.user)) {
+                return false;
+            }
+            if (mHomeOnlyMode && cn != null) {
+                ComponentName existingCn = i.getTargetComponent();
+                if (existingCn != null) {
+                    return cn.equals(existingCn);
+                }
+            }
+            return pkg.equals(i.getTargetPackage());
+        });
     }
 }

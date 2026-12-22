@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ComposeView
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.Launcher
+import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherState
 import com.android.launcher3.Utilities
 import com.android.launcher3.allapps.edu.logging.AllAppsEduCui
@@ -107,7 +108,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     }
 
     override fun onGestureDetected() {
-        if (activityContext is Launcher) {
+        if (activityContext is Launcher && !LauncherPrefs.isHomeOnlyModeEnabled(context)) {
             activityContext.stateManager.goToState(LauncherState.ALL_APPS)
         }
         dismissalEvent = LAUNCHER_ALL_APPS_EDU_DISMISSED_BY_GESTURE
@@ -239,6 +240,9 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     companion object {
 
         fun show(activityContext: ActivityContext) {
+            if (LauncherPrefs.isHomeOnlyModeEnabled(activityContext.asContext())) {
+                return
+            }
             val view = AllAppsEduFloatingView(activityContext.asContext())
             val composeView =
                 ComposeView(activityContext.asContext()).apply {

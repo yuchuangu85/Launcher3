@@ -33,6 +33,7 @@ import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtilsKt;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.model.data.ItemInfo;
+import com.android.launcher3.mx.home.MxHomeOnlyMode;
 
 public class DeleteDropTarget extends ButtonDropTarget {
 
@@ -68,7 +69,8 @@ public class DeleteDropTarget extends ButtonDropTarget {
 
     @Override
     public int getSupportedAccessibilityAction(ItemInfo info, View view) {
-        if (UtilitiesKt.isPersistedModelItem(info)) {
+        if (UtilitiesKt.isPersistedModelItem(info)
+                && MxHomeOnlyMode.canRemoveFromWorkspace(getContext(), info)) {
             return LauncherAccessibilityDelegate.REMOVE;
         }
         return LauncherAccessibilityDelegate.INVALID;
@@ -76,7 +78,7 @@ public class DeleteDropTarget extends ButtonDropTarget {
 
     @Override
     protected boolean supportsDrop(ItemInfo info) {
-        return true;
+        return MxHomeOnlyMode.canRemoveFromWorkspace(getContext(), info);
     }
 
     /**

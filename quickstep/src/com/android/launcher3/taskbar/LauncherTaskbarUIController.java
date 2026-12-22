@@ -44,6 +44,7 @@ import com.android.app.animation.Interpolators;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Flags;
 import com.android.launcher3.LauncherInteractor;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.LauncherState;
 import com.android.launcher3.LauncherUiState;
 import com.android.launcher3.Utilities;
@@ -703,7 +704,10 @@ public class LauncherTaskbarUIController extends TaskbarUIController {
 
     @Override
     protected void toggleAllApps(boolean focusSearch) {
+        final boolean isHomeOnlyMode = mControllers != null
+                && LauncherPrefs.isHomeOnlyModeEnabled(mControllers.taskbarActivityContext);
         final boolean canToggleHomeAllApps = !Flags.allAppsSurface()
+                && !isHomeOnlyMode
                 && isLauncherResumed()
                 && !mTaskbarLauncherStateController.isInOverviewUi()
                 && isLauncherTopResumedActivity();

@@ -33,6 +33,7 @@ import android.os.UserHandle;
 import androidx.annotation.NonNull;
 
 import com.android.launcher3.LauncherModel.ModelUpdateTask;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.automation.AutomationRepository;
 import com.android.launcher3.icons.IconCache;
 import com.android.launcher3.logging.FileLog;
@@ -43,6 +44,7 @@ import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.LauncherAppWidgetInfo;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
+import com.android.launcher3.mx.home.MxHomeOnlyMode;
 import com.android.launcher3.pm.UserCache;
 import com.android.launcher3.shortcuts.ShortcutRequest;
 import com.android.launcher3.util.ApiWrapper;
@@ -227,6 +229,11 @@ public class PackageUpdatedTask implements ModelUpdateTask {
                 dataModel.widgetsModel.update(new PackageUserKey(packageName, mUser));
             }
             taskController.bindUpdatedWidgets(dataModel);
+        }
+
+        if (!mPackages.isEmpty() && LauncherPrefs.isHomeOnlyModeEnabled(context)) {
+            MxHomeOnlyMode.createSyncTask(mPackages, mUser)
+                    .execute(taskController, dataModel, appsList);
         }
     }
 }

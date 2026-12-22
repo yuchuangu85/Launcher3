@@ -43,6 +43,7 @@ import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Flags;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.anim.AnimatorPlaybackController;
@@ -283,6 +284,9 @@ public class AllAppsEduView extends AbstractFloatingView {
      * Shows the All Apps education view and plays the animation.
      */
     public static void show(Launcher launcher) {
+        if (LauncherPrefs.isHomeOnlyModeEnabled(launcher)) {
+            return;
+        }
         final DragLayer dragLayer = launcher.getDragLayer();
         AllAppsEduView view = (AllAppsEduView) launcher.getLayoutInflater().inflate(
                 R.layout.all_apps_edu_view, dragLayer, false);

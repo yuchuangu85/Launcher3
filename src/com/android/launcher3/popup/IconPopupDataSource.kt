@@ -28,6 +28,7 @@ import androidx.annotation.VisibleForTesting
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.Flags.allAppsSurface
 import com.android.launcher3.LauncherAnimUtils
+import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
@@ -46,6 +47,7 @@ import com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_NOT_PINNABLE
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.model.repository.AppsListRepository
 import com.android.launcher3.model.repository.HomeScreenRepository
+import com.android.launcher3.mx.home.MxHomeOnlyMode
 import com.android.launcher3.pm.UserCache
 import com.android.launcher3.util.ApiWrapper
 import com.android.launcher3.util.PackageManagerHelper
@@ -98,9 +100,10 @@ constructor(
 
         // Remove
         if (
-            itemInfo.container == CONTAINER_DESKTOP ||
+            (itemInfo.container == CONTAINER_DESKTOP ||
                 itemInfo.container == CONTAINER_HOTSEAT ||
-                itemInfo.container >= 0
+                itemInfo.container >= 0) &&
+                MxHomeOnlyMode.canRemoveFromWorkspace(context, itemInfo)
         ) {
             add(PopupDataSource.removeDataSource)
         }
@@ -165,7 +168,12 @@ constructor(
 
     @VisibleForTesting
     fun getUnInstallTarget(itemInfo: ItemInfo): PopupData? {
-        if (itemInfo.container != CONTAINER_ALL_APPS) return null
+        val allowWorkspaceUninstall =
+            LauncherPrefs.isHomeOnlyModeEnabled(context) &&
+                (itemInfo.container == CONTAINER_DESKTOP ||
+                    itemInfo.container == CONTAINER_HOTSEAT ||
+                    itemInfo.container >= 0)
+        if (itemInfo.container != CONTAINER_ALL_APPS && !allowWorkspaceUninstall) return null
         if (userCache.isUninstallDisabled(itemInfo.user)) return null
         val cn = SecondaryDropTarget.getUninstallTarget(context, itemInfo) ?: return null
         val isPrivate = userCache.getUserInfo(itemInfo.user).isPrivate

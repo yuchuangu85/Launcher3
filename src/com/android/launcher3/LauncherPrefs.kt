@@ -251,6 +251,14 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
 
         @JvmStatic fun get(context: Context): LauncherPrefs = INSTANCE.get(context)
 
+        /** Whether regular apps are placed on Home instead of shown in All Apps. */
+        @JvmField
+        val HOME_ONLY_MODE = backedUpItem("pref_home_only_mode", false)
+
+        @JvmStatic
+        fun isHomeOnlyModeEnabled(context: Context): Boolean =
+            get(context).get(HOME_ONLY_MODE)
+
         const val TASKBAR_PINNING_IN_TOUCH_FIRST_MODE_KEY = "TASKBAR_PINNING_KEY"
         const val TASKBAR_PINNING_DESKTOP_MODE_KEY = "TASKBAR_PINNING_DESKTOP_MODE_KEY"
         const val TASKBAR_PINNING_IN_DESKTOP_FIRST_FULLSCREEN_MODE_KEY =

@@ -28,7 +28,9 @@ import com.android.launcher3.Flags
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.InvariantDeviceProfile.OnIDPChangeListener
 import com.android.launcher3.LauncherModel
+import com.android.launcher3.LauncherPrefChangeListener
 import com.android.launcher3.LauncherPrefs
+import com.android.launcher3.LauncherPrefs.Companion.HOME_ONLY_MODE
 import com.android.launcher3.Utilities
 import com.android.launcher3.automation.AutomationRepository
 import com.android.launcher3.dagger.ApplicationContext
@@ -45,6 +47,7 @@ import com.android.launcher3.model.tasks.PackageUpdatedTask
 import com.android.launcher3.model.tasks.ShortcutsChangedTask
 import com.android.launcher3.model.tasks.UserAvailabilityChangedTask
 import com.android.launcher3.model.tasks.UserLockStateChangedTask
+import com.android.launcher3.mx.home.MxHomeOnlyMode
 import com.android.launcher3.notification.NotificationListener
 import com.android.launcher3.pm.InstallSessionHelper
 import com.android.launcher3.pm.UserCache
@@ -174,6 +177,15 @@ constructor(
                 model.enqueueModelUpdateTask(homeScreenFilesUpdateTask.create(it))
             }
         )
+
+        // Populate Home screen immediately when Home-only mode is turned on.
+        val homeOnlyListener = LauncherPrefChangeListener {
+            if (prefs.get(HOME_ONLY_MODE)) {
+                model.enqueueModelUpdateTask(MxHomeOnlyMode.createSyncTask())
+            }
+        }
+        prefs.addListener(homeOnlyListener, HOME_ONLY_MODE)
+        lifeCycle.addCloseable { prefs.removeListener(homeOnlyListener, HOME_ONLY_MODE) }
     }
 
     fun initializeDisplayEvents(model: LauncherModel) {

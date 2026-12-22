@@ -115,6 +115,7 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
     private int mNumAppsPerRowAllApps;
     private int mNumAppRowsInAdapter;
     private Predicate<ItemInfo> mItemFilter;
+    private boolean mPrivateSpaceOnly;
 
     public AlphabeticalAppsList(ActivityContext activityContext, @Nullable AllAppsStore appsStore,
             WorkProfileManager workProfileManager, PrivateProfileManager privateProfileManager) {
@@ -144,6 +145,18 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
     /** Set the number of apps per row when device profile changes. */
     public void setNumAppsPerRowAllApps(int numAppsPerRow) {
         mNumAppsPerRowAllApps = numAppsPerRow;
+    }
+
+    /** Restricts the adapter to only render the Private Space section. */
+    public boolean setPrivateSpaceOnly(boolean privateSpaceOnly) {
+        if (mPrivateSpaceOnly == privateSpaceOnly) {
+            return false;
+        }
+        mPrivateSpaceOnly = privateSpaceOnly;
+        if (!hasSearchResults()) {
+            updateAdapterItems();
+        }
+        return true;
     }
 
     public void updateItemFilter(Predicate<ItemInfo> itemFilter) {
@@ -317,6 +330,10 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
         // ordered set of sections
         if (hasSearchResults()) {
             mAdapterItems.addAll(mSearchResults);
+        } else if (mPrivateSpaceOnly) {
+            if (Flags.enablePrivateSpace()) {
+                addPrivateSpaceItems(0);
+            }
         } else {
             int position = 0;
             boolean addApps = true;

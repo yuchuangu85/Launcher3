@@ -96,6 +96,12 @@ class MxSettingsRepository(private val context: Context) {
         return R.string.mx_grid_applied
     }
 
+    // App placement
+
+    var homeOnlyMode: Boolean
+        get() = prefs.get(LauncherPrefs.HOME_ONLY_MODE)
+        set(value) = prefs.put(LauncherPrefs.HOME_ONLY_MODE to value)
+
     // Page transition
 
     var pageEffect: MxPageEffect

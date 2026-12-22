@@ -27,6 +27,7 @@ import android.view.Menu;
 
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.accessibility.BaseAccessibilityDelegate;
@@ -80,7 +81,8 @@ public class KeyboardShortcutsDelegate {
         if (event.hasModifiers(KeyEvent.META_CTRL_ON)) {
             switch (keyCode) {
                 case KeyEvent.KEYCODE_A:
-                    if (mLauncher.isInState(NORMAL)) {
+                    if (mLauncher.isInState(NORMAL)
+                            && !LauncherPrefs.isHomeOnlyModeEnabled(mLauncher)) {
                         mLauncher.getStateManager().goToState(ALL_APPS);
                         return true;
                     }

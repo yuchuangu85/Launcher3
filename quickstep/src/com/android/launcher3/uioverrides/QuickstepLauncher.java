@@ -151,6 +151,7 @@ import com.android.launcher3.logging.StatsLogManager.StatsLogger;
 import com.android.launcher3.model.WellbeingModel;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
+import com.android.launcher3.mx.home.MxHomeOnlyMode;
 import com.android.launcher3.model.data.PredictedContainerInfo;
 import com.android.launcher3.organizer.ui.view.OrganizerActivity;
 import com.android.launcher3.popup.SystemShortcut;
@@ -567,7 +568,9 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 && (info.runtimeStatusFlags & FLAG_NOT_PINNABLE) == 0;
         if (container == CONTAINER_HOTSEAT || container == CONTAINER_DESKTOP
                 || /* Folder */ container > 0) {
-            shortcuts.add(REMOVE);
+            if (MxHomeOnlyMode.canRemoveFromWorkspace(this, itemInfo)) {
+                shortcuts.add(REMOVE);
+            }
         } else if (isPinnable && (container == CONTAINER_ALL_APPS
                 || container == CONTAINER_ALL_APPS_PREDICTION)) {
             shortcuts.add(ADD_TO_HOME_SCREEN);

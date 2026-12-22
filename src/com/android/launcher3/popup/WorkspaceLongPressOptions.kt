@@ -87,7 +87,8 @@ object WorkspaceLongPressOptions {
             addWallpaperOption()
             addWidgetsOption(ctx)
             addEditHomeScreenOption()
-            addAllAppsOption()
+            addAllAppsOption(ctx)
+            addPrivateSpaceOption(ctx)
             addFolderCreationOption()
             addHomeOrganizerOption()
             addSettingsOption()
@@ -173,7 +174,8 @@ object WorkspaceLongPressOptions {
         }
     }
 
-    private fun MutableList<PopupData>.addAllAppsOption() {
+    private fun MutableList<PopupData>.addAllAppsOption(ctx: Context) {
+        if (LauncherPrefs.isHomeOnlyModeEnabled(ctx)) return
         add(
             PopupData(
                 R.drawable.ic_apps,
@@ -185,6 +187,21 @@ object WorkspaceLongPressOptions {
                     activityComponent.keyboardStateManager.launchedFromA11y = true
                     stateManager.goToState(LauncherState.ALL_APPS)
                 }
+            }
+        )
+    }
+
+    private fun MutableList<PopupData>.addPrivateSpaceOption(ctx: Context) {
+        val launcher = ActivityContext.lookupContextNoThrow<Launcher>(ctx) ?: return
+        if (!launcher.canOpenPrivateSpaceEntry()) return
+        add(
+            PopupData(
+                R.drawable.ic_lock,
+                R.string.private_space_label,
+                SYSTEM_SHORTCUT,
+                IGNORE,
+            ) { ac, _, _ ->
+                ActivityContext.lookupContextNoThrow<Launcher>(ac.asContext())?.openPrivateSpace()
             }
         )
     }

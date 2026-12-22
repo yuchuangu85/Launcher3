@@ -176,6 +176,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     private View mBottomSheetHandleArea;
     private boolean mHasWorkApps;
     private boolean mHasPrivateApps;
+    private boolean mLastPrivateSpaceOnlyMode;
     private float[] mBottomSheetCornerRadii;
     private ScrimView mScrimView;
     private int mHeaderColor;
@@ -651,11 +652,15 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         }
         updateSearchResultsVisibility();
 
+        boolean privateOnly = isPrivateSpaceOnlyMode();
+        mAH.get(AdapterHolder.MAIN).mAppsList.setPrivateSpaceOnly(privateOnly);
         boolean showTabs = shouldShowTabs();
-        if (showTabs == mUsingTabs && !force) {
+        boolean modeChanged = mLastPrivateSpaceOnlyMode != privateOnly;
+        if (showTabs == mUsingTabs && !modeChanged && !force) {
             Log.d(TAG, "rebindAdapters: Not needed.");
             return;
         }
+        mLastPrivateSpaceOnlyMode = privateOnly;
 
         // replaceAppsRVcontainer() needs to use both mUsingTabs value to remove the old view AND
         // showTabs value to create new view. Hence the mUsingTabs new value assignment MUST happen
@@ -816,10 +821,53 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         updateSearchResultsVisibility();
     }
 
+    /**
+     * Returns whether this container should only show the Private Space section instead of the
+     * full app drawer. Overridden by Launcher when Home-only mode is enabled.
+     */
+    public boolean isPrivateSpaceOnlyMode() {
+        return false;
+    }
+
+    /** Returns whether the current app store contains any Private Space apps. */
+    public boolean hasPrivateApps() {
+        return mHasPrivateApps;
+    }
+
+    /** Synchronizes adapter contents and chrome with {@link #isPrivateSpaceOnlyMode()}. */
+    public void syncPrivateSpaceOnlyMode() {
+        boolean privateOnly = isPrivateSpaceOnlyMode();
+        mAH.get(AdapterHolder.MAIN).mAppsList.setPrivateSpaceOnly(privateOnly);
+        if (privateOnly && isSearching()) {
+            mSearchUiManager.resetSearch();
+        }
+        if (mLastPrivateSpaceOnlyMode != privateOnly) {
+            rebindAdapters(true);
+        } else {
+            updatePrivateSpaceOnlyChrome(privateOnly);
+        }
+    }
+
+    private void updatePrivateSpaceOnlyChrome(boolean privateOnly) {
+        if (mSearchContainer != null) {
+            mSearchContainer.setVisibility(privateOnly ? GONE : VISIBLE);
+        }
+        if (mFastScroller != null) {
+            mFastScroller.setVisibility(privateOnly ? GONE : (isSearching() ? INVISIBLE : VISIBLE));
+        }
+        if (mHeader != null && privateOnly) {
+            mHeader.setVisibility(GONE);
+        }
+    }
+
+    /** Called when Private Space becomes hidden while displayed in Private-Space-only mode. */
+    protected void onPrivateSpaceHiddenInPrivateOnlyMode() {}
+
     void setupHeader() {
         mAdditionalHeaderRows.forEach(row -> mHeader.onPluginDisconnected(row));
 
-        mHeader.setVisibility(View.VISIBLE);
+        boolean privateOnly = isPrivateSpaceOnlyMode();
+        mHeader.setVisibility(privateOnly ? View.GONE : View.VISIBLE);
         boolean tabsHidden = !mUsingTabs;
         mHeader.setup(
                 mAH.get(AdapterHolder.MAIN).mRecyclerView,
@@ -828,7 +876,9 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                 getCurrentPage(),
                 tabsHidden);
 
-        int padding = mHeader.getMaxTranslation();
+        int padding = privateOnly
+                ? getResources().getDimensionPixelSize(R.dimen.all_apps_header_top_padding)
+                : mHeader.getMaxTranslation();
         mAH.forEach(adapterHolder -> {
             adapterHolder.mPadding.top = padding;
             adapterHolder.applyPadding();
@@ -836,7 +886,10 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                 adapterHolder.mRecyclerView.scrollToTop();
             }
         });
-        mAdditionalHeaderRows.forEach(row -> mHeader.onPluginConnected(row, mActivityContext));
+        if (!privateOnly) {
+            mAdditionalHeaderRows.forEach(row -> mHeader.onPluginConnected(row, mActivityContext));
+        }
+        updatePrivateSpaceOnlyChrome(privateOnly);
 
         removeCustomRules(mHeader);
         if (isSearchBarFloating() || isAllAppsFloatingSearchBarEnabled()) {
@@ -1113,6 +1166,8 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     public void onAppsUpdated() {
         Log.d(TAG, "onAppsUpdated; number of apps: " + mAllAppsStore.getApps().length);
         initProfileStatus();
+        boolean privateOnly = isPrivateSpaceOnlyMode();
+        mAH.get(AdapterHolder.MAIN).mAppsList.setPrivateSpaceOnly(privateOnly);
         if (!isSearching()) {
             rebindAdapters();
         }
@@ -1121,6 +1176,11 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         }
         if (mHasPrivateApps) {
             mPrivateProfileManager.reset();
+        }
+        if (privateOnly && (mPrivateProfileManager == null
+                || !mHasPrivateApps
+                || mPrivateProfileManager.isPrivateSpaceHidden())) {
+            onPrivateSpaceHiddenInPrivateOnlyMode();
         }
 
         mActivityContext.getStatsLogManager().logger()
@@ -1317,7 +1377,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         } else {
             getSearchRecyclerView().setVisibility(GONE);
             getAppsRecyclerViewContainer().setVisibility(VISIBLE);
-            mHeader.setVisibility(VISIBLE);
+            mHeader.setVisibility(isPrivateSpaceOnlyMode() ? GONE : VISIBLE);
         }
         if (mHeader.isSetUp()) {
             mHeader.setActiveRV(getCurrentPage());
@@ -1391,7 +1451,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
      * Returns true if the container has work apps.
      */
     public boolean shouldShowTabs() {
-        return mHasWorkApps;
+        return !isPrivateSpaceOnlyMode() && mHasWorkApps;
     }
 
     // Used by tests only

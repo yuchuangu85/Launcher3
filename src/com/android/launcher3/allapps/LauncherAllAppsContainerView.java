@@ -20,6 +20,7 @@ import android.util.AttributeSet;
 import android.view.WindowInsets;
 
 import com.android.launcher3.Launcher;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.LauncherState;
 import com.android.launcher3.statemanager.StateManager;
 
@@ -48,6 +49,18 @@ public class LauncherAllAppsContainerView extends ActivityAllAppsContainerView<L
     @Override
     public boolean isInAllApps() {
         return mActivityContext.getStateManager().isInStableState(LauncherState.ALL_APPS);
+    }
+
+    @Override
+    public boolean isPrivateSpaceOnlyMode() {
+        return LauncherPrefs.isHomeOnlyModeEnabled(mActivityContext);
+    }
+
+    @Override
+    protected void onPrivateSpaceHiddenInPrivateOnlyMode() {
+        if (mActivityContext.isInState(LauncherState.ALL_APPS)) {
+            mActivityContext.getStateManager().goToState(LauncherState.NORMAL, true);
+        }
     }
 
     @Override

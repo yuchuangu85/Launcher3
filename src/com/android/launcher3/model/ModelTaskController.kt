@@ -41,6 +41,7 @@ constructor(
     val allAppsList: AllAppsList,
     val model: LauncherModel,
     val modelWriterFactory: ModelWriterFactory,
+    val workspaceItemSpaceFinder: WorkspaceItemSpaceFinder,
 ) {
 
     private val uiExecutor = MAIN_EXECUTOR

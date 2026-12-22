@@ -29,6 +29,7 @@ import androidx.annotation.WorkerThread;
 
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.LauncherModel;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.UndoDeleteController;
 import com.android.launcher3.dagger.ApplicationContext;
 import com.android.launcher3.dagger.LauncherAppSingleton;
@@ -151,7 +152,10 @@ public class ItemInstallQueue {
                 mItems.clear();
                 mStorage.getFile(mContext).delete();
                 mModelProvider.get().enqueueModelUpdateTask(
-                        new AddWorkspaceItemsTask(itemSuppliers, mSpaceFinderProvider.get()));
+                        new AddWorkspaceItemsTask(
+                                itemSuppliers,
+                                mSpaceFinderProvider.get(),
+                                LauncherPrefs.isHomeOnlyModeEnabled(mContext)));
             });
         });
     }

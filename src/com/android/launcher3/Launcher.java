@@ -190,6 +190,7 @@ import com.android.launcher3.model.data.ItemInfoWithIcon;
 import com.android.launcher3.model.data.LauncherAppWidgetInfo;
 import com.android.launcher3.model.data.PredictedContainerInfo;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
+import com.android.launcher3.mx.home.MxHomeOnlyMode;
 import com.android.launcher3.pm.PinRequestHelper;
 import com.android.launcher3.popup.LauncherDeepShortcutDragHandler;
 import com.android.launcher3.popup.LauncherPopupItemDragHandler;
@@ -1001,6 +1002,7 @@ public class Launcher extends StatefulActivity<LauncherState>
 
         // Refresh shortcuts if the permission changed.
         mModel.validateModelDataOnResume();
+        syncHomeOnlyModeUi();
 
         DiscoveryBounce.showForHomeIfNeeded(this);
 
@@ -1131,6 +1133,37 @@ public class Launcher extends StatefulActivity<LauncherState>
             mAllAppsSessionLogId = null;
         }
         setTitle(state);
+    }
+
+    private void syncHomeOnlyModeUi() {
+        if (mAppsView != null) {
+            mAppsView.syncPrivateSpaceOnlyMode();
+        }
+        if (LauncherPrefs.isHomeOnlyModeEnabled(this)
+                && isInState(ALL_APPS)
+                && !canOpenPrivateSpaceEntry()) {
+            getStateManager().goToState(LauncherState.NORMAL, false);
+        }
+    }
+
+    /** Returns whether the standalone Private Space entry should be shown in Home-only mode. */
+    public boolean canOpenPrivateSpaceEntry() {
+        return Flags.enablePrivateSpace()
+                && LauncherPrefs.isHomeOnlyModeEnabled(this)
+                && mAppsView != null
+                && mAppsView.hasPrivateApps()
+                && mAppsView.getPrivateProfileManager() != null
+                && !mAppsView.getPrivateProfileManager().isPrivateSpaceHidden();
+    }
+
+    /** Opens the Private-Space-only sheet when Home-only mode is enabled. */
+    public void openPrivateSpace() {
+        if (!canOpenPrivateSpaceEntry()) {
+            return;
+        }
+        mAppsView.syncPrivateSpaceOnlyMode();
+        AbstractFloatingView.closeAllOpenViews(this);
+        getStateManager().goToState(ALL_APPS, true /* animated */);
     }
 
     protected void setTitle(@NonNull LauncherState state) {
@@ -1550,6 +1583,12 @@ public class Launcher extends StatefulActivity<LauncherState>
     }
 
     private void toggleAllApps(boolean alreadyOnHome, boolean focusSearch) {
+        if (LauncherPrefs.isHomeOnlyModeEnabled(this)) {
+            if (isInState(ALL_APPS)) {
+                getStateManager().goToState(NORMAL, alreadyOnHome);
+            }
+            return;
+        }
         if (getStateManager().isInStableState(ALL_APPS)) {
             getStateManager().goToState(NORMAL, alreadyOnHome);
         } else {
@@ -1578,6 +1617,9 @@ public class Launcher extends StatefulActivity<LauncherState>
     }
 
     private void showAllAppsWithSelectedTabFromIntent(boolean alreadyOnHome, int tab) {
+        if (LauncherPrefs.isHomeOnlyModeEnabled(this)) {
+            return;
+        }
         AbstractFloatingView.closeAllOpenViews(this);
         getStateManager().goToState(ALL_APPS, alreadyOnHome);
         if (mAppsView.isSearching()) {
@@ -2831,7 +2873,10 @@ public class Launcher extends StatefulActivity<LauncherState>
     public Stream<SystemShortcut.Factory> getSupportedShortcuts(ItemInfo itemInfo) {
         int container = itemInfo.container;
         if (container == CONTAINER_DESKTOP || container == CONTAINER_HOTSEAT) {
-            return Stream.of(APP_INFO, WIDGETS, INSTALL, REMOVE);
+            if (MxHomeOnlyMode.canRemoveFromWorkspace(this, itemInfo)) {
+                return Stream.of(APP_INFO, WIDGETS, INSTALL, REMOVE);
+            }
+            return Stream.of(APP_INFO, WIDGETS, INSTALL);
         } else if (container == CONTAINER_ALL_APPS || container == CONTAINER_ALL_APPS_PREDICTION) {
             // TODO(b/444744861): Update private space apps to have its own container.
             boolean isPinnable = itemInfo instanceof ItemInfoWithIcon info

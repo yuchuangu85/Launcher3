@@ -174,6 +174,7 @@ private fun MainSettings(
     val dotsState = remember(resumeCount) { repo.notificationDotsState() }
     val searchProviderIntent = remember(resumeCount) { repo.searchProviderIntent() }
     val searchProviderLabel = remember(resumeCount) { repo.searchProviderLabel() }
+    var homeOnlyMode by remember(resumeCount) { mutableStateOf(repo.homeOnlyMode) }
     var addNewApps by remember(resumeCount) { mutableStateOf(repo.addNewAppsToHome) }
     var showSearchBar by remember(resumeCount) { mutableStateOf(repo.showSearchBar) }
     val canCustomizeSearch = remember(resumeCount, showSearchBar) { repo.canCustomizeSearchBar() }
@@ -197,6 +198,15 @@ private fun MainSettings(
                                 onClick = onOpenGrid,
                             )
                         }
+                    }
+                    entry {
+                        HomeOnlyModeCard(
+                            checked = homeOnlyMode,
+                            onCheckedChange = {
+                                homeOnlyMode = it
+                                repo.homeOnlyMode = it
+                            },
+                        )
                     }
                     entry {
                         SettingsItem(
@@ -281,16 +291,18 @@ private fun MainSettings(
                             },
                         )
                     }
-                    entry {
-                        SwitchItem(
-                            title = stringResource(R.string.auto_add_shortcuts_label),
-                            summary = stringResource(R.string.auto_add_shortcuts_description),
-                            checked = addNewApps,
-                            onCheckedChange = {
-                                addNewApps = it
-                                repo.addNewAppsToHome = it
-                            },
-                        )
+                    if (!homeOnlyMode) {
+                        entry {
+                            SwitchItem(
+                                title = stringResource(R.string.auto_add_shortcuts_label),
+                                summary = stringResource(R.string.auto_add_shortcuts_description),
+                                checked = addNewApps,
+                                onCheckedChange = {
+                                    addNewApps = it
+                                    repo.addNewAppsToHome = it
+                                },
+                            )
+                        }
                     }
                 }
             }

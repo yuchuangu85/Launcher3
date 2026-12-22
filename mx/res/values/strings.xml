@@ -4,6 +4,12 @@
     <string name="mx_navigate_up">Navigate up</string>
     <string name="mx_settings_section_layout">Layout</string>
     <string name="mx_settings_section_general">General</string>
+    <string name="mx_home_only_mode_title">Home-only mode</string>
+    <string name="mx_home_only_mode_summary">Regular apps fill your Home pages. Private space stays separate and can be opened by long-pressing the Home screen. Turn this off to reopen the app drawer and keep your Home icons.</string>
+    <string name="mx_home_only_mode_drawer_label">App drawer</string>
+    <string name="mx_home_only_mode_drawer_description">Home pages with a separate app drawer</string>
+    <string name="mx_home_only_mode_home_label">Home only</string>
+    <string name="mx_home_only_mode_home_description">Regular apps arranged across Home pages</string>
     <string name="mx_grid_title">Home screen grid</string>
     <!-- %1$d is the number of columns, %2$d the number of rows. -->
     <string name="mx_grid_summary"><xliff:g id="columns" example="5">%1$d</xliff:g> columns × <xliff:g id="rows" example="6">%2$d</xliff:g> rows</string>
