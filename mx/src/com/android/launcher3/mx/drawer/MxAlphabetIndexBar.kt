@@ -3,16 +3,16 @@ package com.android.launcher3.mx.drawer
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Rect
 import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import androidx.core.content.ContextCompat
 import com.android.launcher3.R
 import com.android.launcher3.mx.feedback.MxHapticFeedback
-import kotlin.math.max
+import kotlin.math.abs
 import kotlin.math.min
 
 /**
@@ -32,10 +32,10 @@ class MxAlphabetIndexBar @JvmOverloads constructor(
     }
 
     private val density = resources.displayMetrics.density
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val maxSlotHeightPx = 20f * density
     private val minTextSizePx = 9f * density
     private val maxTextSizePx = 11.5f * density
-    private val maxExclusionHeightPx = (196f * density).toInt()
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -49,12 +49,13 @@ class MxAlphabetIndexBar @JvmOverloads constructor(
     private val inactiveTextColor =
         ContextCompat.getColor(context, R.color.materialColorOnSurfaceVariant)
 
-    private val exclusionRect = Rect()
-    private val exclusionRects = listOf(exclusionRect)
-
     private var sections: List<MxIndexEntry> = emptyList()
     private var activeIndex: Int = -1
     private var isScrubbing: Boolean = false
+    private var isPendingTap: Boolean = false
+    private var gestureRejected: Boolean = false
+    private var downX: Float = 0f
+    private var downY: Float = 0f
     private var lastScrubbedIndex: Int = -1
     private var stackTop: Float = 0f
     private var slotHeight: Float = 0f
@@ -110,16 +111,9 @@ class MxAlphabetIndexBar @JvmOverloads constructor(
     }
 
     private fun updateGestureExclusion() {
-        if (width <= 0 || height <= 0 || sections.isEmpty()) {
-            systemGestureExclusionRects = emptyList()
-            return
-        }
-        val stackHeight = (slotHeight * sections.size).toInt().coerceAtMost(maxExclusionHeightPx)
-        val centerY = (stackTop + slotHeight * sections.size / 2f).toInt()
-        val top = (centerY - stackHeight / 2).coerceAtLeast(0)
-        val bottom = (top + stackHeight).coerceAtMost(height)
-        exclusionRect.set(0, top, width, bottom)
-        systemGestureExclusionRects = exclusionRects
+        // Keep the right-edge system Back gesture region unobstructed; horizontal inward swipes
+        // are also filtered in onTouchEvent before selecting any letter.
+        systemGestureExclusionRects = emptyList()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -157,26 +151,70 @@ class MxAlphabetIndexBar @JvmOverloads constructor(
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                isScrubbing = true
+                isPendingTap = true
+                isScrubbing = false
+                gestureRejected = false
                 lastScrubbedIndex = -1
+                downX = event.x
+                downY = event.y
                 parent?.requestDisallowInterceptTouchEvent(true)
-                handleScrub(event.y)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
+                if (gestureRejected) {
+                    return false
+                }
+                if (!isScrubbing && isPendingTap) {
+                    val dx = abs(event.x - downX)
+                    val dy = abs(event.y - downY)
+                    // Treat horizontal inward swipes as a system back gesture rather than a letter tap.
+                    if (dx > touchSlop && dx > dy) {
+                        gestureRejected = true
+                        isPendingTap = false
+                        parent?.requestDisallowInterceptTouchEvent(false)
+                        return false
+                    }
+                    if (dy > touchSlop) {
+                        isPendingTap = false
+                        isScrubbing = true
+                        handleScrub(event.y)
+                    }
+                    return true
+                }
                 if (isScrubbing) {
                     handleScrub(event.y)
                     return true
                 }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (isScrubbing) {
-                    isScrubbing = false
-                    lastScrubbedIndex = -1
-                    parent?.requestDisallowInterceptTouchEvent(false)
+            MotionEvent.ACTION_UP -> {
+                val wasPendingTap = isPendingTap && !gestureRejected
+                val wasScrubbing = isScrubbing
+                isPendingTap = false
+                isScrubbing = false
+                gestureRejected = false
+                lastScrubbedIndex = -1
+                parent?.requestDisallowInterceptTouchEvent(false)
+                if (wasPendingTap) {
+                    handleScrub(downY)
                     listener?.onScrubFinished()
                     return true
                 }
+                if (wasScrubbing) {
+                    listener?.onScrubFinished()
+                    return true
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                val wasScrubbing = isScrubbing
+                isPendingTap = false
+                isScrubbing = false
+                gestureRejected = false
+                lastScrubbedIndex = -1
+                parent?.requestDisallowInterceptTouchEvent(false)
+                if (wasScrubbing) {
+                    listener?.onScrubFinished()
+                }
+                return true
             }
         }
         return super.onTouchEvent(event)
