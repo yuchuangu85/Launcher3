@@ -150,6 +150,7 @@ import com.android.launcher3.model.data.ItemInfoWithIcon;
 import com.android.launcher3.model.data.LauncherAppWidgetInfo;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.mx.feedback.MxHapticFeedback;
+import com.android.launcher3.mx.home.MxHomeOnlyMode;
 import com.android.launcher3.pageindicators.PageIndicator;
 import com.android.launcher3.popup.Poppable;
 import com.android.launcher3.popup.Popup;
@@ -3961,7 +3962,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 ItemInfo info = (ItemInfo) child.getTag();
 
                 if (matcher.test(info)) {
-                    if (animateRemoval && info instanceof WorkspaceItemInfo) {
+                    if (animateRemoval && info instanceof WorkspaceItemInfo
+                            && !MxHomeOnlyMode.consumeSuppressDissolve(info.id)) {
                         MxIconDissolve.onWorkspaceRemoval(mLauncher, child, true);
                     }
                     layout.removeViewInLayout(child);

@@ -24,6 +24,7 @@ import android.content.Context;
 import android.os.UserHandle;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import com.android.launcher3.LauncherModel.ModelUpdateTask;
 import com.android.launcher3.logging.FileLog;
@@ -45,6 +46,7 @@ import com.android.launcher3.util.IntSet;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.StreamSupport;
 
@@ -61,6 +63,8 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
     @NonNull
     private final WorkspaceItemSpaceFinder mItemSpaceFinder;
     private final boolean mHomeOnlyMode;
+    @Nullable
+    private final Consumer<List<ItemInfo>> mOnItemsAdded;
 
     /**
      * @param itemList items to add on the workspace
@@ -68,7 +72,7 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
      */
     public AddWorkspaceItemsTask(@NonNull final List<Supplier<ItemInfo>> itemList,
             @NonNull final WorkspaceItemSpaceFinder itemSpaceFinder) {
-        this(itemList, itemSpaceFinder, false);
+        this(itemList, itemSpaceFinder, false, null);
     }
 
     /**
@@ -78,9 +82,18 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
     public AddWorkspaceItemsTask(@NonNull final List<Supplier<ItemInfo>> itemList,
             @NonNull final WorkspaceItemSpaceFinder itemSpaceFinder,
             boolean homeOnlyMode) {
+        this(itemList, itemSpaceFinder, homeOnlyMode, null);
+    }
+
+    /** Creates a task with an optional callback invoked with newly persisted items. */
+    public AddWorkspaceItemsTask(@NonNull final List<Supplier<ItemInfo>> itemList,
+            @NonNull final WorkspaceItemSpaceFinder itemSpaceFinder,
+            boolean homeOnlyMode,
+            @Nullable Consumer<List<ItemInfo>> onItemsAdded) {
         mItemList = itemList;
         mItemSpaceFinder = itemSpaceFinder;
         mHomeOnlyMode = homeOnlyMode;
+        mOnItemsAdded = onItemsAdded;
     }
 
 
@@ -152,6 +165,9 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
 
             // Add the shortcut to the db
             writer.addItemsToDatabase(addedItemsFinal);
+            if (mOnItemsAdded != null && !addedItemsFinal.isEmpty()) {
+                mOnItemsAdded.accept(addedItemsFinal);
+            }
         }
 
         if (!addedItemsFinal.isEmpty()) {

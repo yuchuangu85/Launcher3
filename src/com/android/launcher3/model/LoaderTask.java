@@ -426,10 +426,14 @@ public class LoaderTask implements Runnable {
             loadAllSurfacesOrdered(memoryLogger, restoreEventLogger);
 
             transaction.commit();
-            if (mParams.getLoadNonWorkspaceItems()
-                    && LauncherPrefs.isHomeOnlyModeEnabled(mContext)) {
-                MODEL_EXECUTOR.post(() ->
-                        mModel.enqueueModelUpdateTask(MxHomeOnlyMode.createSyncTask()));
+            if (mParams.getLoadNonWorkspaceItems()) {
+                if (LauncherPrefs.isHomeOnlyModeEnabled(mContext)) {
+                    MODEL_EXECUTOR.post(() ->
+                            mModel.enqueueModelUpdateTask(MxHomeOnlyMode.createSyncTask()));
+                } else if (MxHomeOnlyMode.hasPendingCleanup(mContext)) {
+                    MODEL_EXECUTOR.post(() ->
+                            mModel.enqueueModelUpdateTask(MxHomeOnlyMode.createCleanupTask()));
+                }
             }
             memoryLogger.clearLogs();
             if (mIsRestoreFromBackup) {

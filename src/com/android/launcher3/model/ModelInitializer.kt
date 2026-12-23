@@ -178,10 +178,13 @@ constructor(
             }
         )
 
-        // Populate Home screen immediately when Home-only mode is turned on.
+        // Populate Home screen when Home-only mode is turned on, and clean up auto-added items
+        // when switching back to App Drawer mode.
         val homeOnlyListener = LauncherPrefChangeListener {
             if (prefs.get(HOME_ONLY_MODE)) {
                 model.enqueueModelUpdateTask(MxHomeOnlyMode.createSyncTask())
+            } else {
+                model.enqueueModelUpdateTask(MxHomeOnlyMode.createCleanupTask())
             }
         }
         prefs.addListener(homeOnlyListener, HOME_ONLY_MODE)

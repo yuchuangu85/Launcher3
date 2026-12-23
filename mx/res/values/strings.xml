@@ -5,7 +5,7 @@
     <string name="mx_settings_section_layout">Layout</string>
     <string name="mx_settings_section_general">General</string>
     <string name="mx_home_only_mode_title">Home-only mode</string>
-    <string name="mx_home_only_mode_summary">Regular apps fill your Home pages. Private space stays separate and can be opened by long-pressing the Home screen. Turn this off to reopen the app drawer and keep your Home icons.</string>
+    <string name="mx_home_only_mode_summary">Regular apps fill your Home pages. Private space stays separate and can be opened by long-pressing the Home screen. Turn this off to reopen the app drawer and remove icons automatically added by this mode.</string>
     <string name="mx_home_only_mode_drawer_label">App drawer</string>
     <string name="mx_home_only_mode_drawer_description">Home pages with a separate app drawer</string>
     <string name="mx_home_only_mode_home_label">Home only</string>

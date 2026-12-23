@@ -4,7 +4,7 @@
     <string name="mx_settings_section_layout">布局</string>
     <string name="mx_settings_section_general">通用</string>
     <string name="mx_home_only_mode_title">无抽屉模式</string>
-    <string name="mx_home_only_mode_summary">普通应用会排列在桌面各页，私密空间仍保持独立，可长按桌面空白处打开。关闭此模式可重新打开应用抽屉，桌面图标会保留。</string>
+    <string name="mx_home_only_mode_summary">普通应用会排列在桌面各页，私密空间仍保持独立，可长按桌面空白处打开。关闭此模式可重新打开应用抽屉，并移除切换此模式时自动添加的桌面图标。</string>
     <string name="mx_home_only_mode_drawer_label">应用抽屉</string>
     <string name="mx_home_only_mode_drawer_description">桌面页面与独立应用抽屉</string>
     <string name="mx_home_only_mode_home_label">仅桌面</string>

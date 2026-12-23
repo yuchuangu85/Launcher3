@@ -255,6 +255,10 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField
         val HOME_ONLY_MODE = backedUpItem("pref_home_only_mode", false)
 
+        /** Serialized records of workspace items bulk-added by Home-only mode. */
+        @JvmField
+        val HOME_ONLY_ADDED_ITEMS = backedUpItem("pref_home_only_added_items", "")
+
         @JvmStatic
         fun isHomeOnlyModeEnabled(context: Context): Boolean =
             get(context).get(HOME_ONLY_MODE)
