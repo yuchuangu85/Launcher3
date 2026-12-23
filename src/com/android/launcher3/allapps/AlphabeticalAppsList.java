@@ -41,12 +41,20 @@ import com.android.launcher3.R;
 import com.android.launcher3.allapps.BaseAllAppsAdapter.AdapterItem;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.ItemInfo;
+import com.android.launcher3.mx.drawer.MxAppCategory;
+import com.android.launcher3.mx.drawer.MxBuildResult;
+import com.android.launcher3.mx.drawer.MxDrawerCategoryMode;
+import com.android.launcher3.mx.drawer.MxDrawerSectionBuilder;
+import com.android.launcher3.mx.drawer.MxIndexEntry;
 import com.android.launcher3.testing.shared.TestProtocol;
 import com.android.launcher3.util.LabelComparator;
 import com.android.launcher3.views.ActivityContext;
 
+import kotlin.Unit;
+
 import java.io.PrintWriter;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -116,6 +124,13 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
     private int mNumAppRowsInAdapter;
     private Predicate<ItemInfo> mItemFilter;
     private boolean mPrivateSpaceOnly;
+    private MxDrawerCategoryMode mMxGroupingMode = MxDrawerCategoryMode.NONE;
+    @Nullable
+    private MxAppCategory mMxSelectedCategory;
+    private final List<MxAppCategory> mMxAvailableCategories = new ArrayList<>();
+    private final List<MxIndexEntry> mMxIndexEntries = new ArrayList<>();
+    @Nullable
+    private Runnable mOnMxSectionsUpdated;
 
     public AlphabeticalAppsList(ActivityContext activityContext, @Nullable AllAppsStore appsStore,
             WorkProfileManager workProfileManager, PrivateProfileManager privateProfileManager) {
@@ -157,6 +172,61 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
             updateAdapterItems();
         }
         return true;
+    }
+
+    /** Returns the active MX drawer grouping mode for this list. */
+    public MxDrawerCategoryMode getMxGroupingMode() {
+        return mMxGroupingMode;
+    }
+
+    /** Updates the MX drawer grouping mode and recomposes adapter items if changed. */
+    public void setMxGroupingMode(MxDrawerCategoryMode mode) {
+        MxDrawerCategoryMode next = mode != null ? mode : MxDrawerCategoryMode.NONE;
+        if (mMxGroupingMode == next) {
+            return;
+        }
+        mMxGroupingMode = next;
+        mMxSelectedCategory = null;
+        if (!hasSearchResults()) {
+            updateAdapterItems();
+        }
+    }
+
+    /** Returns the available app categories for the current list. */
+    public List<MxAppCategory> getMxAvailableCategories() {
+        return Collections.unmodifiableList(mMxAvailableCategories);
+    }
+
+    /** Returns the currently selected app category filter, or null for all categories. */
+    @Nullable
+    public MxAppCategory getMxSelectedCategory() {
+        return mMxSelectedCategory;
+    }
+
+    /** Sets the active app category filter and recomposes adapter items if changed. */
+    public void setMxSelectedCategory(@Nullable MxAppCategory category) {
+        if (Objects.equals(mMxSelectedCategory, category)) {
+            return;
+        }
+        mMxSelectedCategory = category;
+        if (!hasSearchResults()) {
+            updateAdapterItems();
+        }
+    }
+
+    /** Clears any active app-category filter chip selection. */
+    public void clearSelectedCategory() {
+        setMxSelectedCategory(null);
+    }
+
+    /** Returns the alphabetical section entries used by the side A–Z index rail. */
+    public List<MxIndexEntry> getMxIndexEntries() {
+        return Collections.unmodifiableList(mMxIndexEntries);
+    }
+
+    /** Sets a callback invoked whenever adapter sections are recomputed. */
+    public void setOnMxSectionsUpdated(@Nullable Runnable callback) {
+        mOnMxSectionsUpdated = callback;
     }
 
     public void updateItemFilter(Predicate<ItemInfo> itemFilter) {
@@ -322,6 +392,8 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
         List<AdapterItem> oldItems = new ArrayList<>(mAdapterItems);
         // Prepare to update the list of sections, filtered apps, etc.
         mFastScrollerSections.clear();
+        mMxIndexEntries.clear();
+        mMxAvailableCategories.clear();
         Log.d(TAG, "Clearing FastScrollerSections.");
         mAdapterItems.clear();
         mAccessibilityResultsCount = 0;
@@ -377,7 +449,8 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
                 item.rowIndex = 0;
                 if (BaseAllAppsAdapter.isDividerViewType(item.viewType)
                         || BaseAllAppsAdapter.isPrivateSpaceHeaderView(item.viewType)
-                        || BaseAllAppsAdapter.isPrivateSpaceSysAppsDividerView(item.viewType)) {
+                        || BaseAllAppsAdapter.isPrivateSpaceSysAppsDividerView(item.viewType)
+                        || BaseAllAppsAdapter.isMxDrawerChromeViewType(item.viewType)) {
                     numAppsInSection = 0;
                 } else if (BaseAllAppsAdapter.isIconViewType(item.viewType)) {
                     if (numAppsInSection % mNumAppsPerRowAllApps == 0) {
@@ -396,6 +469,9 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
         if (mAdapter != null) {
             DiffUtil.calculateDiff(new MyDiffCallback(oldItems, mAdapterItems), false)
                     .dispatchUpdatesTo(mAdapter);
+        }
+        if (mOnMxSectionsUpdated != null) {
+            mOnMxSectionsUpdated.run();
         }
     }
 
@@ -510,6 +586,28 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
         if (mPrivateProviderManager != null) {
             hasPrivateApps = appList.stream().
                     allMatch(mPrivateProviderManager.getItemInfoMatcher());
+        }
+        if (!hasPrivateApps && mMxGroupingMode != MxDrawerCategoryMode.NONE && !appList.isEmpty()) {
+            MxBuildResult result = MxDrawerSectionBuilder.addGroupedApps(
+                    mActivityContext.asContext(),
+                    mMxGroupingMode,
+                    appList,
+                    startPosition,
+                    mMxSelectedCategory,
+                    category -> {
+                        if (!Objects.equals(mMxSelectedCategory, category)) {
+                            mMxSelectedCategory = category;
+                            updateAdapterItems();
+                        }
+                        return Unit.INSTANCE;
+                    },
+                    mAdapterItems,
+                    mFastScrollerSections,
+                    mMxIndexEntries);
+            mMxSelectedCategory = result.getEffectiveSelectedCategory();
+            mMxAvailableCategories.clear();
+            mMxAvailableCategories.addAll(result.getAvailableCategories());
+            return result.getNextPosition();
         }
         Log.d(TAG, "Adding apps with sections. HasPrivateApps: " + hasPrivateApps);
         for (int i = 0; i < appList.size(); i++) {

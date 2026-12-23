@@ -22,6 +22,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.LauncherActivityInfo;
 import android.os.UserHandle;
 
@@ -78,6 +79,12 @@ public class AppInfo extends ItemInfoWithIcon implements WorkspaceItemFactory {
      */
     public int uid = -1;
 
+    /** {@link ApplicationInfo#category}, or {@link ApplicationInfo#CATEGORY_UNDEFINED}. */
+    public int appCategory = ApplicationInfo.CATEGORY_UNDEFINED;
+
+    /** Whether {@link ApplicationInfo#FLAG_IS_GAME} is set on the application. */
+    public boolean isGame;
+
     public AppInfo() {
         itemType = LauncherSettings.Favorites.ITEM_TYPE_APPLICATION;
     }
@@ -108,7 +115,10 @@ public class AppInfo extends ItemInfoWithIcon implements WorkspaceItemFactory {
         if (cachedUserInfo.isQuietModeEnabled()) {
             runtimeStatusFlags |= FLAG_DISABLED_QUIET_USER;
         }
-        uid = info.getApplicationInfo().uid;
+        ApplicationInfo applicationInfo = info.getApplicationInfo();
+        uid = applicationInfo.uid;
+        appCategory = applicationInfo.category;
+        isGame = (applicationInfo.flags & ApplicationInfo.FLAG_IS_GAME) != 0;
         updateRuntimeFlagsForActivityTarget(
                 this, info, cachedUserInfo.getIconInfo(), apiWrapper, pmHelper, automationRepo);
     }
@@ -119,6 +129,8 @@ public class AppInfo extends ItemInfoWithIcon implements WorkspaceItemFactory {
         title = Utilities.trim(info.title);
         intent = new Intent(info.intent);
         uid = info.uid;
+        appCategory = info.appCategory;
+        isGame = info.isGame;
     }
 
     @VisibleForTesting
@@ -183,7 +195,12 @@ public class AppInfo extends ItemInfoWithIcon implements WorkspaceItemFactory {
         final int oldProgressLevel = info.getProgressLevel();
         final int oldRuntimeStatusFlags = info.runtimeStatusFlags;
         final ActivityInfo activityInfo = lai.getActivityInfo();
-        ApplicationInfoWrapper appInfo = new ApplicationInfoWrapper(lai.getApplicationInfo());
+        final ApplicationInfo rawAppInfo = lai.getApplicationInfo();
+        if (info instanceof AppInfo appItem) {
+            appItem.appCategory = rawAppInfo.category;
+            appItem.isGame = (rawAppInfo.flags & ApplicationInfo.FLAG_IS_GAME) != 0;
+        }
+        ApplicationInfoWrapper appInfo = new ApplicationInfoWrapper(rawAppInfo);
         if (appInfo.isSuspended()) {
             info.runtimeStatusFlags |= FLAG_DISABLED_SUSPENDED;
         } else {

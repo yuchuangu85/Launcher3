@@ -83,6 +83,7 @@ import com.android.launcher3.keyboard.ViewGroupFocusHelper;
 import com.android.launcher3.model.StringCache;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.repository.StringCacheRepository;
+import com.android.launcher3.mx.drawer.MxDrawerUiController;
 import com.android.launcher3.mx.glass.MxDrawerBlur;
 import com.android.launcher3.pm.UserCache;
 import com.android.launcher3.recyclerview.AllAppsRecyclerViewPool;
@@ -159,6 +160,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     protected View mBottomSheetBackground;
     protected RecyclerViewFastScroller mFastScroller;
     private ConstraintLayout mFastScrollLetterLayout;
+    private MxDrawerUiController mMxDrawerUiController;
 
     /**
      * View that defines the search box. Result is rendered inside {@link #mSearchRecyclerView}.
@@ -297,6 +299,21 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         mFastScroller = findViewById(R.id.fast_scroller);
         mFastScroller.setPopupView(findViewById(R.id.fast_scroller_popup));
         mFastScrollLetterLayout = findViewById(R.id.scroll_letter_layout);
+        mMxDrawerUiController = new MxDrawerUiController(
+                this,
+                mAH.get(AdapterHolder.MAIN).mAppsList,
+                mAH.get(AdapterHolder.WORK).mAppsList,
+                mFastScroller,
+                () -> {
+                    applyAdapterSideAndBottomPaddings(mActivityContext.getDeviceProfile());
+                    for (int i = AdapterHolder.MAIN; i <= AdapterHolder.WORK; i++) {
+                        mAH.get(i).mAdapter.notifyDataSetChanged();
+                        if (mAH.get(i).mRecyclerView != null) {
+                            mAH.get(i).mRecyclerView.scrollToTop();
+                        }
+                    }
+                    return Unit.INSTANCE;
+                });
         setClipChildren(false);
 
         mSearchContainer = inflateSearchBar();
@@ -361,12 +378,18 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
             mSearchUiDelegate.onInitializeSearchBar();
         }
         mActivityContext.addOnDeviceProfileChangeListener(this);
+        if (mMxDrawerUiController != null) {
+            mMxDrawerUiController.onAttachedToWindow();
+        }
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         mActivityContext.removeOnDeviceProfileChangeListener(this);
+        if (mMxDrawerUiController != null) {
+            mMxDrawerUiController.onDetachedFromWindow();
+        }
     }
 
     public SearchUiManager getSearchUiManager() {
@@ -454,6 +477,9 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
             return;
         }
         mFastScroller.setVisibility(goingToSearch ? INVISIBLE : VISIBLE);
+        if (mMxDrawerUiController != null) {
+            mMxDrawerUiController.onSearchStateChanged(goingToSearch);
+        }
         if (goingToSearch) {
             // Fade out the button to pause work apps.
             mWorkManager.onActivePageChanged(SEARCH);
@@ -500,6 +526,10 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                 && dragLayer.isEventOverView(rv.getScrollbar(), ev)) {
             return false;
         }
+        if (mMxDrawerUiController != null
+                && mMxDrawerUiController.shouldBlockContainerScroll(dragLayer, ev)) {
+            return false;
+        }
         // Scroll if not within the container view (e.g. over large-screen scrim).
         if (!dragLayer.isEventOverView(getVisibleContainerView(), ev)) {
             return true;
@@ -535,6 +565,9 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         }
         if (mTouchHandler != null) {
             mTouchHandler.endFastScrolling();
+        }
+        if (mMxDrawerUiController != null) {
+            mMxDrawerUiController.resetTransientState();
         }
         if (mHeader != null && mHeader.getVisibility() == VISIBLE) {
             mHeader.reset(animate);
@@ -635,6 +668,11 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         reset(true /* animate */, !isSearching() /* exitSearch */, false /* clearScrim */);
 
         mWorkManager.onActivePageChanged(currentActivePage);
+        if (mMxDrawerUiController != null) {
+            AdapterHolder activeHolder = mAH.get(currentActivePage);
+            mMxDrawerUiController.syncActivePage(
+                    activeHolder.mRecyclerView, activeHolder.mAppsList);
+        }
     }
 
     /**
@@ -739,6 +777,17 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
             scrollerLayoutParams.bottomMargin = mSearchContainer.getHeight()
                     + getResources().getDimensionPixelSize(
                     R.dimen.fastscroll_bottom_margin_floating_search);
+            if (mMxDrawerUiController != null) {
+                mMxDrawerUiController.updateIndexBarInsets(
+                        getResources().getDimensionPixelSize(R.dimen.all_apps_header_top_padding),
+                        scrollerLayoutParams.bottomMargin);
+            }
+        }
+
+        if (mMxDrawerUiController != null) {
+            AdapterHolder activeHolder = mAH.get(getCurrentPage());
+            mMxDrawerUiController.syncActivePage(
+                    activeHolder.mRecyclerView, activeHolder.mAppsList);
         }
 
         mAllAppsStore.registerIconContainer(mAH.get(AdapterHolder.MAIN).mRecyclerView);
@@ -859,6 +908,9 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         if (mHeader != null && privateOnly) {
             mHeader.setVisibility(GONE);
         }
+        if (mMxDrawerUiController != null) {
+            mMxDrawerUiController.refreshIndexBar();
+        }
     }
 
     /** Called when Private Space becomes hidden while displayed in Private-Space-only mode. */
@@ -956,6 +1008,9 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     }
 
     int getBackgroundColor() {
+        if (MxDrawerBlur.isEnabled(mActivityContext.asContext())) {
+            return MxDrawerBlur.panelColor(mActivityContext.asContext());
+        }
         return BlurBackgroundHelper.Companion.getBlurPanelColor(mActivityContext.asContext(),
                 isBackgroundBlurEnabled());
     }
@@ -967,9 +1022,6 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
 
     /**
      * @return true if the search bar floats between Launcher states in DragLayer
-        if (MxDrawerBlur.isEnabled(mActivityContext.asContext())) {
-            return MxDrawerBlur.panelColor(mActivityContext.asContext());
-        }
      * (legacy prototype gated by Flags.floatingSearchBar(), tracked by b/346408388).
      */
     protected boolean isSearchBarFloating() {
@@ -1205,6 +1257,8 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         if (ev.getAction() == MotionEvent.ACTION_DOWN) {
             AllAppsRecyclerView rv = getActiveRecyclerView();
             if (rv != null && rv.getScrollbar() != null
+                    && rv.getScrollbar().getVisibility() == VISIBLE
+                    && (mMxDrawerUiController == null || !mMxDrawerUiController.isIndexBarActive())
                     && rv.getScrollbar().isHitInParent(ev.getX(), ev.getY(), mFastScrollerOffset)) {
                 mTouchHandler = rv.getScrollbar();
             } else {
@@ -1226,6 +1280,8 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         if (ev.getAction() == MotionEvent.ACTION_DOWN) {
             AllAppsRecyclerView rv = getActiveRecyclerView();
             if (rv != null && rv.getScrollbar() != null
+                    && rv.getScrollbar().getVisibility() == VISIBLE
+                    && (mMxDrawerUiController == null || !mMxDrawerUiController.isIndexBarActive())
                     && rv.getScrollbar().isHitInParent(ev.getX(), ev.getY(), mFastScrollerOffset)) {
                 mTouchHandler = rv.getScrollbar();
             } else {
@@ -1387,6 +1443,9 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         if (mHeader.isSetUp()) {
             mHeader.setActiveRV(getCurrentPage());
         }
+        if (mMxDrawerUiController != null) {
+            mMxDrawerUiController.refreshIndexBar();
+        }
     }
 
     protected void applyAdapterSideAndBottomPaddings(DeviceProfile grid) {
@@ -1399,6 +1458,25 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         });
         if (isAllAppsFloatingSearchBarEnabled()) {
             updateFastScrollerMarginForBottomSearchBar();
+        }
+        if (mMxDrawerUiController != null) {
+            int topPad = getResources().getDimensionPixelSize(R.dimen.all_apps_header_top_padding);
+            int barBottomMargin = bottomPadding;
+            int categoryBottomMargin = 0;
+            if (isAllAppsFloatingSearchBarEnabled()) {
+                barBottomMargin =
+                        getFloatingSearchBarBottomOffset() + mFastScrollFloatingSearchMargin;
+                categoryBottomMargin = getFloatingSearchBarBottomOffset();
+            } else if (isSearchBarFloating()) {
+                barBottomMargin = mSearchContainer.getHeight() + mFastScrollFloatingSearchMargin;
+                categoryBottomMargin = mSearchContainer.getHeight();
+            }
+            mMxDrawerUiController.updateIndexBarInsets(topPad, barBottomMargin);
+            mMxDrawerUiController.updateCategoryBarInsets(
+                    grid.getAllAppsProfile().getPadding().left,
+                    grid.getAllAppsProfile().getPadding().right,
+                    bottomPadding,
+                    categoryBottomMargin);
         }
     }
 
@@ -1632,7 +1710,6 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         mHeaderPaint.setColor(backgroundColor);
         mHeaderPaint.setAlpha((int) (backgroundAlpha * 255));
 
-        drawBottomSheetBackground(
         float blurCornerRadius = mBottomSheetCornerRadii != null && mBottomSheetCornerRadii.length > 0
                 ? mBottomSheetCornerRadii[0]
                 : 0f;
@@ -1645,6 +1722,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                 bottomWithOffset,
                 blurCornerRadius);
 
+        drawBottomSheetBackground(
                 canvas,
                 leftWithScale,
                 topWithScale,
@@ -1652,7 +1730,6 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                 bottomWithOffset,
                 mHeaderPaint);
 
-        // TODO (b/414671116): Apply header protection whenever search bar is focused.
         MxDrawerBlur.drawEdge(
                 this,
                 canvas,
@@ -1662,6 +1739,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                 bottomWithOffset,
                 blurCornerRadius);
 
+        // TODO (b/414671116): Apply header protection whenever search bar is focused.
         // applyHeaderProtection(canvas, scale, backgroundAlpha, topNoScale, topWithScale,
         //         leftWithScale, rightWithScale);
     }
@@ -1856,6 +1934,9 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
             mRecyclerView.addItemDecoration(focusedItemDecorator);
             mOnFocusChangeListener = focusedItemDecorator.getFocusListener();
             mAdapter.setIconFocusListener(mOnFocusChangeListener);
+            if (mMxDrawerUiController != null) {
+                mMxDrawerUiController.onRecyclerViewSetup(mRecyclerView, mAppsList);
+            }
             applyPadding();
         }
 
@@ -1879,7 +1960,28 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                 } else if (isSearchBarFloating()) {
                     bottomOffset += mSearchContainer.getHeight();
                 }
-                mRecyclerView.setPadding(mPadding.left, mPadding.top, mPadding.right,
+                int topPadding = mPadding.top;
+                int leftPadding = mPadding.left;
+                int rightPadding = mPadding.right;
+                if (!isSearch() && mMxDrawerUiController != null) {
+                    int minTopPadding = mMxDrawerUiController.getMinTopPaddingPx(
+                            mRecyclerView, isPrivateSpaceOnlyMode());
+                    if (minTopPadding > 0) {
+                        topPadding = Math.max(topPadding, minTopPadding);
+                    }
+                    bottomOffset += mMxDrawerUiController.getExtraBottomPaddingPx(
+                            mRecyclerView, isPrivateSpaceOnlyMode());
+                    int minEndPadding =
+                            mMxDrawerUiController.getMinEndPaddingPx(isPrivateSpaceOnlyMode());
+                    if (minEndPadding > 0) {
+                        if (Utilities.isRtl(getResources())) {
+                            leftPadding = Math.max(leftPadding, minEndPadding);
+                        } else {
+                            rightPadding = Math.max(rightPadding, minEndPadding);
+                        }
+                    }
+                }
+                mRecyclerView.setPadding(leftPadding, topPadding, rightPadding,
                         mPadding.bottom + bottomOffset);
             }
         }

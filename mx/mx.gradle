@@ -72,6 +72,23 @@ tasks.register("checkMxIconShapes", JavaExec) {
             })
 }
 
+tasks.register("checkMxDrawerCategory", JavaExec) {
+    group = "verification"
+    description = "Checks drawer grouping modes, alphabetical indexing, and app category rules on the host JVM."
+    dependsOn("compileWithquickstepDebugKotlin", "compileWithquickstepDebugJavaWithJavac", "processWithquickstepDebugResources")
+    mainClass.set(file("mx/tests/MxDrawerCategoryTest.java").absolutePath)
+    classpath = files(
+            layout.buildDirectory.dir("tmp/kotlin-classes/withquickstepDebug"),
+            layout.buildDirectory.dir("intermediates/javac/withquickstepDebug/compileWithquickstepDebugJavaWithJavac/classes"),
+            layout.buildDirectory.file("intermediates/compile_and_runtime_r_class_jar/withquickstepDebug/processWithquickstepDebugResources/R.jar"),
+            "$FRAMEWORK_PREBUILTS_DIR/framework-android17.jar",
+            tasks.named("compileWithquickstepDebugKotlin").map { compile ->
+                compile.libraries.filter {
+                    it.name.startsWith("kotlin-stdlib-")
+                }
+            })
+}
+
 tasks.register("checkMxRemovalEffects", JavaExec) {
     group = "verification"
     description = "Checks icon removal effect options, defaults, and firework launch math on the host JVM."

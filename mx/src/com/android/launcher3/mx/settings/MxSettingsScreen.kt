@@ -99,6 +99,10 @@ fun MxSettingsScreen(activity: Activity, resumeCount: Int, onBack: () -> Unit) {
             BackHandler(onBack = backToMain)
             MxFolderGlassScreen(repo = repo, onBack = backToMain)
         }
+        ROUTE_DRAWER_CATEGORY -> {
+            BackHandler(onBack = backToMain)
+            MxDrawerCategoryScreen(repo = repo, onBack = backToMain)
+        }
         ROUTE_DRAWER_BLUR -> {
             BackHandler(onBack = backToMain)
             MxDrawerBlurScreen(repo = repo, onBack = backToMain)
@@ -108,6 +112,7 @@ fun MxSettingsScreen(activity: Activity, resumeCount: Int, onBack: () -> Unit) {
             repo = repo,
             resumeCount = resumeCount,
             onOpenGrid = { route = ROUTE_GRID },
+            onOpenDrawerCategory = { route = ROUTE_DRAWER_CATEGORY },
             onOpenDrawerBlur = { route = ROUTE_DRAWER_BLUR },
             onOpenPageEffect = { route = ROUTE_PAGE_EFFECT },
             onOpenRemovalEffect = { route = ROUTE_REMOVAL_EFFECT },
@@ -162,6 +167,7 @@ private fun MainSettings(
     repo: MxSettingsRepository,
     resumeCount: Int,
     onOpenGrid: () -> Unit,
+    onOpenDrawerCategory: () -> Unit,
     onOpenDrawerBlur: () -> Unit,
     onOpenPageEffect: () -> Unit,
     onOpenRemovalEffect: () -> Unit,
@@ -174,6 +180,7 @@ private fun MainSettings(
 ) {
     // Re-read on resume: grid, notification access and search provider can change elsewhere.
     val grid = remember(resumeCount) { repo.currentGrid }
+    val drawerCategoryMode = remember(resumeCount) { repo.drawerCategoryMode }
     val drawerBlurStyle = remember(resumeCount) { repo.drawerBlurStyle }
     val pageEffect = remember(resumeCount) { repo.pageEffect }
     val deleteEffect = remember(resumeCount) { repo.deleteEffect }
@@ -229,6 +236,13 @@ private fun MainSettings(
             if (!homeOnlyMode) {
                 item {
                     SettingsGroup(stringResource(R.string.mx_settings_section_drawer)) {
+                        entry {
+                            SettingsItem(
+                                title = stringResource(R.string.mx_drawer_category_title),
+                                summary = stringResource(drawerCategoryMode.labelRes),
+                                onClick = onOpenDrawerCategory,
+                            )
+                        }
                         entry {
                             SettingsItem(
                                 title = stringResource(R.string.mx_drawer_blur_title),
@@ -566,6 +580,7 @@ private const val ROUTE_ICON_SIZE = "icon_size"
 private const val ROUTE_FOLDER_STYLE = "folder_style"
 private const val ROUTE_FOLDER_OPEN_MODE = "folder_open_mode"
 private const val ROUTE_FOLDER_GLASS = "folder_glass"
+private const val ROUTE_DRAWER_CATEGORY = "drawer_category"
 private const val ROUTE_DRAWER_BLUR = "drawer_blur"
 
 private val OUTER_CORNER = 24.dp

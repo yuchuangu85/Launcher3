@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="mx_drawer_section_header_height">54dp</dimen>
+    <dimen name="mx_drawer_section_card_top_gap">10dp</dimen>
+    <dimen name="mx_drawer_section_card_bottom_extra">6dp</dimen>
+    <dimen name="mx_drawer_icon_vertical_padding">16dp</dimen>
+    <dimen name="mx_drawer_section_card_radius">20dp</dimen>
+    <dimen name="mx_drawer_section_badge_size">28dp</dimen>
+    <dimen name="mx_drawer_section_icon_size">17dp</dimen>
+    <dimen name="mx_drawer_category_bar_height">48dp</dimen>
+    <dimen name="mx_drawer_category_bar_bottom_gap">12dp</dimen>
+    <dimen name="mx_drawer_category_bar_extra_scroll_pad">8dp</dimen>
+    <dimen name="mx_drawer_chip_height">36dp</dimen>
+    <dimen name="mx_drawer_chip_corner_radius">18dp</dimen>
+    <dimen name="mx_drawer_index_bar_width">30dp</dimen>
+    <dimen name="mx_drawer_index_bar_end_reserve">32dp</dimen>
+    <dimen name="mx_drawer_index_bubble_size">56dp</dimen>
+    <dimen name="mx_drawer_index_bubble_end_margin">42dp</dimen>
+</resources>

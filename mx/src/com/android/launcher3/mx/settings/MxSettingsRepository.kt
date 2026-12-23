@@ -22,6 +22,7 @@ import com.android.launcher3.deviceprofile.parser.DeviceTypedMap
 import com.android.launcher3.graphics.ThemeManager
 import com.android.launcher3.logging.StatsLogManager
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_QSB_WIDGET_SETTINGS_TAP
+import com.android.launcher3.mx.drawer.MxDrawerCategoryMode
 import com.android.launcher3.mx.effects.MxPageEffect
 import com.android.launcher3.mx.effects.MxPageEffects
 import com.android.launcher3.mx.effects.MxRemovalAction
@@ -107,6 +108,10 @@ class MxSettingsRepository(private val context: Context) {
         get() = prefs.get(LauncherPrefs.HOME_ONLY_MODE)
         set(value) = prefs.put(LauncherPrefs.HOME_ONLY_MODE to value)
 
+    var drawerCategoryMode: MxDrawerCategoryMode
+        get() = MxDrawerCategoryMode.fromKey(prefs.get(MxDrawerCategoryMode.PREF))
+        set(value) = prefs.put(MxDrawerCategoryMode.PREF to value.key)
+
     // Page transition
 
     var pageEffect: MxPageEffect
@@ -132,10 +137,10 @@ class MxSettingsRepository(private val context: Context) {
     fun setBothRemovalEffects(effect: MxRemovalEffect) {
         MxRemovalEffectPrefs.writeBoth(prefs, effect)
     }
+
     var undoRewindEnabled: Boolean
         get() = MxRemovalEffectPrefs.isUndoRewindEnabled(prefs)
         set(value) = MxRemovalEffectPrefs.setUndoRewindEnabled(prefs, value)
-
 
     var hapticFeedbackEnabled: Boolean
         get() = prefs.get(MxHapticFeedback.ENABLED)

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mx_drawer_category_title">抽屉分类</string>
+    <string name="mx_drawer_category_none">默认</string>
+    <string name="mx_drawer_category_none_summary">全部应用连续排列，不显示分组</string>
+    <string name="mx_drawer_category_alphabetical">按字母分类</string>
+    <string name="mx_drawer_category_alphabetical_summary">按 A–Z 字母分组展示，支持右侧字母索引</string>
+    <string name="mx_drawer_category_app_type">按应用类型分类</string>
+    <string name="mx_drawer_category_app_type_summary">按社交、影音、游戏、工具等类型分组，底部固定分类栏</string>
+
+    <string name="mx_drawer_cat_all">全部</string>
+    <string name="mx_drawer_cat_social">社交沟通</string>
+    <string name="mx_drawer_cat_media">影音娱乐</string>
+    <string name="mx_drawer_cat_game">游戏</string>
+    <string name="mx_drawer_cat_productivity">办公效率</string>
+    <string name="mx_drawer_cat_news">资讯阅读</string>
+    <string name="mx_drawer_cat_travel">出行导航</string>
+    <string name="mx_drawer_cat_shopping">生活购物</string>
+    <string name="mx_drawer_cat_tools">实用工具</string>
+    <string name="mx_drawer_cat_system">系统应用</string>
+    <string name="mx_drawer_cat_other">其他</string>
+</resources>

@@ -44,6 +44,8 @@ import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.R;
 import com.android.launcher3.allapps.search.SearchAdapterProvider;
 import com.android.launcher3.model.data.AppInfo;
+import com.android.launcher3.mx.drawer.MxDrawerCategoryMode;
+import com.android.launcher3.mx.drawer.MxDrawerSectionBinder;
 import com.android.launcher3.popup.PopupContainerWithArrow;
 import com.android.launcher3.testing.shared.TestProtocol;
 import com.android.launcher3.touch.CustomActionsListener;
@@ -70,7 +72,9 @@ public abstract class BaseAllAppsAdapter
     public static final int VIEW_TYPE_PRIVATE_SPACE_SYS_APPS_DIVIDER = 1 << 7;
     public static final int VIEW_TYPE_BOTTOM_VIEW_TO_SCROLL_TO = 1 << 8;
     public static final int VIEW_TYPE_PRIVATE_SPACE_APP_ICON = 1 << 9;
-    public static final int NEXT_ID = 10;
+    public static final int VIEW_TYPE_MX_SECTION_HEADER = 1 << 10;
+    public static final int VIEW_TYPE_MX_CATEGORY_BAR = 1 << 11;
+    public static final int NEXT_ID = 12;
 
     // Common view type masks
     public static final int VIEW_TYPE_MASK_DIVIDER = VIEW_TYPE_ALL_APPS_DIVIDER;
@@ -223,6 +227,11 @@ public abstract class BaseAllAppsAdapter
         return isViewType(viewType, VIEW_TYPE_MASK_PRIVATE_SPACE_SYS_APPS_DIVIDER);
     }
 
+    /** Checks if the passed viewType represents an MX drawer grouping header or chip bar. */
+    public static boolean isMxDrawerChromeViewType(int viewType) {
+        return viewType == VIEW_TYPE_MX_SECTION_HEADER || viewType == VIEW_TYPE_MX_CATEGORY_BAR;
+    }
+
     public void setIconFocusListener(OnFocusChangeListener focusListener) {
         mIconFocusListener = focusListener;
     }
@@ -267,6 +276,9 @@ public abstract class BaseAllAppsAdapter
                         R.layout.private_space_header, parent, false));
             case VIEW_TYPE_BOTTOM_VIEW_TO_SCROLL_TO:
                 return new ViewHolder(new View(mActivityContext.asContext()));
+            case VIEW_TYPE_MX_SECTION_HEADER:
+            case VIEW_TYPE_MX_CATEGORY_BAR:
+                return MxDrawerSectionBinder.onCreateViewHolder(mLayoutInflater, parent, viewType);
             default:
                 if (mAdapterProvider.isViewSupported(viewType)) {
                     return mAdapterProvider.onCreateViewHolder(mLayoutInflater, parent, viewType);
@@ -283,6 +295,19 @@ public abstract class BaseAllAppsAdapter
             case VIEW_TYPE_ICON: {
                 AdapterItem adapterItem = mApps.getAdapterItems().get(position);
                 BubbleTextView icon = (BubbleTextView) holder.itemView;
+                boolean isGroupedIcon = holder.getItemViewType() == VIEW_TYPE_ICON
+                        && adapterItem.decorationInfo == null
+                        && mApps.getMxGroupingMode() != MxDrawerCategoryMode.NONE
+                        && !mApps.hasSearchResults();
+                ViewGroup.LayoutParams lp = icon.getLayoutParams();
+                if (lp != null) {
+                    int targetHeight = MxDrawerSectionBinder.getIconCellHeightPx(
+                            mActivityContext, isGroupedIcon);
+                    if (lp.height != targetHeight) {
+                        lp.height = targetHeight;
+                        icon.setLayoutParams(lp);
+                    }
+                }
                 icon.reset();
                 icon.applyFromApplicationInfo(adapterItem.itemInfo);
                 icon.setOnFocusChangeListener(mIconFocusListener);
@@ -363,6 +388,10 @@ public abstract class BaseAllAppsAdapter
                 break;
             case VIEW_TYPE_WORK_EDU_CARD:
                 ((WorkEduCard) holder.itemView).setPosition(position);
+                break;
+            case VIEW_TYPE_MX_SECTION_HEADER:
+            case VIEW_TYPE_MX_CATEGORY_BAR:
+                MxDrawerSectionBinder.onBindViewHolder(holder, mApps.getAdapterItems().get(position));
                 break;
             default:
                 if (mAdapterProvider.isViewSupported(holder.getItemViewType())) {

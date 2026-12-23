@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="MissingTranslation">
+    <string name="mx_drawer_category_title">App drawer grouping</string>
+    <string name="mx_drawer_category_none">Default</string>
+    <string name="mx_drawer_category_none_summary">All apps in one continuous grid</string>
+    <string name="mx_drawer_category_alphabetical">By letter</string>
+    <string name="mx_drawer_category_alphabetical_summary">Group apps under A–Z letter headers with a side index</string>
+    <string name="mx_drawer_category_app_type">By app type</string>
+    <string name="mx_drawer_category_app_type_summary">Group apps automatically by category with fixed bottom filters</string>
+
+    <string name="mx_drawer_cat_all">All</string>
+    <string name="mx_drawer_cat_social">Social</string>
+    <string name="mx_drawer_cat_media">Media</string>
+    <string name="mx_drawer_cat_game">Games</string>
+    <string name="mx_drawer_cat_productivity">Productivity</string>
+    <string name="mx_drawer_cat_news">News &amp; Reading</string>
+    <string name="mx_drawer_cat_travel">Travel &amp; Maps</string>
+    <string name="mx_drawer_cat_shopping">Shopping &amp; Life</string>
+    <string name="mx_drawer_cat_tools">Tools</string>
+    <string name="mx_drawer_cat_system">System</string>
+    <string name="mx_drawer_cat_other">Other</string>
+</resources>

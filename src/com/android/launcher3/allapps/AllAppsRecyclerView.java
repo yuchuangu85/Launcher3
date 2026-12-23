@@ -110,6 +110,8 @@ public class AllAppsRecyclerView extends FastScrollRecyclerView {
         RecyclerView.RecycledViewPool pool = getRecycledViewPool();
         pool.setMaxRecycledViews(AllAppsGridAdapter.VIEW_TYPE_EMPTY_SEARCH, 1);
         pool.setMaxRecycledViews(AllAppsGridAdapter.VIEW_TYPE_ALL_APPS_DIVIDER, 1);
+        pool.setMaxRecycledViews(AllAppsGridAdapter.VIEW_TYPE_MX_SECTION_HEADER, 16);
+        pool.setMaxRecycledViews(AllAppsGridAdapter.VIEW_TYPE_MX_CATEGORY_BAR, 2);
     }
 
     @Override
