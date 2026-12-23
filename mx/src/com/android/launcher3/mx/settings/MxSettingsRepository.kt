@@ -30,6 +30,8 @@ import com.android.launcher3.mx.effects.MxRemovalEffectPrefs
 import com.android.launcher3.mx.folder.MxFolderOpenMode
 import com.android.launcher3.mx.folder.MxFolderStyle
 import com.android.launcher3.mx.feedback.MxHapticFeedback
+import com.android.launcher3.mx.glass.MxDrawerBlur
+import com.android.launcher3.mx.glass.MxDrawerBlurStyle
 import com.android.launcher3.mx.glass.MxGlass
 import com.android.launcher3.mx.glass.MxGlassStyle
 import com.android.launcher3.mx.grid.MxGridSettings
@@ -165,6 +167,10 @@ class MxSettingsRepository(private val context: Context) {
     var folderGlass: MxGlassStyle
         get() = MxGlassStyle.fromKey(prefs.get(MxGlass.STYLE))
         set(value) = prefs.put(MxGlass.STYLE to value.key)
+
+    var drawerBlurStyle: MxDrawerBlurStyle
+        get() = MxDrawerBlurStyle.fromKey(prefs.get(MxDrawerBlur.STYLE))
+        set(value) = prefs.put(MxDrawerBlur.STYLE to value.key)
 
     // Notification dots
 

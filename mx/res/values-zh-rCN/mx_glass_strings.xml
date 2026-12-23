@@ -7,4 +7,13 @@
     <string name="mx_folder_glass_frosted_summary">模糊的半透明背景</string>
     <string name="mx_folder_glass_liquid">液态玻璃</string>
     <string name="mx_folder_glass_liquid_summary">毛玻璃加边缘折射和高光描边</string>
+    <string name="mx_drawer_blur_title">抽屉高斯模糊</string>
+    <string name="mx_drawer_blur_off">关闭</string>
+    <string name="mx_drawer_blur_off_summary">保持默认纯色或系统抽屉背景</string>
+    <string name="mx_drawer_blur_light">轻量高斯模糊</string>
+    <string name="mx_drawer_blur_light_summary">打开抽屉时实时模糊壁纸和桌面图标，搭配通透底色</string>
+    <string name="mx_drawer_blur_frosted">毛玻璃</string>
+    <string name="mx_drawer_blur_frosted_summary">桌面快照模糊与壁纸模糊叠加，带微弱高光边线</string>
+    <string name="mx_drawer_blur_liquid">液态玻璃</string>
+    <string name="mx_drawer_blur_liquid_summary">毛玻璃加边缘折射和高光描边（Android 13+）</string>
 </resources>

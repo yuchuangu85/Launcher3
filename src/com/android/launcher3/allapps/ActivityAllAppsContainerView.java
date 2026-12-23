@@ -83,6 +83,7 @@ import com.android.launcher3.keyboard.ViewGroupFocusHelper;
 import com.android.launcher3.model.StringCache;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.repository.StringCacheRepository;
+import com.android.launcher3.mx.glass.MxDrawerBlur;
 import com.android.launcher3.pm.UserCache;
 import com.android.launcher3.recyclerview.AllAppsRecyclerViewPool;
 import com.android.launcher3.util.BlurBackgroundHelper;
@@ -960,11 +961,15 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     }
 
     boolean isBackgroundBlurEnabled() {
-        return mActivityContext.isAllAppsBackgroundBlurEnabled();
+        return mActivityContext.isAllAppsBackgroundBlurEnabled()
+                || MxDrawerBlur.isEnabled(mActivityContext.asContext());
     }
 
     /**
      * @return true if the search bar floats between Launcher states in DragLayer
+        if (MxDrawerBlur.isEnabled(mActivityContext.asContext())) {
+            return MxDrawerBlur.panelColor(mActivityContext.asContext());
+        }
      * (legacy prototype gated by Flags.floatingSearchBar(), tracked by b/346408388).
      */
     protected boolean isSearchBarFloating() {
@@ -1628,6 +1633,18 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         mHeaderPaint.setAlpha((int) (backgroundAlpha * 255));
 
         drawBottomSheetBackground(
+        float blurCornerRadius = mBottomSheetCornerRadii != null && mBottomSheetCornerRadii.length > 0
+                ? mBottomSheetCornerRadii[0]
+                : 0f;
+        MxDrawerBlur.drawBackdrop(
+                this,
+                canvas,
+                leftWithScale,
+                topWithScale,
+                rightWithScale,
+                bottomWithOffset,
+                blurCornerRadius);
+
                 canvas,
                 leftWithScale,
                 topWithScale,
@@ -1636,6 +1653,15 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                 mHeaderPaint);
 
         // TODO (b/414671116): Apply header protection whenever search bar is focused.
+        MxDrawerBlur.drawEdge(
+                this,
+                canvas,
+                leftWithScale,
+                topWithScale,
+                rightWithScale,
+                bottomWithOffset,
+                blurCornerRadius);
+
         // applyHeaderProtection(canvas, scale, backgroundAlpha, topNoScale, topWithScale,
         //         leftWithScale, rightWithScale);
     }

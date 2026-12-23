@@ -7,4 +7,13 @@
     <string name="mx_folder_glass_frosted_summary">Blurred, translucent background</string>
     <string name="mx_folder_glass_liquid">Liquid glass</string>
     <string name="mx_folder_glass_liquid_summary">Frosted glass with refracted edges and a light rim</string>
+    <string name="mx_drawer_blur_title">App drawer blur</string>
+    <string name="mx_drawer_blur_off">Off</string>
+    <string name="mx_drawer_blur_off_summary">Default solid or system drawer background</string>
+    <string name="mx_drawer_blur_light">Light Gaussian blur</string>
+    <string name="mx_drawer_blur_light_summary">Live blur of the wallpaper and home screen while opening the drawer</string>
+    <string name="mx_drawer_blur_frosted">Frosted glass</string>
+    <string name="mx_drawer_blur_frosted_summary">Snapshot-blurred backdrop with a translucent tint and hairline edge</string>
+    <string name="mx_drawer_blur_liquid">Liquid glass</string>
+    <string name="mx_drawer_blur_liquid_summary">Frosted glass with refracted edges and a light rim</string>
 </resources>
