@@ -2,6 +2,9 @@
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="mx_navigate_up">返回</string>
     <string name="mx_settings_section_layout">布局</string>
+    <string name="mx_settings_section_drawer">应用抽屉</string>
+    <string name="mx_settings_section_icons_folders">图标与文件夹</string>
+    <string name="mx_settings_section_effects">动画与特效</string>
     <string name="mx_settings_section_general">通用</string>
     <string name="mx_home_only_mode_title">无抽屉模式</string>
     <string name="mx_home_only_mode_summary">普通应用会排列在桌面各页，私密空间仍保持独立，可长按桌面空白处打开。关闭此模式可重新打开应用抽屉，并移除切换此模式时自动添加的桌面图标。</string>

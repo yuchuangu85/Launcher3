@@ -223,7 +223,12 @@ private fun MainSettings(
                             },
                         )
                     }
-                    if (!homeOnlyMode) {
+                }
+            }
+
+            if (!homeOnlyMode) {
+                item {
+                    SettingsGroup(stringResource(R.string.mx_settings_section_drawer)) {
                         entry {
                             SettingsItem(
                                 title = stringResource(R.string.mx_drawer_blur_title),
@@ -231,29 +236,23 @@ private fun MainSettings(
                                 onClick = onOpenDrawerBlur,
                             )
                         }
+                        entry {
+                            SwitchItem(
+                                title = stringResource(R.string.auto_add_shortcuts_label),
+                                summary = stringResource(R.string.auto_add_shortcuts_description),
+                                checked = addNewApps,
+                                onCheckedChange = {
+                                    addNewApps = it
+                                    repo.addNewAppsToHome = it
+                                },
+                            )
+                        }
                     }
-                    entry {
-                        SettingsItem(
-                            title = stringResource(R.string.mx_page_effect_title),
-                            summary = stringResource(pageEffect.label),
-                            onClick = onOpenPageEffect,
-                        )
-                    }
-                    entry {
-                        SettingsItem(
-                            title = stringResource(R.string.mx_removal_effect_title),
-                            summary = if (deleteEffect == uninstallEffect) {
-                                stringResource(deleteEffect.label)
-                            } else {
-                                stringResource(
-                                    R.string.mx_removal_effect_summary_pair,
-                                    stringResource(deleteEffect.label),
-                                    stringResource(uninstallEffect.label),
-                                )
-                            },
-                            onClick = onOpenRemovalEffect,
-                        )
-                    }
+                }
+            }
+
+            item {
+                SettingsGroup(stringResource(R.string.mx_settings_section_icons_folders)) {
                     entry {
                         SettingsItem(
                             title = stringResource(R.string.mx_icon_shape_title),
@@ -287,6 +286,33 @@ private fun MainSettings(
                             title = stringResource(R.string.mx_folder_glass_title),
                             summary = stringResource(folderGlass.labelRes),
                             onClick = onOpenFolderGlass,
+                        )
+                    }
+                }
+            }
+
+            item {
+                SettingsGroup(stringResource(R.string.mx_settings_section_effects)) {
+                    entry {
+                        SettingsItem(
+                            title = stringResource(R.string.mx_page_effect_title),
+                            summary = stringResource(pageEffect.label),
+                            onClick = onOpenPageEffect,
+                        )
+                    }
+                    entry {
+                        SettingsItem(
+                            title = stringResource(R.string.mx_removal_effect_title),
+                            summary = if (deleteEffect == uninstallEffect) {
+                                stringResource(deleteEffect.label)
+                            } else {
+                                stringResource(
+                                    R.string.mx_removal_effect_summary_pair,
+                                    stringResource(deleteEffect.label),
+                                    stringResource(uninstallEffect.label),
+                                )
+                            },
+                            onClick = onOpenRemovalEffect,
                         )
                     }
                 }
@@ -329,19 +355,6 @@ private fun MainSettings(
                                 repo.hapticFeedbackEnabled = it
                             },
                         )
-                    }
-                    if (!homeOnlyMode) {
-                        entry {
-                            SwitchItem(
-                                title = stringResource(R.string.auto_add_shortcuts_label),
-                                summary = stringResource(R.string.auto_add_shortcuts_description),
-                                checked = addNewApps,
-                                onCheckedChange = {
-                                    addNewApps = it
-                                    repo.addNewAppsToHome = it
-                                },
-                            )
-                        }
                     }
                 }
             }

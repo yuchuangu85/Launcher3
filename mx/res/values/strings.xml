@@ -3,6 +3,9 @@
     xmlns:tools="http://schemas.android.com/tools">
     <string name="mx_navigate_up">Navigate up</string>
     <string name="mx_settings_section_layout">Layout</string>
+    <string name="mx_settings_section_drawer" tools:ignore="MissingTranslation">App drawer</string>
+    <string name="mx_settings_section_icons_folders" tools:ignore="MissingTranslation">Icons &amp; folders</string>
+    <string name="mx_settings_section_effects" tools:ignore="MissingTranslation">Animations &amp; effects</string>
     <string name="mx_settings_section_general">General</string>
     <string name="mx_home_only_mode_title">Home-only mode</string>
     <string name="mx_home_only_mode_summary">Regular apps fill your Home pages. Private space stays separate and can be opened by long-pressing the Home screen. Turn this off to reopen the app drawer and remove icons automatically added by this mode.</string>
