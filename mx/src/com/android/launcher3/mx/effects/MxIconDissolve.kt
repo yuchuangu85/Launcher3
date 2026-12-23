@@ -32,6 +32,7 @@ import com.android.launcher3.mx.feedback.MxHapticFeedback
 import com.android.launcher3.util.ApplicationInfoWrapper
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.views.BaseDragLayer
+import com.android.launcher3.widget.LauncherAppWidgetHostView
 
 /**
  * Plays configurable particle effects (dissolve, fireworks, vortex, shatter, stardust) as
@@ -257,9 +258,16 @@ object MxIconDissolve {
         allowHidden: Boolean,
         effect: MxRemovalEffect,
     ): Burst? {
-        if (effect == MxRemovalEffect.NONE) return null
-        if (view !is DraggableView || view.viewType != DraggableView.DRAGGABLE_ICON) return null
-        val crop = Rect().also(view::getWorkspaceVisualDragBounds)
+        if (effect == MxRemovalEffect.NONE || view == null) return null
+        val isIcon = view is DraggableView && view.viewType == DraggableView.DRAGGABLE_ICON
+        val isWidget = view is LauncherAppWidgetHostView ||
+            (view is DraggableView && view.viewType == DraggableView.DRAGGABLE_WIDGET)
+        if (!isIcon && !isWidget) return null
+        val crop = if (isIcon) {
+            Rect().also((view as DraggableView)::getWorkspaceVisualDragBounds)
+        } else {
+            Rect(0, 0, view.width, view.height)
+        }
         return capture(
             layer, view, crop, allowHidden,
             effect = effect, fromTopDropTarget = false,
@@ -277,7 +285,8 @@ object MxIconDissolve {
                 canvas.translate(-bounds.left.toFloat(), -bounds.top.toFloat())
                 icon.draw(canvas)
             } else {
-                view.draw(canvas)
+                // Guard against third-party widget views that cannot replay into a Picture canvas.
+                runCatching { view.draw(canvas) }
             }
         }
     }

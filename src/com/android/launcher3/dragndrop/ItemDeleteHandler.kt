@@ -147,7 +147,11 @@ constructor(
         }
 
         val stateToRestore = restoreStateProvider.onPrepareToDelete(item)
-        var particleBurst = if (item is WorkspaceItemInfo || item is CollectionInfo) {
+        var particleBurst = if (
+            item is WorkspaceItemInfo ||
+            item is CollectionInfo ||
+            item is LauncherAppWidgetInfo
+        ) {
             MxIconDissolve.playForDelete(
                 activityContext.dragLayer,
                 activityContext.content.getViewByItemId(item.id),

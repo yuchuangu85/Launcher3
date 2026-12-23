@@ -3962,7 +3962,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 ItemInfo info = (ItemInfo) child.getTag();
 
                 if (matcher.test(info)) {
-                    if (animateRemoval && info instanceof WorkspaceItemInfo
+                    if (animateRemoval
+                            && (info instanceof WorkspaceItemInfo
+                                    || info instanceof LauncherAppWidgetInfo)
                             && !MxHomeOnlyMode.consumeSuppressDissolve(info.id)) {
                         MxIconDissolve.onWorkspaceRemoval(mLauncher, child, true, info);
                     }
