@@ -9,6 +9,8 @@
     <string name="mx_removal_sync_both_summary" tools:ignore="MissingTranslation">Apply your selection to both icon removal and app uninstall</string>
     <string name="mx_removal_editing_delete" tools:ignore="MissingTranslation">Currently editing: Remove icon effect</string>
     <string name="mx_removal_editing_uninstall" tools:ignore="MissingTranslation">Currently editing: Uninstall app effect</string>
+    <string name="mx_removal_undo_rewind_title" tools:ignore="MissingTranslation">Time rewind</string>
+    <string name="mx_removal_undo_rewind_summary" tools:ignore="MissingTranslation">Play the particle effect in reverse when undoing icon removal</string>
     <string name="mx_removal_effect_none" tools:ignore="MissingTranslation">Off</string>
     <string name="mx_removal_effect_dissolve" tools:ignore="MissingTranslation">Particle dissolve</string>
     <string name="mx_removal_effect_firework" tools:ignore="MissingTranslation">Fireworks</string>

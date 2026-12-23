@@ -69,6 +69,29 @@ object MxIconDissolve {
         return burst?.play(layer)
     }
 
+    /** Plays the delete particle effect and returns the [Burst] so Undo can replay it in reverse. */
+    @JvmOverloads
+    @JvmStatic
+    fun playForDelete(
+        layer: BaseDragLayer<*>,
+        source: View?,
+        dragPreview: DragView?,
+        item: ItemInfo? = null,
+    ): Burst? {
+        val effect = MxRemovalEffectPrefs.read(layer.context, MxRemovalAction.DELETE)
+        if (effect == MxRemovalEffect.NONE) return null
+
+        val burst = if (effect == MxRemovalEffect.FIREWORK) {
+            captureIcon(layer, source, allowHidden = true, effect = effect)
+                ?: captureDragAtAnchor(layer, dragPreview, resolveFolderAnchor(layer, item), effect)
+                ?: captureForDrag(layer, dragPreview, effect, fromTopDropTarget = true)
+        } else {
+            captureForDrag(layer, dragPreview, effect, fromTopDropTarget = true)
+                ?: captureIcon(layer, source, allowHidden = false, effect = effect)
+        }
+        return burst?.also { it.play(layer) }
+    }
+
     /** Captures a fallback uninstall burst when dragging an icon onto [SecondaryDropTarget]. */
     @JvmOverloads
     @JvmStatic
@@ -366,6 +389,9 @@ object MxIconDissolve {
         private val packageKey: PackageKey? = null,
     ) : Drawable() {
         private var progress = 0f
+        private var activeAnimator: ValueAnimator? = null
+        private var activeAttachment: View.OnAttachStateChangeListener? = null
+        private var attachedLayer: BaseDragLayer<*>? = null
 
         init {
             val out = Rect()
@@ -393,6 +419,8 @@ object MxIconDissolve {
 
         fun play(layer: BaseDragLayer<*>): ValueAnimator? {
             if (!layer.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) return null
+            cancelActive()
+
             val animator = ValueAnimator.ofFloat(0f, 1f)
             val attachment = object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: View) = Unit
@@ -401,6 +429,10 @@ object MxIconDissolve {
             val burstAt = animation.burstTriggerFraction
             var burstHapticFired = false
 
+            progress = 0f
+            activeAnimator = animator
+            activeAttachment = attachment
+            attachedLayer = layer
             layer.overlay.add(this)
             layer.addOnAttachStateChangeListener(attachment)
             if (effect == MxRemovalEffect.FIREWORK) {
@@ -409,7 +441,7 @@ object MxIconDissolve {
             animator.duration = animation.durationMs
             animator.interpolator = LinearInterpolator()
             animator.addUpdateListener {
-                progress = it.animatedFraction
+                progress = it.animatedValue as Float
                 if (burstAt != null && !burstHapticFired && progress >= burstAt) {
                     burstHapticFired = true
                     MxHapticFeedback.fireworkBurst(layer.context)
@@ -418,12 +450,91 @@ object MxIconDissolve {
             }
             animator.addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
-                    layer.removeOnAttachStateChangeListener(attachment)
-                    layer.overlay.remove(this@Burst)
+                    if (activeAnimator === animation) {
+                        detach(layer, attachment)
+                    }
                 }
             })
             animator.start()
             return animator
+        }
+
+        /**
+         * Replays the particle effect in reverse from the current progress (or `1f` if the forward
+         * animation has already finished) back to `0f` to visually reassemble the icon on Undo.
+         */
+        @JvmOverloads
+        fun playReverse(layer: BaseDragLayer<*>, onComplete: Runnable? = null): ValueAnimator? {
+            if (!layer.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) {
+                cancelActive()
+                onComplete?.run()
+                return null
+            }
+            val startProgress = if (activeAnimator != null) progress.coerceIn(0f, 1f) else 1f
+            cancelActive()
+            if (startProgress <= 0.01f) {
+                onComplete?.run()
+                return null
+            }
+
+            val animator = ValueAnimator.ofFloat(startProgress, 0f)
+            val attachment = object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = Unit
+                override fun onViewDetachedFromWindow(v: View) = animator.cancel()
+            }
+            var finished = false
+
+            progress = startProgress
+            activeAnimator = animator
+            activeAttachment = attachment
+            attachedLayer = layer
+            layer.overlay.add(this)
+            layer.addOnAttachStateChangeListener(attachment)
+            animator.duration = (animation.durationMs * 0.85f * startProgress).toLong().coerceAtLeast(180L)
+            animator.interpolator = LinearInterpolator()
+            animator.addUpdateListener {
+                progress = it.animatedValue as Float
+                invalidateSelf()
+            }
+            animator.addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (activeAnimator === animation) {
+                        detach(layer, attachment)
+                    }
+                    if (!finished) {
+                        finished = true
+                        onComplete?.run()
+                    }
+                }
+            })
+            animator.start()
+            return animator
+        }
+
+        fun cancel() = cancelActive()
+
+        private fun cancelActive() {
+            val prevAnimator = activeAnimator
+            val prevLayer = attachedLayer
+            val prevAttachment = activeAttachment
+            activeAnimator = null
+            activeAttachment = null
+            attachedLayer = null
+            prevAnimator?.cancel()
+            if (prevLayer != null) {
+                if (prevAttachment != null) {
+                    prevLayer.removeOnAttachStateChangeListener(prevAttachment)
+                }
+                prevLayer.overlay.remove(this)
+            }
+        }
+
+        private fun detach(layer: BaseDragLayer<*>, attachment: View.OnAttachStateChangeListener) {
+            layer.removeOnAttachStateChangeListener(attachment)
+            layer.overlay.remove(this)
+            activeAnimator = null
+            activeAttachment = null
+            attachedLayer = null
         }
 
         override fun draw(canvas: Canvas) {

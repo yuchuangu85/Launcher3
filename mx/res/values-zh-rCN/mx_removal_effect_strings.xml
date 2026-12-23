@@ -8,6 +8,8 @@
     <string name="mx_removal_sync_both_summary">开启后，点击下方任意效果同时应用到移除图标和卸载应用</string>
     <string name="mx_removal_editing_delete">当前正在设置：移除图标特效</string>
     <string name="mx_removal_editing_uninstall">当前正在设置：卸载应用特效</string>
+    <string name="mx_removal_undo_rewind_title">时光倒流</string>
+    <string name="mx_removal_undo_rewind_summary">撤销移除图标时，粒子动画反向倒放还原</string>
     <string name="mx_removal_effect_none">关闭</string>
     <string name="mx_removal_effect_dissolve">粒子消散</string>
     <string name="mx_removal_effect_firework">烟花绽放</string>

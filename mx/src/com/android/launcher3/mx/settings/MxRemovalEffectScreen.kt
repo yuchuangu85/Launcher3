@@ -82,12 +82,14 @@ internal fun MxRemovalEffectScreen(repo: MxSettingsRepository, onBack: () -> Uni
     var deleteEffect by remember(repo) { mutableStateOf(repo.deleteEffect) }
     var uninstallEffect by remember(repo) { mutableStateOf(repo.uninstallEffect) }
     var applyToBoth by remember(repo) { mutableStateOf(deleteEffect == uninstallEffect) }
+    var undoRewindEnabled by remember(repo) { mutableStateOf(repo.undoRewindEnabled) }
 
     SettingsScaffold(title = stringResource(R.string.mx_removal_effect_title), onBack = onBack) {
         padding ->
         RemovalEffectContent(
             activeAction = activeAction,
             applyToBoth = applyToBoth,
+            undoRewindEnabled = undoRewindEnabled,
             deleteEffect = deleteEffect,
             uninstallEffect = uninstallEffect,
             onActionSelected = {
@@ -105,6 +107,10 @@ internal fun MxRemovalEffectScreen(repo: MxSettingsRepository, onBack: () -> Uni
                     uninstallEffect = current
                     repo.setBothRemovalEffects(current)
                 }
+            },
+            onUndoRewindChanged = { enabled ->
+                undoRewindEnabled = enabled
+                repo.undoRewindEnabled = enabled
             },
             onEffectSelected = { effect ->
                 if (applyToBoth) {
@@ -133,10 +139,12 @@ internal fun MxRemovalEffectScreen(repo: MxSettingsRepository, onBack: () -> Uni
 private fun RemovalEffectContent(
     activeAction: MxRemovalAction,
     applyToBoth: Boolean,
+    undoRewindEnabled: Boolean,
     deleteEffect: MxRemovalEffect,
     uninstallEffect: MxRemovalEffect,
     onActionSelected: (MxRemovalAction) -> Unit,
     onApplyToBothChanged: (Boolean) -> Unit,
+    onUndoRewindChanged: (Boolean) -> Unit,
     onEffectSelected: (MxRemovalEffect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -174,6 +182,18 @@ private fun RemovalEffectContent(
                             summary = stringResource(R.string.mx_removal_sync_both_summary),
                             checked = applyToBoth,
                             onCheckedChange = onApplyToBothChanged,
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MxSettingsColors.card,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        SwitchItem(
+                            title = stringResource(R.string.mx_removal_undo_rewind_title),
+                            summary = stringResource(R.string.mx_removal_undo_rewind_summary),
+                            checked = undoRewindEnabled,
+                            onCheckedChange = onUndoRewindChanged,
                         )
                     }
                     if (!applyToBoth) {
@@ -623,10 +643,12 @@ private fun MxRemovalEffectScreenPreview() {
             RemovalEffectContent(
                 activeAction = MxRemovalAction.DELETE,
                 applyToBoth = false,
+                undoRewindEnabled = true,
                 deleteEffect = MxRemovalEffect.DISSOLVE,
                 uninstallEffect = MxRemovalEffect.FIREWORK,
                 onActionSelected = {},
                 onApplyToBothChanged = {},
+                onUndoRewindChanged = {},
                 onEffectSelected = {},
                 modifier = Modifier.padding(padding),
             )

@@ -33,6 +33,7 @@ import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.mx.effects.MxIconDissolve
+import com.android.launcher3.mx.effects.MxRemovalEffectPrefs
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.views.Snackbar
 import javax.inject.Inject
@@ -145,8 +146,8 @@ constructor(
         }
 
         val stateToRestore = restoreStateProvider.onPrepareToDelete(item)
-        val particles = if (item is WorkspaceItemInfo || item is CollectionInfo) {
-            MxIconDissolve.play(
+        var particleBurst = if (item is WorkspaceItemInfo || item is CollectionInfo) {
+            MxIconDissolve.playForDelete(
                 activityContext.dragLayer,
                 activityContext.content.getViewByItemId(item.id),
                 dragPreview,
@@ -163,6 +164,7 @@ constructor(
             AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME or AbstractFloatingView.TYPE_FOLDER,
         )
         val onDismissed = Runnable {
+            particleBurst = null
             if (item.isFileSystemItem()) {
                 // The old "Delete permanently" action is delayed until `onDismissed`, otherwise
                 // it's impossible to restore the file item on "Undo".
@@ -173,9 +175,23 @@ constructor(
             undoDeleteController.commit()
         }
         val onUndoClicked = Runnable {
-            particles?.cancel()
+            val burst = particleBurst
+            particleBurst = null
             stateToRestore.run()
             undoDeleteController.abort()
+            if (burst != null) {
+                if (MxRemovalEffectPrefs.isUndoRewindEnabled(activityContext.asContext())) {
+                    val restoredView = activityContext.content.getViewByItemId(item.id)
+                    val previousAlpha = restoredView?.alpha ?: 1f
+                    restoredView?.alpha = 0f
+                    burst.playReverse(activityContext.dragLayer) {
+                        val target = activityContext.content.getViewByItemId(item.id) ?: restoredView
+                        target?.alpha = previousAlpha
+                    }
+                } else {
+                    burst.cancel()
+                }
+            }
             activityContext.statsLogManager.logger().log(LauncherEvent.LAUNCHER_UNDO)
         }
 

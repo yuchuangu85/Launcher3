@@ -132,6 +132,10 @@ class MxSettingsRepository(private val context: Context) {
     fun setBothRemovalEffects(effect: MxRemovalEffect) {
         MxRemovalEffectPrefs.writeBoth(prefs, effect)
     }
+    var undoRewindEnabled: Boolean
+        get() = MxRemovalEffectPrefs.isUndoRewindEnabled(prefs)
+        set(value) = MxRemovalEffectPrefs.setUndoRewindEnabled(prefs, value)
+
 
     var hapticFeedbackEnabled: Boolean
         get() = prefs.get(MxHapticFeedback.ENABLED)

@@ -83,6 +83,12 @@ object MxRemovalEffectPrefs {
         MxRemovalAction.DELETE.name,
     )
 
+    @JvmField
+    val UNDO_REWIND = LauncherPrefs.backedUpItem(
+        "mx_removal_undo_rewind",
+        true,
+    )
+
     @JvmStatic
     fun read(context: Context, action: MxRemovalAction): MxRemovalEffect =
         read(LauncherPrefs.get(context), action)
@@ -116,6 +122,19 @@ object MxRemovalEffectPrefs {
     @JvmStatic
     fun writeLastEditAction(prefs: LauncherPrefs, action: MxRemovalAction) {
         prefs.put(LAST_EDIT_ACTION to action.name)
+    }
+
+    @JvmStatic
+    fun isUndoRewindEnabled(context: Context): Boolean =
+        LauncherPrefs.get(context).get(UNDO_REWIND)
+
+    @JvmStatic
+    fun isUndoRewindEnabled(prefs: LauncherPrefs): Boolean =
+        prefs.get(UNDO_REWIND)
+
+    @JvmStatic
+    fun setUndoRewindEnabled(prefs: LauncherPrefs, enabled: Boolean) {
+        prefs.put(UNDO_REWIND to enabled)
     }
 }
 
