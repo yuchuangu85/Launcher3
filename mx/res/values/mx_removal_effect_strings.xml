@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- MX supplies English and Simplified Chinese; other locales use the English fallback. -->
+    <string name="mx_removal_effect_title" tools:ignore="MissingTranslation">Icon removal effects</string>
+    <string name="mx_removal_effect_summary_pair" tools:ignore="MissingTranslation">Remove: %1$s · Uninstall: %2$s</string>
+    <string name="mx_removal_tab_delete" tools:ignore="MissingTranslation">Remove icon</string>
+    <string name="mx_removal_tab_uninstall" tools:ignore="MissingTranslation">Uninstall app</string>
+    <string name="mx_removal_sync_both_title" tools:ignore="MissingTranslation">Use same effect for both</string>
+    <string name="mx_removal_sync_both_summary" tools:ignore="MissingTranslation">Apply your selection to both icon removal and app uninstall</string>
+    <string name="mx_removal_editing_delete" tools:ignore="MissingTranslation">Currently editing: Remove icon effect</string>
+    <string name="mx_removal_editing_uninstall" tools:ignore="MissingTranslation">Currently editing: Uninstall app effect</string>
+    <string name="mx_removal_effect_none" tools:ignore="MissingTranslation">Off</string>
+    <string name="mx_removal_effect_dissolve" tools:ignore="MissingTranslation">Particle dissolve</string>
+    <string name="mx_removal_effect_firework" tools:ignore="MissingTranslation">Fireworks</string>
+    <string name="mx_removal_effect_vortex" tools:ignore="MissingTranslation">Vortex</string>
+    <string name="mx_removal_effect_shatter" tools:ignore="MissingTranslation">Shatter</string>
+    <string name="mx_removal_effect_stardust" tools:ignore="MissingTranslation">Stardust</string>
+    <string name="mx_removal_effect_none_desc" tools:ignore="MissingTranslation">No particle animation</string>
+    <string name="mx_removal_effect_dissolve_desc" tools:ignore="MissingTranslation">Fragments burst and fade</string>
+    <string name="mx_removal_effect_firework_desc" tools:ignore="MissingTranslation">Launches skyward and explodes</string>
+    <string name="mx_removal_effect_vortex_desc" tools:ignore="MissingTranslation">Spirals into a shrinking core</string>
+    <string name="mx_removal_effect_shatter_desc" tools:ignore="MissingTranslation">Breaks into tumbling shards</string>
+    <string name="mx_removal_effect_stardust_desc" tools:ignore="MissingTranslation">Drifts away as glowing dust</string>
+    <string name="mx_removal_effect_replay" tools:ignore="MissingTranslation">Tap a card to select and replay the preview</string>
+</resources>

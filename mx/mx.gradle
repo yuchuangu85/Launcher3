@@ -72,6 +72,21 @@ tasks.register("checkMxIconShapes", JavaExec) {
             })
 }
 
+tasks.register("checkMxRemovalEffects", JavaExec) {
+    group = "verification"
+    description = "Checks icon removal effect options, defaults, and firework launch math on the host JVM."
+    dependsOn("compileWithquickstepDebugKotlin", "processWithquickstepDebugResources")
+    mainClass.set(file("mx/tests/MxRemovalEffectsTest.java").absolutePath)
+    classpath = files(
+            layout.buildDirectory.dir("tmp/kotlin-classes/withquickstepDebug"),
+            layout.buildDirectory.file("intermediates/compile_and_runtime_r_class_jar/withquickstepDebug/processWithquickstepDebugResources/R.jar"),
+            tasks.named("compileWithquickstepDebugKotlin").map { compile ->
+                compile.libraries.filter {
+                    it.name.startsWith("kotlin-stdlib-")
+                }
+            })
+}
+
 dependencies {
     // Weather effect shaders for the home screen weather overlay (API 34+ at runtime).
     implementation project(':mxweathereffects')

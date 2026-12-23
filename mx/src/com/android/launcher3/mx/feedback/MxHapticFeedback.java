@@ -66,4 +66,18 @@ public final class MxHapticFeedback {
                 0.8f,
                 VibratorWrapper.EFFECT_CLICK);
     }
+
+    public static void fireworkLaunch(Context context) {
+        if (!isEnabled(context)) return;
+        VibratorWrapper.INSTANCE.get(context).vibrate(
+                VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                0.55f,
+                VibratorWrapper.EFFECT_CLICK);
+    }
+
+    public static void fireworkBurst(Context context) {
+        if (!isEnabled(context)) return;
+        VibratorWrapper.INSTANCE.get(context).vibrate(
+                VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK));
+    }
 }

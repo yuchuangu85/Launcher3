@@ -65,6 +65,10 @@ fun MxSettingsScreen(activity: Activity, resumeCount: Int, onBack: () -> Unit) {
             BackHandler(onBack = backToMain)
             MxPageEffectScreen(repo = repo, onBack = backToMain)
         }
+        ROUTE_REMOVAL_EFFECT -> {
+            BackHandler(onBack = backToMain)
+            MxRemovalEffectScreen(repo = repo, onBack = backToMain)
+        }
         ROUTE_ICON_SHAPE -> {
             BackHandler(onBack = backToMain)
             MxIconShapeScreen(repo = repo, onBack = backToMain)
@@ -101,6 +105,7 @@ fun MxSettingsScreen(activity: Activity, resumeCount: Int, onBack: () -> Unit) {
             resumeCount = resumeCount,
             onOpenGrid = { route = ROUTE_GRID },
             onOpenPageEffect = { route = ROUTE_PAGE_EFFECT },
+            onOpenRemovalEffect = { route = ROUTE_REMOVAL_EFFECT },
             onOpenIconShape = { route = ROUTE_ICON_SHAPE },
             onOpenIconSize = { route = ROUTE_ICON_SIZE },
             onOpenFolderStyle = { route = ROUTE_FOLDER_STYLE },
@@ -153,6 +158,7 @@ private fun MainSettings(
     resumeCount: Int,
     onOpenGrid: () -> Unit,
     onOpenPageEffect: () -> Unit,
+    onOpenRemovalEffect: () -> Unit,
     onOpenIconShape: () -> Unit,
     onOpenIconSize: () -> Unit,
     onOpenFolderStyle: () -> Unit,
@@ -163,6 +169,8 @@ private fun MainSettings(
     // Re-read on resume: grid, notification access and search provider can change elsewhere.
     val grid = remember(resumeCount) { repo.currentGrid }
     val pageEffect = remember(resumeCount) { repo.pageEffect }
+    val deleteEffect = remember(resumeCount) { repo.deleteEffect }
+    val uninstallEffect = remember(resumeCount) { repo.uninstallEffect }
     var hapticFeedbackEnabled by remember(resumeCount) {
         mutableStateOf(repo.hapticFeedbackEnabled)
     }
@@ -213,6 +221,21 @@ private fun MainSettings(
                             title = stringResource(R.string.mx_page_effect_title),
                             summary = stringResource(pageEffect.label),
                             onClick = onOpenPageEffect,
+                        )
+                    }
+                    entry {
+                        SettingsItem(
+                            title = stringResource(R.string.mx_removal_effect_title),
+                            summary = if (deleteEffect == uninstallEffect) {
+                                stringResource(deleteEffect.label)
+                            } else {
+                                stringResource(
+                                    R.string.mx_removal_effect_summary_pair,
+                                    stringResource(deleteEffect.label),
+                                    stringResource(uninstallEffect.label),
+                                )
+                            },
+                            onClick = onOpenRemovalEffect,
                         )
                     }
                     entry {
@@ -508,6 +531,7 @@ internal fun SwitchItem(
 private const val ROUTE_MAIN = "main"
 private const val ROUTE_GRID = "grid"
 private const val ROUTE_PAGE_EFFECT = "page_effect"
+private const val ROUTE_REMOVAL_EFFECT = "removal_effect"
 private const val ROUTE_ICON_SHAPE = "icon_shape"
 private const val ROUTE_ICON_SIZE = "icon_size"
 private const val ROUTE_FOLDER_STYLE = "folder_style"

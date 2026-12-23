@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mx_removal_effect_title">删除与卸载特效</string>
+    <string name="mx_removal_effect_summary_pair">移除：%1$s · 卸载：%2$s</string>
+    <string name="mx_removal_tab_delete">移除图标</string>
+    <string name="mx_removal_tab_uninstall">卸载应用</string>
+    <string name="mx_removal_sync_both_title">移除与卸载使用相同特效</string>
+    <string name="mx_removal_sync_both_summary">开启后，点击下方任意效果同时应用到移除图标和卸载应用</string>
+    <string name="mx_removal_editing_delete">当前正在设置：移除图标特效</string>
+    <string name="mx_removal_editing_uninstall">当前正在设置：卸载应用特效</string>
+    <string name="mx_removal_effect_none">关闭</string>
+    <string name="mx_removal_effect_dissolve">粒子消散</string>
+    <string name="mx_removal_effect_firework">烟花绽放</string>
+    <string name="mx_removal_effect_vortex">漩涡吸入</string>
+    <string name="mx_removal_effect_shatter">碎裂坠落</string>
+    <string name="mx_removal_effect_stardust">星尘飘散</string>
+    <string name="mx_removal_effect_none_desc">关闭粒子消散动画</string>
+    <string name="mx_removal_effect_dissolve_desc">图标碎成粒子向四周消散</string>
+    <string name="mx_removal_effect_firework_desc">化作光弹升空并在高空炸开</string>
+    <string name="mx_removal_effect_vortex_desc">粒子螺旋吸入中心漩涡消失</string>
+    <string name="mx_removal_effect_shatter_desc">碎裂为多边形碎片翻滚坠落</string>
+    <string name="mx_removal_effect_stardust_desc">随微风渐进飘散并星光闪烁</string>
+    <string name="mx_removal_effect_replay">点击任意效果卡片即可应用并重播预览</string>
+</resources>

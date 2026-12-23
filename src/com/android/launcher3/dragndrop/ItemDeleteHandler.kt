@@ -150,6 +150,7 @@ constructor(
                 activityContext.dragLayer,
                 activityContext.content.getViewByItemId(item.id),
                 dragPreview,
+                item,
             )
         } else null
 

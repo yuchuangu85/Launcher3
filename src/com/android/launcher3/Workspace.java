@@ -3770,7 +3770,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                         && d.originalDragInfo instanceof WorkspaceItemInfo) {
                     // The package callback may already have removed and animated the icon.
                     MxIconDissolve.onWorkspaceRemoval(mLauncher,
-                            getViewByItemId(d.originalDragInfo.id), true);
+                            getViewByItemId(d.originalDragInfo.id), true, d.originalDragInfo);
                 }
                 bindItemRemoved(d.originalDragInfo);
             }
@@ -3964,7 +3964,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 if (matcher.test(info)) {
                     if (animateRemoval && info instanceof WorkspaceItemInfo
                             && !MxHomeOnlyMode.consumeSuppressDissolve(info.id)) {
-                        MxIconDissolve.onWorkspaceRemoval(mLauncher, child, true);
+                        MxIconDissolve.onWorkspaceRemoval(mLauncher, child, true, info);
                     }
                     layout.removeViewInLayout(child);
                     if (child instanceof DropTarget) {
@@ -3976,6 +3976,20 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                             .filter(matcher)
                             .toArray(ItemInfo[]::new);
                     if (matches.length > 0) {
+                        if (animateRemoval && folderIcon.getFolder().isOpen()) {
+                            for (ItemInfo match : matches) {
+                                if (!MxHomeOnlyMode.consumeSuppressDissolve(match.id)) {
+                                    for (View iconView : folderIcon.getFolder()
+                                            .getIconsInReadingOrder()) {
+                                        if (iconView.getTag() == match) {
+                                            MxIconDissolve.onWorkspaceRemoval(
+                                                    mLauncher, iconView, true, match);
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         folderIcon.getFolder().removeFolderContent(false, matches);
                         if (folderIcon.getFolder().isOpen()) {
                             folderIcon.getFolder().close(false /* animate */);

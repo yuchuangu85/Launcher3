@@ -35,6 +35,7 @@ import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT_PREDICTION
 import com.android.launcher3.R
 import com.android.launcher3.SecondaryDropTarget
+import com.android.launcher3.mx.effects.MxIconDissolve
 import com.android.launcher3.Utilities
 import com.android.launcher3.concurrent.annotations.Background
 import com.android.launcher3.dagger.ApplicationContext
@@ -185,7 +186,8 @@ constructor(
                 if (isPrivate) LauncherEvent.LAUNCHER_PRIVATE_SPACE_UNINSTALL_SYSTEM_SHORTCUT_TAP
                 else LauncherEvent.LAUNCHER_ALLAPPS_UNINSTALL_TAP,
             type = "uninstall",
-            popupAction = { activityContext, info, _ ->
+            popupAction = { activityContext, info, view ->
+                MxIconDissolve.onPopupUninstall(activityContext, info, view, cn)
                 SecondaryDropTarget.performUninstall(activityContext.asContext(), cn, info)
             },
         )

@@ -24,6 +24,9 @@ import com.android.launcher3.logging.StatsLogManager
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_QSB_WIDGET_SETTINGS_TAP
 import com.android.launcher3.mx.effects.MxPageEffect
 import com.android.launcher3.mx.effects.MxPageEffects
+import com.android.launcher3.mx.effects.MxRemovalAction
+import com.android.launcher3.mx.effects.MxRemovalEffect
+import com.android.launcher3.mx.effects.MxRemovalEffectPrefs
 import com.android.launcher3.mx.folder.MxFolderOpenMode
 import com.android.launcher3.mx.folder.MxFolderStyle
 import com.android.launcher3.mx.feedback.MxHapticFeedback
@@ -111,6 +114,22 @@ class MxSettingsRepository(private val context: Context) {
     var edgeBounce: Boolean
         get() = prefs.get(MxPageEffects.EDGE_BOUNCE)
         set(value) = prefs.put(MxPageEffects.EDGE_BOUNCE to value)
+
+    var deleteEffect: MxRemovalEffect
+        get() = MxRemovalEffectPrefs.read(prefs, MxRemovalAction.DELETE)
+        set(value) = MxRemovalEffectPrefs.write(prefs, MxRemovalAction.DELETE, value)
+
+    var uninstallEffect: MxRemovalEffect
+        get() = MxRemovalEffectPrefs.read(prefs, MxRemovalAction.UNINSTALL)
+        set(value) = MxRemovalEffectPrefs.write(prefs, MxRemovalAction.UNINSTALL, value)
+
+    var lastRemovalEditAction: MxRemovalAction
+        get() = MxRemovalEffectPrefs.readLastEditAction(prefs)
+        set(value) = MxRemovalEffectPrefs.writeLastEditAction(prefs, value)
+
+    fun setBothRemovalEffects(effect: MxRemovalEffect) {
+        MxRemovalEffectPrefs.writeBoth(prefs, effect)
+    }
 
     var hapticFeedbackEnabled: Boolean
         get() = prefs.get(MxHapticFeedback.ENABLED)

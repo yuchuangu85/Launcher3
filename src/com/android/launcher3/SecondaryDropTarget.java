@@ -126,7 +126,8 @@ public class SecondaryDropTarget extends ButtonDropTarget {
     public void completeDrop(final DragObject d) {
         ComponentName target = performDropAction(d.dragInfo);
         if (d.dragSource instanceof DeferredOnComplete deferred) {
-            deferred.mParticle = MxIconDissolve.captureForDrag(mLauncher.getDragLayer(), d.dragView);
+            deferred.mParticle = MxIconDissolve.captureForUninstallDrag(
+                    mLauncher, d.dragView, d.originalDragInfo, target);
             if (target != null) {
                 deferred.mPackageName = target.getPackageName();
                 mLauncher.addEventCallback(EVENT_RESUMED, deferred::onLauncherResume);
@@ -210,7 +211,7 @@ public class SecondaryDropTarget extends ButtonDropTarget {
                 mDragObject.dragSource = mOriginal;
                 mOriginal.onDropCompleted(SecondaryDropTarget.this, mDragObject, true);
                 if (mParticle != null) {
-                    mParticle.play(mLauncher.getDragLayer());
+                    mParticle.playIfNotAnimated(mLauncher.getDragLayer());
                 }
                 mParticle = null;
                 mStatsLogManager.logger().withInstanceId(mDragObject.logInstanceId)
