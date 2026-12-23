@@ -62,6 +62,8 @@ public class AppsSearchContainerLayout extends ExtendedEditText
 
     // The amount of pixels to shift down and overlap with the rest of the content.
     private final int mContentOverlap;
+    // Height of the bottom sheet handle area so the search bar sits just below the drag handle.
+    private final int mHandleAreaHeight;
 
     public AppsSearchContainerLayout(Context context) {
         this(context, null);
@@ -84,6 +86,8 @@ public class AppsSearchContainerLayout extends ExtendedEditText
 
         mContentOverlap =
                 getResources().getDimensionPixelSize(R.dimen.all_apps_search_bar_content_overlap);
+        mHandleAreaHeight =
+                getResources().getDimensionPixelSize(R.dimen.bottom_sheet_handle_area_height);
     }
 
     @Override
@@ -194,7 +198,10 @@ public class AppsSearchContainerLayout extends ExtendedEditText
     @Override
     public void setInsets(Rect insets) {
         MarginLayoutParams mlp = (MarginLayoutParams) getLayoutParams();
-        mlp.topMargin = insets.top;
+        // ActivityAllAppsContainerView already applies insets.top as top padding.
+        // Place the search bar right below the bottom-sheet handle area instead of adding
+        // insets.top a second time.
+        mlp.topMargin = Math.max(0, mHandleAreaHeight - mContentOverlap);
         requestLayout();
     }
 
