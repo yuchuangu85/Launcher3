@@ -17,6 +17,7 @@
 package com.android.launcher3.dragndrop
 
 import android.view.View
+import android.view.ViewTreeObserver
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.R
 import com.android.launcher3.UndoDeleteController
@@ -177,20 +178,60 @@ constructor(
         val onUndoClicked = Runnable {
             val burst = particleBurst
             particleBurst = null
-            stateToRestore.run()
-            undoDeleteController.abort()
-            if (burst != null) {
-                if (MxRemovalEffectPrefs.isUndoRewindEnabled(activityContext.asContext())) {
-                    val restoredView = activityContext.content.getViewByItemId(item.id)
-                    val previousAlpha = restoredView?.alpha ?: 1f
-                    restoredView?.alpha = 0f
-                    burst.playReverse(activityContext.dragLayer) {
-                        val target = activityContext.content.getViewByItemId(item.id) ?: restoredView
-                        target?.alpha = previousAlpha
+            val dragLayer = activityContext.dragLayer
+            if (burst != null && MxRemovalEffectPrefs.isUndoRewindEnabled(activityContext.asContext())) {
+                // UndoDeleteController#abort() reloads the model asynchronously, so the restored
+                // view may not exist yet (or may be recreated mid-animation). Keep it invisible on
+                // every pre-draw pass until the reverse particle animation finishes.
+                var hiddenView: View? = null
+                var hiddenPrevVisibility = View.VISIBLE
+                fun hideCurrentRestoredView() {
+                    val v = activityContext.content.getViewByItemId(item.id)
+                    if (v !== hiddenView) {
+                        hiddenView?.let { prev ->
+                            if (prev.visibility == View.INVISIBLE) {
+                                prev.visibility = hiddenPrevVisibility
+                            }
+                        }
+                        hiddenView = v
+                        if (v != null) {
+                            hiddenPrevVisibility = v.visibility
+                        }
                     }
-                } else {
-                    burst.cancel()
+                    if (v != null && v.visibility == View.VISIBLE) {
+                        v.visibility = View.INVISIBLE
+                    }
                 }
+                val preDrawListener = ViewTreeObserver.OnPreDrawListener {
+                    hideCurrentRestoredView()
+                    true
+                }
+                val vto = dragLayer.viewTreeObserver
+                if (vto.isAlive) {
+                    vto.addOnPreDrawListener(preDrawListener)
+                }
+                stateToRestore.run()
+                undoDeleteController.abort()
+                hideCurrentRestoredView()
+                burst.playReverse(dragLayer) {
+                    val currentVto = dragLayer.viewTreeObserver
+                    if (currentVto.isAlive) {
+                        currentVto.removeOnPreDrawListener(preDrawListener)
+                    }
+                    hiddenView?.let { prev ->
+                        if (prev.visibility == View.INVISIBLE) {
+                            prev.visibility = hiddenPrevVisibility
+                        }
+                    }
+                    val current = activityContext.content.getViewByItemId(item.id)
+                    if (current != null && current !== hiddenView && current.visibility == View.INVISIBLE) {
+                        current.visibility = View.VISIBLE
+                    }
+                }
+            } else {
+                burst?.cancel()
+                stateToRestore.run()
+                undoDeleteController.abort()
             }
             activityContext.statsLogManager.logger().log(LauncherEvent.LAUNCHER_UNDO)
         }
