@@ -28,6 +28,8 @@ import com.android.launcher3.graphics.theme.ThemePreference.Companion.THEME_OVER
 import com.android.launcher3.model.ModelWriterFactory
 import com.android.launcher3.model.ModelWriterFactoryImpl
 import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.mx.widget.MxClockCustomWidget
+import com.android.launcher3.mx.widget.MxMechanicalClockCustomWidget
 import com.android.launcher3.qsb.OseCustomWidget
 import com.android.launcher3.widget.custom.CustomWidget
 import com.android.launcher3.widget.custom.CustomWidgetManager.NAMED_CUSTOM_WIDGETS
@@ -61,6 +63,16 @@ abstract class LauncherModelModule {
     @Binds
     @IntoSet
     abstract fun bindSearchCustomWidget(impl: OseCustomWidget): CustomWidget
+
+    @Named(NAMED_CUSTOM_WIDGETS)
+    @Binds
+    @IntoSet
+    abstract fun bindMxClockCustomWidget(impl: MxClockCustomWidget): CustomWidget
+
+    @Named(NAMED_CUSTOM_WIDGETS)
+    @Binds
+    @IntoSet
+    abstract fun bindMxMechanicalClockCustomWidget(impl: MxMechanicalClockCustomWidget): CustomWidget
 
     companion object {
 

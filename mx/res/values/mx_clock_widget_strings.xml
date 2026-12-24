@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- MX supplies English and Simplified Chinese; other locales use the English fallback. -->
+    <string name="mx_clock_widget_label" tools:ignore="MissingTranslation">TSF Clock</string>
+    <string name="mx_clock_switch_style" tools:ignore="MissingTranslation">Switch clock style</string>
+    <string name="mx_clock_style_flip" tools:ignore="MissingTranslation">3D Flip</string>
+    <string name="mx_clock_style_flip_summary" tools:ignore="MissingTranslation">Split-flap mechanical digits with 3D folding animation</string>
+    <string name="mx_clock_style_ring" tools:ignore="MissingTranslation">Ring Dial</string>
+    <string name="mx_clock_style_ring_summary" tools:ignore="MissingTranslation">Concentric ticks with sweeping second and battery arcs</string>
+    <string name="mx_clock_style_liquid" tools:ignore="MissingTranslation">Liquid Glass</string>
+    <string name="mx_clock_style_liquid_summary" tools:ignore="MissingTranslation">Translucent glass slab with tilt-reactive highlight</string>
+    <string name="mx_clock_style_switched" tools:ignore="MissingTranslation">Clock style: %1$s</string>
+    <string name="mx_clock_badge_flip" tools:ignore="MissingTranslation">Flip</string>
+    <string name="mx_clock_badge_ring" tools:ignore="MissingTranslation">Ring</string>
+    <string name="mx_clock_badge_liquid" tools:ignore="MissingTranslation">Glass</string>
+    <string name="mx_clock_style_sphere" tools:ignore="MissingTranslation">TSF Classic</string>
+    <string name="mx_clock_style_sphere_summary" tools:ignore="MissingTranslation">Domed weather clock with hanging clouds, sun, and flip alarm wheel</string>
+    <string name="mx_clock_badge_sphere" tools:ignore="MissingTranslation">TSF</string>
+</resources>

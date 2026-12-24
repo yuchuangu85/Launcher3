@@ -21,6 +21,7 @@ import static android.view.View.MeasureSpec.makeMeasureSpec;
 import static com.android.launcher3.LauncherAnimUtils.SCALE_PROPERTY;
 import static com.android.launcher3.LauncherAnimUtils.VIEW_ALPHA;
 import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET;
+import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_CUSTOM_APPWIDGET;
 import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT;
 import static com.android.launcher3.anim.AnimatorListeners.forEndCallback;
 import static com.android.launcher3.icons.FastBitmapDrawable.getDisabledColorFilter;
@@ -680,6 +681,7 @@ public class DragView extends FrameLayout {
                 // When widgets are dropped from another window, we don't want to remove the
                 // dragView on resume of launcher.
                 if (d.mItemType != ITEM_TYPE_APPWIDGET
+                        && d.mItemType != ITEM_TYPE_CUSTOM_APPWIDGET
                         && d.mItemType != ITEM_TYPE_DEEP_SHORTCUT) {
                     dragLayer.removeView(child);
                 }

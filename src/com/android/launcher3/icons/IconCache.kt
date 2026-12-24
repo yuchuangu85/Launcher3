@@ -73,6 +73,7 @@ import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import com.android.launcher3.util.InstantAppResolver
 import com.android.launcher3.util.LooperExecutor
 import com.android.launcher3.util.PackageUserKey
+import com.android.launcher3.widget.LauncherAppWidgetProviderInfo.CUSTOM_WIDGET_PACKAGE
 import com.android.launcher3.widget.WidgetSections
 import java.util.concurrent.Executor
 import java.util.function.Supplier
@@ -551,6 +552,25 @@ constructor(
     /** Fill in {@param infoInOut} with the corresponding icon and label. */
     @Synchronized
     fun getTitleAndIconForApp(infoInOut: PackageItemInfo, lookupFlag: CacheLookupFlag) {
+        if (infoInOut.packageName == CUSTOM_WIDGET_PACKAGE) {
+            val hostEntry = getEntryForPackageLocked(context.packageName, infoInOut.user, lookupFlag)
+            applyCacheEntry(hostEntry, infoInOut)
+            if (infoInOut.title.isNullOrBlank()) {
+                infoInOut.title = context.getString(com.android.launcher3.R.string.derived_app_name)
+            }
+            if (infoInOut.bitmap == null || infoInOut.bitmap.isLowRes || infoInOut.bitmap == getDefaultIcon(infoInOut.user)) {
+                try {
+                    val appIcon = context.applicationInfo.loadIcon(context.packageManager)
+                    iconPool.obtain().use { li ->
+                        infoInOut.bitmap = li.createBadgedIconBitmap(appIcon)
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error loading icon for custom widget group", e)
+                }
+            }
+            infoInOut.contentDescription = getUserBadgedLabel(infoInOut.title ?: "", infoInOut.user)
+            return
+        }
         val entry = getEntryForPackageLocked(infoInOut.packageName, infoInOut.user, lookupFlag)
         applyCacheEntry(entry, infoInOut)
         if (infoInOut.widgetCategory == WidgetSections.NO_CATEGORY) return

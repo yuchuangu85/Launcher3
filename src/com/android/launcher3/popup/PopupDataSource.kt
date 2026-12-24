@@ -39,6 +39,10 @@ import com.android.launcher3.homescreenfiles.isFileSystemFolderItem
 import com.android.launcher3.homescreenfiles.isFileSystemItem
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
 import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.mx.widget.MxClockPrefs
+import com.android.launcher3.mx.widget.MxClockWidgetView
+import com.android.launcher3.mx.widget.MxMechanicalClockPrefs
+import com.android.launcher3.mx.widget.MxMechanicalClockWidgetView
 import com.android.launcher3.util.PendingRequestArgs
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.widget.LauncherAppWidgetHostView
@@ -103,10 +107,39 @@ class AppWidgetSystemShortcuts @Inject constructor(private val activity: Activit
             }
         }
 
+    private val switchMxClockStylePopupData =
+        PopupData(
+            iconResId = R.drawable.ic_palette,
+            labelResId = R.string.mx_clock_switch_style,
+            category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
+            type = "mx_clock_switch_style",
+        ) { activityContext: ActivityContext, _: ItemInfo, _: View ->
+            AbstractFloatingView.closeAllOpenViews(activityContext)
+            MxClockPrefs.cycleStyle(activityContext.asContext())
+        }
+
+    private val switchMxMechanicalClockThemePopupData =
+        PopupData(
+            iconResId = R.drawable.ic_palette,
+            labelResId = R.string.mx_mechanical_clock_switch_theme,
+            category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
+            type = "mx_mechanical_clock_switch_theme",
+        ) { activityContext: ActivityContext, _: ItemInfo, _: View ->
+            AbstractFloatingView.closeAllOpenViews(activityContext)
+            MxMechanicalClockPrefs.cycleTheme(activityContext.asContext())
+        }
+
     override fun getPopupDataByItemInfo(itemInfo: ItemInfo): List<PopupData>? {
+        val view = activity.content.getViewByItemId(itemInfo.id)
+        if (itemInfo.itemType == ITEM_TYPE_CUSTOM_APPWIDGET && view is MxClockWidgetView) {
+            return listOf(switchMxClockStylePopupData)
+        }
+        if (itemInfo.itemType == ITEM_TYPE_CUSTOM_APPWIDGET && view is MxMechanicalClockWidgetView) {
+            return listOf(switchMxMechanicalClockThemePopupData)
+        }
         if (itemInfo.itemType != ITEM_TYPE_APPWIDGET) return null
         val widgetInfo =
-            (activity.content.getViewByItemId(itemInfo.id) as? AppWidgetHostView)?.appWidgetInfo
+            (view as? AppWidgetHostView)?.appWidgetInfo
                 as? LauncherAppWidgetProviderInfo ?: return null
         return if (widgetInfo.isReconfigurable) listOf(widgetSettingsPopupData) else null
     }

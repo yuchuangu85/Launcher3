@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- MX supplies English and Simplified Chinese; other locales use the English fallback. -->
+    <string name="mx_mechanical_clock_widget_label" tools:ignore="MissingTranslation">Mechanical Clock</string>
+    <string name="mx_mechanical_clock_switch_theme" tools:ignore="MissingTranslation">Switch dial</string>
+    <string name="mx_mechanical_clock_theme_switched" tools:ignore="MissingTranslation">Dial: %1$s</string>
+    <string name="mx_mechanical_clock_theme_midnight" tools:ignore="MissingTranslation">Midnight Tourbillon</string>
+    <string name="mx_mechanical_clock_theme_midnight_summary" tools:ignore="MissingTranslation">Sunburst navy dial with flying tourbillon and faceted baton indices</string>
+    <string name="mx_mechanical_clock_theme_obsidian" tools:ignore="MissingTranslation">Obsidian Skeleton</string>
+    <string name="mx_mechanical_clock_theme_obsidian_summary" tools:ignore="MissingTranslation">Openworked Côtes de Genève dial with rose-gold bridges and gears</string>
+    <string name="mx_mechanical_clock_theme_ivory" tools:ignore="MissingTranslation">Ivory Enamel</string>
+    <string name="mx_mechanical_clock_theme_ivory_summary" tools:ignore="MissingTranslation">Grand feu enamel dial with Roman numerals and blued Breguet hands</string>
+</resources>

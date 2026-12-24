@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mx_mechanical_clock_widget_label">机械时钟</string>
+    <string name="mx_mechanical_clock_switch_theme">切换表盘</string>
+    <string name="mx_mechanical_clock_theme_switched">已切换表盘：%1$s</string>
+    <string name="mx_mechanical_clock_theme_midnight">午夜陀飞轮</string>
+    <string name="mx_mechanical_clock_theme_midnight_summary">深海太阳纹表盘、6点位飞行陀飞轮与立体巴顿刻度</string>
+    <string name="mx_mechanical_clock_theme_obsidian">曜石全镂空</string>
+    <string name="mx_mechanical_clock_theme_obsidian_summary">日内瓦纹镂空机芯、玫瑰金桥板与多齿轮联动</string>
+    <string name="mx_mechanical_clock_theme_ivory">象牙大明火</string>
+    <string name="mx_mechanical_clock_theme_ivory_summary">暖白珐琅表盘、罗马数字轨道刻度与烤蓝宝玑指针</string>
+</resources>

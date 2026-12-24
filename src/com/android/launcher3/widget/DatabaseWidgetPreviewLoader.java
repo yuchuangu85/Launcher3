@@ -54,6 +54,7 @@ import com.android.launcher3.pm.ShortcutConfigActivityInfo;
 import com.android.launcher3.util.CancellableTask;
 import com.android.launcher3.util.Executors;
 import com.android.launcher3.util.LooperExecutor;
+import com.android.launcher3.widget.custom.CustomWidgetManager;
 import com.android.launcher3.widget.util.WidgetSizes;
 
 import java.util.Objects;
@@ -125,6 +126,10 @@ public class DatabaseWidgetPreviewLoader {
         WidgetPreviewInfo result = new WidgetPreviewInfo();
 
         AppWidgetProviderInfo widgetInfo = item.widgetInfo;
+        if (item.widgetInfo != null && item.widgetInfo.isCustomWidget()) {
+            result.previewBitmap = generateWidgetPreview(item.widgetInfo, previewWidth, null);
+            return result;
+        }
         if (BuildCompat.isAtLeastV() && widgetInfo != null
                 && ((widgetInfo.generatedPreviewCategories & WIDGET_CATEGORY_HOME_SCREEN) != 0)) {
             result.remoteViews = new WidgetManagerHelper(mContext)
@@ -174,6 +179,25 @@ public class DatabaseWidgetPreviewLoader {
             int maxPreviewWidth, int[] preScaledWidthOut) {
         // Load the preview image if possible
         if (maxPreviewWidth < 0) maxPreviewWidth = Integer.MAX_VALUE;
+
+        if (info.isCustomWidget()) {
+            Size widgetSize = WidgetSizes.getWidgetSizePx(mDeviceProfile, info.spanX, info.spanY);
+            int previewWidth = widgetSize.getWidth();
+            int previewHeight = widgetSize.getHeight();
+            if (preScaledWidthOut != null) {
+                preScaledWidthOut[0] = previewWidth;
+            }
+            if (previewWidth > maxPreviewWidth) {
+                float scale = maxPreviewWidth / (float) previewWidth;
+                previewWidth = Math.max((int) (scale * previewWidth), 1);
+                previewHeight = Math.max((int) (scale * previewHeight), 1);
+            }
+            Bitmap customPreview = CustomWidgetManager.INSTANCE.get(mContext)
+                    .createPreviewBitmap(mContext, info, previewWidth, previewHeight);
+            if (customPreview != null) {
+                return customPreview;
+            }
+        }
 
         Drawable drawable = null;
         if (info.previewImage != 0) {

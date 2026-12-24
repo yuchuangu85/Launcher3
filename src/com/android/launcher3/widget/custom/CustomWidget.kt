@@ -18,6 +18,7 @@ package com.android.launcher3.widget.custom
 
 import android.appwidget.AppWidgetHostView
 import android.content.Context
+import android.graphics.Bitmap
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
 
 /** Interface defining a custom widget that can be added to Launcher's workspace */
@@ -30,4 +31,12 @@ interface CustomWidget {
 
     /** Creates a view for the provided [context] */
     fun createView(context: Context, info: LauncherAppWidgetProviderInfo): AppWidgetHostView
+
+    /** Optionally renders a custom preview bitmap for the widget picker. */
+    fun createPreviewBitmap(
+        context: Context,
+        info: LauncherAppWidgetProviderInfo,
+        widthPx: Int,
+        heightPx: Int,
+    ): Bitmap? = null
 }

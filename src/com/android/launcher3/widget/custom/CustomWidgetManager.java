@@ -25,6 +25,7 @@ import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.os.Parcel;
 import android.os.Process;
 
@@ -139,6 +140,16 @@ public class CustomWidgetManager implements PluginListener<CustomWidgetPlugin> {
     }
 
     /**
+     * Optionally creates a widget picker preview bitmap for the custom widget.
+     */
+    @Nullable
+    public Bitmap createPreviewBitmap(
+            Context context, LauncherAppWidgetProviderInfo info, int widthPx, int heightPx) {
+        CustomWidget widget = mWidgets.get(info.provider);
+        return widget != null ? widget.createPreviewBitmap(context, info, widthPx, heightPx) : null;
+    }
+
+    /**
      * Returns the stream of custom widgets.
      */
     @NonNull
@@ -189,6 +200,18 @@ public class CustomWidgetManager implements PluginListener<CustomWidgetPlugin> {
 
         info.provider = cn;
         info.initialLayout = 0;
+        info.previewLayout = 0;
+        info.previewImage = 0;
+        info.generatedPreviewCategories = 0;
+        info.targetCellWidth = 0;
+        info.targetCellHeight = 0;
+        info.minWidth = 0;
+        info.minHeight = 0;
+        info.minResizeWidth = 0;
+        info.minResizeHeight = 0;
+        info.maxResizeWidth = 0;
+        info.maxResizeHeight = 0;
+        info.widgetFeatures = 0;
         mInfos.add(info);
         return info;
     }

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mx_clock_widget_label">TSF 时钟</string>
+    <string name="mx_clock_switch_style">切换时钟样式</string>
+    <string name="mx_clock_style_flip">机械翻页</string>
+    <string name="mx_clock_style_flip_summary">3D 拟物翻页数字，带铰链与阴影层次</string>
+    <string name="mx_clock_style_ring">环形表盘</string>
+    <string name="mx_clock_style_ring_summary">多层刻度环、60帧扫动秒针弧线与电量环</string>
+    <string name="mx_clock_style_liquid">液态玻璃</string>
+    <string name="mx_clock_style_liquid_summary">半透明玻璃底板、折射高光与重力视差光泽</string>
+    <string name="mx_clock_style_switched">已切换时钟样式：%1$s</string>
+    <string name="mx_clock_badge_flip">翻页</string>
+    <string name="mx_clock_badge_ring">表盘</string>
+    <string name="mx_clock_badge_liquid">液态</string>
+    <string name="mx_clock_style_sphere">TSF 经典</string>
+    <string name="mx_clock_style_sphere_summary">正视凸面天气时钟、挂线白云、太阳光晕与翻转闹钟转盘</string>
+    <string name="mx_clock_badge_sphere">经典</string>
+</resources>
