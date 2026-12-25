@@ -45,13 +45,8 @@ internal class MidnightTourbillonDialRenderer(context: Context) : MechanicalDial
         val ih = height.toInt().coerceAtLeast(1)
         val dialBitmap = ensureDialCache(iw, ih, g)
 
-        // 1. Grounded cast shadow & sculpted stainless steel lugs
+        // 1. Grounded cast shadow
         MxMechanicalClockCaseHelper.drawCaseShadow(canvas, g, state, paint, isLightDial = false)
-        MxMechanicalClockCaseHelper.drawLugs(
-            canvas, g, paint, path,
-            lightColor = 0xFFE9EEF7.toInt(),
-            darkColor = 0xFF4C5566.toInt(),
-        )
 
         // 2. Interactive winding crown at 3 o'clock
         MxMechanicalClockCaseHelper.drawWindingCrown(

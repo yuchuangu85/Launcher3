@@ -41,13 +41,8 @@ internal class ChampagneSilkDialRenderer(context: Context) : MechanicalDialRende
         val ih = height.toInt().coerceAtLeast(1)
         val dialBitmap = ensureDialCache(iw, ih, g)
 
-        // 1. Soft shadow & warm champagne-gold lugs
+        // 1. Soft shadow
         MxMechanicalClockCaseHelper.drawCaseShadow(canvas, g, state, paint, isLightDial = true)
-        MxMechanicalClockCaseHelper.drawLugs(
-            canvas, g, paint, path,
-            lightColor = 0xFFFFF1C7.toInt(),
-            darkColor = 0xFF9E7B3B.toInt(),
-        )
 
         // 2. Fluted champagne-gold crown with honey-pearl cabochon
         MxMechanicalClockCaseHelper.drawCabochonCrown(

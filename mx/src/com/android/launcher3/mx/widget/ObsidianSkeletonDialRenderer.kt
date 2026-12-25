@@ -42,13 +42,8 @@ internal class ObsidianSkeletonDialRenderer(context: Context) : MechanicalDialRe
         val ih = height.toInt().coerceAtLeast(1)
         val plateBitmap = ensurePlateCache(iw, ih, g)
 
-        // 1. Grounded shadow & dark anthracite lugs
+        // 1. Grounded shadow
         MxMechanicalClockCaseHelper.drawCaseShadow(canvas, g, state, paint, isLightDial = false)
-        MxMechanicalClockCaseHelper.drawLugs(
-            canvas, g, paint, path,
-            lightColor = 0xFFD9A384.toInt(),
-            darkColor = 0xFF4F3428.toInt(),
-        )
 
         // 2. Rose-gold fluted crown
         MxMechanicalClockCaseHelper.drawWindingCrown(

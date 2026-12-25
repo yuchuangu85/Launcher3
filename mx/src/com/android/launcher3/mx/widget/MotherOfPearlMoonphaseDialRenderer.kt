@@ -42,13 +42,8 @@ internal class MotherOfPearlMoonphaseDialRenderer(context: Context) : Mechanical
         val ih = height.toInt().coerceAtLeast(1)
         val dialBitmap = ensureDialCache(iw, ih, g)
 
-        // 1. Soft grounded shadow & slender white-gold lugs
+        // 1. Soft grounded shadow
         MxMechanicalClockCaseHelper.drawCaseShadow(canvas, g, state, paint, isLightDial = true)
-        MxMechanicalClockCaseHelper.drawLugs(
-            canvas, g, paint, path,
-            lightColor = 0xFFFFFFFF.toInt(),
-            darkColor = 0xFFA49BB0.toInt(),
-        )
 
         // 2. Fluted crown with luminescent pearl cabochon
         MxMechanicalClockCaseHelper.drawCabochonCrown(
@@ -102,32 +97,34 @@ internal class MotherOfPearlMoonphaseDialRenderer(context: Context) : Mechanical
         // 7. Subtle inner bezel shadow
         MxMechanicalClockCaseHelper.drawDialInnerShadow(canvas, g, state, paint, clipPath, 48)
 
-        // 8. Rose-gold leaf (feuille) hour & minute hands
+        // 8. Rose-gold leaf (feuille) hour & minute hands with crisp dark-gold contour
         val shadowDx = g.dialR * 0.018f - state.tiltX * g.dialR * 0.016f
         val shadowDy = g.dialR * 0.024f - state.tiltY * g.dialR * 0.015f
         MxMechanicalClockCaseHelper.drawLeafHand(
             canvas, g.cx, g.cy, state.hourAngleDeg,
             length = g.dialR * 0.50f,
             tail = g.dialR * 0.13f,
-            halfWidth = g.dialR * 0.044f,
+            halfWidth = g.dialR * 0.046f,
             shadowDx = shadowDx,
             shadowDy = shadowDy,
             paint = paint,
             path = path,
-            lightColor = 0xFFFCE3D2.toInt(),
-            darkColor = 0xFFB5725C.toInt(),
+            lightColor = 0xFFF2C8B2.toInt(),
+            darkColor = 0xFF8E4836.toInt(),
+            outlineColor = 0x886E3424.toInt(),
         )
         MxMechanicalClockCaseHelper.drawLeafHand(
             canvas, g.cx, g.cy, state.minuteAngleDeg,
             length = g.dialR * 0.74f,
             tail = g.dialR * 0.16f,
-            halfWidth = g.dialR * 0.032f,
+            halfWidth = g.dialR * 0.034f,
             shadowDx = shadowDx * 1.15f,
             shadowDy = shadowDy * 1.15f,
             paint = paint,
             path = path,
-            lightColor = 0xFFFFEAE0.toInt(),
-            darkColor = 0xFFA8644F.toInt(),
+            lightColor = 0xFFF5D1BE.toInt(),
+            darkColor = 0xFF7D3C2C.toInt(),
+            outlineColor = 0x886E3424.toInt(),
         )
 
         // Ultra-slim rose-gold seconds hand with tiny star counterweight
@@ -189,7 +186,7 @@ internal class MotherOfPearlMoonphaseDialRenderer(context: Context) : Mechanical
     ) {
         val len = g.dialR * 0.80f
         val tail = g.dialR * 0.22f
-        val stroke = max(1.1f, g.dialR * 0.011f)
+        val stroke = max(1.3f, g.dialR * 0.013f)
 
         var save = canvas.save()
         canvas.translate(g.cx + shadowDx, g.cy + shadowDy)
@@ -206,7 +203,7 @@ internal class MotherOfPearlMoonphaseDialRenderer(context: Context) : Mechanical
         save = canvas.save()
         canvas.translate(g.cx, g.cy)
         canvas.rotate(angleDeg)
-        paint.color = 0xFFD9917A.toInt()
+        paint.color = 0xFFB86B55.toInt()
         canvas.drawLine(0f, tail, 0f, -len, paint)
 
         // Small 4-point star counterweight

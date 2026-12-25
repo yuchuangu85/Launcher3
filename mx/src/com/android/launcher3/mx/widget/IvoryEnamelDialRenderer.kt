@@ -41,13 +41,8 @@ internal class IvoryEnamelDialRenderer(context: Context) : MechanicalDialRendere
         val ih = height.toInt().coerceAtLeast(1)
         val dialBitmap = ensureDialCache(iw, ih, g)
 
-        // 1. Grounded soft shadow & polished steel lugs
+        // 1. Grounded soft shadow
         MxMechanicalClockCaseHelper.drawCaseShadow(canvas, g, state, paint, isLightDial = true)
-        MxMechanicalClockCaseHelper.drawLugs(
-            canvas, g, paint, path,
-            lightColor = 0xFFFFFFFF.toInt(),
-            darkColor = 0xFF7D8594.toInt(),
-        )
 
         // 2. Classic fluted silver crown
         MxMechanicalClockCaseHelper.drawWindingCrown(

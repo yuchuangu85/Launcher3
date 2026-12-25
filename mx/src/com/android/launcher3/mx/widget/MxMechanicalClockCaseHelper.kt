@@ -37,10 +37,10 @@ internal object MxMechanicalClockCaseHelper {
 
     fun computeGeometry(width: Float, height: Float, density: Float): CaseGeometry {
         val pad = 10f * density
-        // Leave comfortable room on the right for the 3 o'clock crown and top/bottom for lugs & shadow.
+        // Leave comfortable room on the right for the 3 o'clock crown and soft ambient shadow.
         val crownAllowance = 0.14f
         val maxRByW = (width - pad * 2f) / (2f + crownAllowance)
-        val maxRByH = (height - pad * 2f) / 2.26f
+        val maxRByH = (height - pad * 2f) / 2.14f
         val outerR = max(24f, min(maxRByW, maxRByH))
         val cx = width * 0.5f - outerR * (crownAllowance * 0.32f)
         val cy = height * 0.5f
@@ -78,61 +78,6 @@ internal object MxMechanicalClockCaseHelper {
         )
         canvas.drawCircle(g.cx + ox, g.cy + oy, g.outerR * 1.18f, paint)
         paint.shader = null
-    }
-
-    /** Sculpted brushed metallic lugs extending symmetrically at 12 & 6 o'clock. */
-    fun drawLugs(
-        canvas: Canvas,
-        g: CaseGeometry,
-        paint: Paint,
-        path: Path,
-        lightColor: Int,
-        darkColor: Int,
-    ) {
-        val lugHalfW = g.outerR * 0.44f
-        val lugTipHalfW = g.outerR * 0.34f
-        val lugTop = g.cy - g.outerR * 1.045f
-        val lugBase = g.cy - g.outerR * 0.78f
-
-        paint.reset()
-        paint.isAntiAlias = true
-        paint.style = Paint.Style.FILL
-        paint.shader = LinearGradient(
-            g.cx - lugHalfW, g.cy, g.cx + lugHalfW, g.cy,
-            intArrayOf(darkColor, lightColor, darkColor, lightColor, darkColor),
-            floatArrayOf(0f, 0.22f, 0.5f, 0.78f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-
-        // Top pair of lugs
-        drawLugPair(canvas, g.cx, lugBase, lugTop, lugHalfW, lugTipHalfW, paint, path)
-        // Bottom pair of lugs (mirrored)
-        val botBase = g.cy + g.outerR * 0.78f
-        val botTip = g.cy + g.outerR * 1.045f
-        drawLugPair(canvas, g.cx, botBase, botTip, lugHalfW, lugTipHalfW, paint, path)
-        paint.shader = null
-    }
-
-    private fun drawLugPair(
-        canvas: Canvas,
-        cx: Float,
-        baseY: Float,
-        tipY: Float,
-        baseHalfW: Float,
-        tipHalfW: Float,
-        paint: Paint,
-        path: Path,
-    ) {
-        val innerRatio = 0.62f
-        for (side in intArrayOf(-1, 1)) {
-            path.reset()
-            path.moveTo(cx + side * baseHalfW * innerRatio, baseY)
-            path.lineTo(cx + side * baseHalfW, baseY)
-            path.lineTo(cx + side * tipHalfW, tipY)
-            path.lineTo(cx + side * tipHalfW * innerRatio, tipY)
-            path.close()
-            canvas.drawPath(path, paint)
-        }
     }
 
     /** Interactive fluted winding crown at 3 o'clock. Populates [outRect] for hit-testing. */
@@ -844,21 +789,6 @@ internal object MxMechanicalClockCaseHelper {
             darkMetal = darkMetal,
             accentRing = cabochonDark,
         )
-        val push = state.crownPress * g.outerR * 0.025f
-        val tipX = g.cx + g.outerR * 1.132f - push
-        val tipY = g.cy
-        val cr = g.outerR * 0.068f
-        paint.reset()
-        paint.isAntiAlias = true
-        paint.style = Paint.Style.FILL
-        paint.shader = RadialGradient(
-            tipX - cr * 0.3f, tipY - cr * 0.3f, cr * 1.4f,
-            intArrayOf(0xFFFFFFFF.toInt(), cabochonLight, cabochonDark),
-            floatArrayOf(0f, 0.42f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawCircle(tipX, tipY, cr, paint)
-        paint.shader = null
     }
 
     /** Draws a graceful tapered leaf (feuille) watch hand with soft tilt-reactive shadow. */
@@ -876,6 +806,8 @@ internal object MxMechanicalClockCaseHelper {
         path: Path,
         lightColor: Int,
         darkColor: Int,
+        outlineColor: Int? = null,
+        lumeColor: Int? = null,
     ) {
         fun buildLeafPath(p: Path) {
             p.reset()
@@ -893,7 +825,7 @@ internal object MxMechanicalClockCaseHelper {
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.FILL
-        paint.color = 0x48000000
+        paint.color = 0x5A000000
         canvas.drawPath(path, paint)
         canvas.restoreToCount(save)
 
@@ -910,11 +842,27 @@ internal object MxMechanicalClockCaseHelper {
         )
         canvas.drawPath(path, paint)
         paint.shader = null
-        // Fine central spine highlight
+
+        // Optional crisp outline for high contrast over intricate/skeletonized dials
+        if (outlineColor != null) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = max(0.8f, halfWidth * 0.16f)
+            paint.color = outlineColor
+            canvas.drawPath(path, paint)
+        }
+
+        // Fine central spine highlight or optional luminous strip
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = max(0.6f, halfWidth * 0.14f)
-        paint.color = 0x66FFFFFF
-        canvas.drawLine(0f, -length * 0.85f, 0f, tail * 0.45f, paint)
+        if (lumeColor != null) {
+            paint.strokeWidth = max(1.0f, halfWidth * 0.34f)
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.color = lumeColor
+            canvas.drawLine(0f, -length * 0.22f, 0f, -length * 0.76f, paint)
+        } else {
+            paint.strokeWidth = max(0.6f, halfWidth * 0.14f)
+            paint.color = 0x66FFFFFF
+            canvas.drawLine(0f, -length * 0.85f, 0f, tail * 0.45f, paint)
+        }
         canvas.restoreToCount(save)
     }
 

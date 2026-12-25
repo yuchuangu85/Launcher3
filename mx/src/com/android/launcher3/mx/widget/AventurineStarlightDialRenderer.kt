@@ -42,13 +42,8 @@ internal class AventurineStarlightDialRenderer(context: Context) : MechanicalDia
         val ih = height.toInt().coerceAtLeast(1)
         val skyBitmap = ensureSkyCache(iw, ih, g)
 
-        // 1. Deep shadow & polished white-gold lugs
+        // 1. Deep shadow
         MxMechanicalClockCaseHelper.drawCaseShadow(canvas, g, state, paint, isLightDial = false)
-        MxMechanicalClockCaseHelper.drawLugs(
-            canvas, g, paint, path,
-            lightColor = 0xFFF2F6FF.toInt(),
-            darkColor = 0xFF4D5C78.toInt(),
-        )
 
         // 2. Crown with deep midnight sapphire cabochon
         MxMechanicalClockCaseHelper.drawCabochonCrown(

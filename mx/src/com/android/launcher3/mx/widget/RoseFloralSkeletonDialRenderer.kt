@@ -39,13 +39,8 @@ internal class RoseFloralSkeletonDialRenderer(context: Context) : MechanicalDial
         val ih = height.toInt().coerceAtLeast(1)
         val frameBitmap = ensureFrameCache(iw, ih, g)
 
-        // 1. Soft shadow & warm rose-gold lugs
+        // 1. Soft shadow
         MxMechanicalClockCaseHelper.drawCaseShadow(canvas, g, state, paint, isLightDial = true)
-        MxMechanicalClockCaseHelper.drawLugs(
-            canvas, g, paint, path,
-            lightColor = 0xFFFFE4D6.toInt(),
-            darkColor = 0xFF9C5E4A.toInt(),
-        )
 
         // 2. Rose-gold crown with sapphire cabochon accent
         MxMechanicalClockCaseHelper.drawCabochonCrown(
@@ -78,44 +73,55 @@ internal class RoseFloralSkeletonDialRenderer(context: Context) : MechanicalDial
         // 6. Inner concave shadow for sculptural depth
         MxMechanicalClockCaseHelper.drawDialInnerShadow(canvas, g, state, paint, clipPath, 62)
 
-        // 7. Rose-gold leaf hands
-        val shadowDx = g.dialR * 0.020f - state.tiltX * g.dialR * 0.018f
-        val shadowDy = g.dialR * 0.028f - state.tiltY * g.dialR * 0.016f
+        // 7. High-contrast rose-gold leaf hands
+        val shadowDx = g.dialR * 0.022f - state.tiltX * g.dialR * 0.018f
+        val shadowDy = g.dialR * 0.030f - state.tiltY * g.dialR * 0.016f
         MxMechanicalClockCaseHelper.drawLeafHand(
             canvas, g.cx, g.cy, state.hourAngleDeg,
-            length = g.dialR * 0.50f,
+            length = g.dialR * 0.51f,
             tail = g.dialR * 0.13f,
-            halfWidth = g.dialR * 0.048f,
+            halfWidth = g.dialR * 0.056f,
             shadowDx = shadowDx,
             shadowDy = shadowDy,
             paint = paint,
             path = path,
-            lightColor = 0xFFFFEAE0.toInt(),
-            darkColor = 0xFF9E5542.toInt(),
+            lightColor = 0xFFFFF4EC.toInt(),
+            darkColor = 0xFF8E4130.toInt(),
+            outlineColor = 0xCC2A1410.toInt(),
+            lumeColor = 0xFFFFF8F0.toInt(),
         )
         MxMechanicalClockCaseHelper.drawLeafHand(
             canvas, g.cx, g.cy, state.minuteAngleDeg,
-            length = g.dialR * 0.74f,
+            length = g.dialR * 0.75f,
             tail = g.dialR * 0.16f,
-            halfWidth = g.dialR * 0.036f,
+            halfWidth = g.dialR * 0.042f,
             shadowDx = shadowDx * 1.15f,
             shadowDy = shadowDy * 1.15f,
             paint = paint,
             path = path,
-            lightColor = 0xFFFFF0E8.toInt(),
-            darkColor = 0xFF924B39.toInt(),
+            lightColor = 0xFFFFF6EE.toInt(),
+            darkColor = 0xFF853A2A.toInt(),
+            outlineColor = 0xCC2A1410.toInt(),
+            lumeColor = 0xFFFFF8F0.toInt(),
         )
 
-        // Slim blued-steel central seconds hand for crisp visual contrast against rose gold
-        val secSave = canvas.save()
-        canvas.translate(g.cx, g.cy)
+        // Bright ivory central seconds hand for crisp contrast against dark skeleton plate
+        var secSave = canvas.save()
+        canvas.translate(g.cx + shadowDx * 1.2f, g.cy + shadowDy * 1.2f)
         canvas.rotate(state.secondAngleDeg)
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = g.dialR * 0.012f
+        paint.strokeWidth = g.dialR * 0.014f
         paint.strokeCap = Paint.Cap.ROUND
-        paint.color = 0xFF1F4F9E.toInt()
+        paint.color = 0x55000000
+        canvas.drawLine(0f, g.dialR * 0.20f, 0f, -g.dialR * 0.78f, paint)
+        canvas.restoreToCount(secSave)
+
+        secSave = canvas.save()
+        canvas.translate(g.cx, g.cy)
+        canvas.rotate(state.secondAngleDeg)
+        paint.color = 0xFFFFF6EB.toInt()
         canvas.drawLine(0f, g.dialR * 0.20f, 0f, -g.dialR * 0.78f, paint)
         canvas.restoreToCount(secSave)
 
