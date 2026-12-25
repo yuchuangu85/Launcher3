@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="mx_mechanical_clock_widget_label">机械时钟</string>
+    <string name="mx_ladies_mechanical_clock_widget_label">女士机械时钟</string>
+    <string name="mx_mechanical_clock_category_classic">经典系列</string>
+    <string name="mx_mechanical_clock_category_ladies">女士系列</string>
     <string name="mx_mechanical_clock_switch_theme">切换表盘</string>
     <string name="mx_mechanical_clock_theme_switched">已切换表盘：%1$s</string>
     <string name="mx_mechanical_clock_theme_midnight">午夜陀飞轮</string>
@@ -9,4 +12,12 @@
     <string name="mx_mechanical_clock_theme_obsidian_summary">日内瓦纹镂空机芯、玫瑰金桥板与多齿轮联动</string>
     <string name="mx_mechanical_clock_theme_ivory">象牙大明火</string>
     <string name="mx_mechanical_clock_theme_ivory_summary">暖白珐琅表盘、罗马数字轨道刻度与烤蓝宝玑指针</string>
+    <string name="mx_mechanical_clock_theme_mother_of_pearl">珍珠贝母月相</string>
+    <string name="mx_mechanical_clock_theme_mother_of_pearl_summary">虹彩珍珠贝母表盘、6点位星月月相与钻石刻度</string>
+    <string name="mx_mechanical_clock_theme_rose_floral">玫瑰金花瓣镂空</string>
+    <string name="mx_mechanical_clock_theme_rose_floral_summary">玫瑰金雕花镂空花瓣桥板、联动齿轮与呼吸摆轮</string>
+    <string name="mx_mechanical_clock_theme_aventurine">星空砂金石</string>
+    <string name="mx_mechanical_clock_theme_aventurine_summary">深邃星屑砂金石表盘、星座连线与新月秒针</string>
+    <string name="mx_mechanical_clock_theme_champagne_silk">香槟丝绸波纹</string>
+    <string name="mx_mechanical_clock_theme_champagne_silk_summary">香槟金放射丝绸波纹、镶钻贝母小秒盘与泪滴指针</string>
 </resources>

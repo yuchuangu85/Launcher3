@@ -124,9 +124,14 @@ class AppWidgetSystemShortcuts @Inject constructor(private val activity: Activit
             labelResId = R.string.mx_mechanical_clock_switch_theme,
             category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
             type = "mx_mechanical_clock_switch_theme",
-        ) { activityContext: ActivityContext, _: ItemInfo, _: View ->
+        ) { activityContext: ActivityContext, itemInfo: ItemInfo, _: View ->
             AbstractFloatingView.closeAllOpenViews(activityContext)
-            MxMechanicalClockPrefs.cycleTheme(activityContext.asContext())
+            val view = activity.content.getViewByItemId(itemInfo.id) as? MxMechanicalClockWidgetView
+            if (view != null) {
+                MxMechanicalClockPrefs.cycleTheme(activityContext.asContext(), view.category)
+            } else {
+                MxMechanicalClockPrefs.cycleTheme(activityContext.asContext())
+            }
         }
 
     override fun getPopupDataByItemInfo(itemInfo: ItemInfo): List<PopupData>? {

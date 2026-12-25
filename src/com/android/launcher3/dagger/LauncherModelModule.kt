@@ -29,6 +29,7 @@ import com.android.launcher3.model.ModelWriterFactory
 import com.android.launcher3.model.ModelWriterFactoryImpl
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.mx.widget.MxClockCustomWidget
+import com.android.launcher3.mx.widget.MxLadiesMechanicalClockCustomWidget
 import com.android.launcher3.mx.widget.MxMechanicalClockCustomWidget
 import com.android.launcher3.qsb.OseCustomWidget
 import com.android.launcher3.widget.custom.CustomWidget
@@ -73,6 +74,13 @@ abstract class LauncherModelModule {
     @Binds
     @IntoSet
     abstract fun bindMxMechanicalClockCustomWidget(impl: MxMechanicalClockCustomWidget): CustomWidget
+
+    @Named(NAMED_CUSTOM_WIDGETS)
+    @Binds
+    @IntoSet
+    abstract fun bindMxLadiesMechanicalClockCustomWidget(
+        impl: MxLadiesMechanicalClockCustomWidget
+    ): CustomWidget
 
     companion object {
 

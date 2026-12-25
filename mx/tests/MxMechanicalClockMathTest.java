@@ -8,7 +8,8 @@ class MxMechanicalClockMathTest {
         checkGearMeshingRatios();
         checkHandAngles();
         checkPowerReserveMapping();
-        System.out.println("PASS: mechanical beat sweep, balance wheel, gear ratios, hands, and power reserve");
+        checkMoonPhaseProgress();
+        System.out.println("PASS: mechanical beat sweep, balance wheel, gear ratios, hands, power reserve, and moon phase");
     }
 
     private static void checkMechanicalBeatSeconds() {
@@ -65,6 +66,17 @@ class MxMechanicalClockMathTest {
         check(Math.abs(half) < 0.01f, "50% reserve must map to 0 deg");
         check(Math.abs(full - 120f) < 0.01f, "100% reserve must map to +120 deg");
         check(Math.abs(clamped - 120f) < 0.01f, "150% reserve must clamp to +120 deg");
+    }
+
+    private static void checkMoonPhaseProgress() {
+        long knownNewMoonMs = 947_182_440_000L;
+        long halfSynodicMs = Math.round(29.53058867 * 86_400_000.0 * 0.5);
+        float newMoon = MxMechanicalClockMath.moonPhaseProgress(knownNewMoonMs);
+        float fullMoon = MxMechanicalClockMath.moonPhaseProgress(knownNewMoonMs + halfSynodicMs);
+        float beforeEpoch = MxMechanicalClockMath.moonPhaseProgress(knownNewMoonMs - halfSynodicMs);
+        check(newMoon < 0.01f, "Expected new moon near 0, got " + newMoon);
+        check(Math.abs(fullMoon - 0.5f) < 0.01f, "Expected full moon near 0.5, got " + fullMoon);
+        check(beforeEpoch >= 0f && beforeEpoch < 1f, "Moon phase must stay in [0, 1), got " + beforeEpoch);
     }
 
     private static void check(boolean condition, String message) {

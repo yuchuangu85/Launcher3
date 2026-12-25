@@ -12,40 +12,98 @@ import com.android.launcher3.util.Executors.MAIN_EXECUTOR
 import java.util.Calendar
 import java.util.concurrent.CopyOnWriteArraySet
 
-/** Independent Haute Horlogerie dial designs for the standalone mechanical clock widget. */
+/** Separate mechanical watch collections exposed as independent widgets. */
+enum class MxMechanicalClockCategory(
+    val key: String,
+    @StringRes val labelRes: Int,
+) {
+    CLASSIC("classic", R.string.mx_mechanical_clock_category_classic),
+    LADIES("ladies", R.string.mx_mechanical_clock_category_ladies),
+}
+
+/** Independent Haute Horlogerie dial designs for mechanical clock widgets. */
 enum class MxMechanicalClockTheme(
     val key: String,
+    val category: MxMechanicalClockCategory,
     @StringRes val labelRes: Int,
     @StringRes val summaryRes: Int,
 ) {
     /** Deep sunburst midnight blue dial with 6 o'clock flying tourbillon and silver Dauphine hands. */
     MIDNIGHT(
         "midnight",
+        MxMechanicalClockCategory.CLASSIC,
         R.string.mx_mechanical_clock_theme_midnight,
         R.string.mx_mechanical_clock_theme_midnight_summary,
     ),
     /** Openworked anthracite Côtes de Genève dial with rose-gold bridges and meshing gear train. */
     OBSIDIAN(
         "obsidian",
+        MxMechanicalClockCategory.CLASSIC,
         R.string.mx_mechanical_clock_theme_obsidian,
         R.string.mx_mechanical_clock_theme_obsidian_summary,
     ),
     /** Grand feu ivory enamel dial with Roman numerals, railroad track, and blued Breguet hands. */
     IVORY(
         "ivory",
+        MxMechanicalClockCategory.CLASSIC,
         R.string.mx_mechanical_clock_theme_ivory,
         R.string.mx_mechanical_clock_theme_ivory_summary,
+    ),
+    /** Iridescent mother-of-pearl dial with starlit moonphase aperture and diamond indices. */
+    MOTHER_OF_PEARL(
+        "mother_of_pearl",
+        MxMechanicalClockCategory.LADIES,
+        R.string.mx_mechanical_clock_theme_mother_of_pearl,
+        R.string.mx_mechanical_clock_theme_mother_of_pearl_summary,
+    ),
+    /** Openworked rose-gold floral petal bridges with live meshing gears and balance wheel. */
+    ROSE_FLORAL(
+        "rose_floral",
+        MxMechanicalClockCategory.LADIES,
+        R.string.mx_mechanical_clock_theme_rose_floral,
+        R.string.mx_mechanical_clock_theme_rose_floral_summary,
+    ),
+    /** Deep midnight aventurine glass dial with constellations and crescent seconds hand. */
+    AVENTURINE(
+        "aventurine",
+        MxMechanicalClockCategory.LADIES,
+        R.string.mx_mechanical_clock_theme_aventurine,
+        R.string.mx_mechanical_clock_theme_aventurine_summary,
+    ),
+    /** Warm champagne silk guilloché dial with mother-of-pearl small-seconds sub-dial. */
+    CHAMPAGNE_SILK(
+        "champagne_silk",
+        MxMechanicalClockCategory.LADIES,
+        R.string.mx_mechanical_clock_theme_champagne_silk,
+        R.string.mx_mechanical_clock_theme_champagne_silk_summary,
     );
 
     fun next(): MxMechanicalClockTheme {
-        val all = entries
-        return all[(ordinal + 1) % all.size]
+        val group = byCategory(category)
+        val idx = group.indexOf(this)
+        return group[(idx + 1) % group.size]
     }
 
     companion object {
         @JvmStatic
-        fun fromKey(key: String?): MxMechanicalClockTheme =
-            entries.firstOrNull { it.key == key } ?: MIDNIGHT
+        fun byCategory(category: MxMechanicalClockCategory): List<MxMechanicalClockTheme> =
+            entries.filter { it.category == category }
+
+        @JvmStatic
+        fun defaultFor(category: MxMechanicalClockCategory): MxMechanicalClockTheme =
+            when (category) {
+                MxMechanicalClockCategory.CLASSIC -> MIDNIGHT
+                MxMechanicalClockCategory.LADIES -> MOTHER_OF_PEARL
+            }
+
+        @JvmStatic
+        @JvmOverloads
+        fun fromKey(
+            key: String?,
+            category: MxMechanicalClockCategory = MxMechanicalClockCategory.CLASSIC,
+        ): MxMechanicalClockTheme =
+            entries.firstOrNull { it.key == key && it.category == category }
+                ?: defaultFor(category)
     }
 }
 
@@ -125,10 +183,14 @@ internal object MxMechanicalDialRenderers {
             MxMechanicalClockTheme.MIDNIGHT -> MidnightTourbillonDialRenderer(context)
             MxMechanicalClockTheme.OBSIDIAN -> ObsidianSkeletonDialRenderer(context)
             MxMechanicalClockTheme.IVORY -> IvoryEnamelDialRenderer(context)
+            MxMechanicalClockTheme.MOTHER_OF_PEARL -> MotherOfPearlMoonphaseDialRenderer(context)
+            MxMechanicalClockTheme.ROSE_FLORAL -> RoseFloralSkeletonDialRenderer(context)
+            MxMechanicalClockTheme.AVENTURINE -> AventurineStarlightDialRenderer(context)
+            MxMechanicalClockTheme.CHAMPAGNE_SILK -> ChampagneSilkDialRenderer(context)
         }
 }
 
-/** Persisted preference and change broadcaster shared by all mechanical clock widget instances. */
+/** Persisted preference and change broadcaster isolated per mechanical clock category. */
 object MxMechanicalClockPrefs {
     @JvmField
     val THEME = LauncherPrefs.backedUpItem(
@@ -136,34 +198,64 @@ object MxMechanicalClockPrefs {
         MxMechanicalClockTheme.MIDNIGHT.key,
     )
 
-    @Volatile private var cachedTheme = MxMechanicalClockTheme.MIDNIGHT
+    @JvmField
+    val LADIES_THEME = LauncherPrefs.backedUpItem(
+        "mx_ladies_mechanical_clock_theme",
+        MxMechanicalClockTheme.MOTHER_OF_PEARL.key,
+    )
+
+    @Volatile private var cachedClassicTheme = MxMechanicalClockTheme.MIDNIGHT
+    @Volatile private var cachedLadiesTheme = MxMechanicalClockTheme.MOTHER_OF_PEARL
     @Volatile private var initialized = false
     private var prefs: LauncherPrefs? = null
-    private val listeners = CopyOnWriteArraySet<(MxMechanicalClockTheme) -> Unit>()
+    private val classicListeners = CopyOnWriteArraySet<(MxMechanicalClockTheme) -> Unit>()
+    private val ladiesListeners = CopyOnWriteArraySet<(MxMechanicalClockTheme) -> Unit>()
 
     private val prefListener = LauncherPrefChangeListener { key ->
-        if (key == THEME.sharedPrefKey) {
-            reload()
-            val updated = cachedTheme
-            MAIN_EXECUTOR.execute { listeners.forEach { it(updated) } }
+        when (key) {
+            THEME.sharedPrefKey -> {
+                reloadClassic()
+                val updated = cachedClassicTheme
+                MAIN_EXECUTOR.execute { classicListeners.forEach { it(updated) } }
+            }
+            LADIES_THEME.sharedPrefKey -> {
+                reloadLadies()
+                val updated = cachedLadiesTheme
+                MAIN_EXECUTOR.execute { ladiesListeners.forEach { it(updated) } }
+            }
         }
     }
 
     @JvmStatic
-    fun getTheme(context: Context): MxMechanicalClockTheme {
+    @JvmOverloads
+    fun getTheme(
+        context: Context,
+        category: MxMechanicalClockCategory = MxMechanicalClockCategory.CLASSIC,
+    ): MxMechanicalClockTheme {
         ensureInitialized(context)
-        return cachedTheme
+        return when (category) {
+            MxMechanicalClockCategory.CLASSIC -> cachedClassicTheme
+            MxMechanicalClockCategory.LADIES -> cachedLadiesTheme
+        }
     }
 
     @JvmStatic
     fun setTheme(context: Context, theme: MxMechanicalClockTheme) {
         ensureInitialized(context)
-        prefs?.put(THEME to theme.key)
+        val item = when (theme.category) {
+            MxMechanicalClockCategory.CLASSIC -> THEME
+            MxMechanicalClockCategory.LADIES -> LADIES_THEME
+        }
+        prefs?.put(item to theme.key)
     }
 
     @JvmStatic
-    fun cycleTheme(context: Context): MxMechanicalClockTheme {
-        val next = getTheme(context).next()
+    @JvmOverloads
+    fun cycleTheme(
+        context: Context,
+        category: MxMechanicalClockCategory = MxMechanicalClockCategory.CLASSIC,
+    ): MxMechanicalClockTheme {
+        val next = getTheme(context, category).next()
         setTheme(context, next)
         Toast.makeText(
             context,
@@ -177,12 +269,34 @@ object MxMechanicalClockPrefs {
     }
 
     fun addListener(listener: (MxMechanicalClockTheme) -> Unit) {
-        listeners.add(listener)
+        classicListeners.add(listener)
     }
 
     fun removeListener(listener: (MxMechanicalClockTheme) -> Unit) {
-        listeners.remove(listener)
+        classicListeners.remove(listener)
     }
+
+    fun addListener(
+        category: MxMechanicalClockCategory,
+        listener: (MxMechanicalClockTheme) -> Unit,
+    ) {
+        listenersFor(category).add(listener)
+    }
+
+    fun removeListener(
+        category: MxMechanicalClockCategory,
+        listener: (MxMechanicalClockTheme) -> Unit,
+    ) {
+        listenersFor(category).remove(listener)
+    }
+
+    private fun listenersFor(
+        category: MxMechanicalClockCategory,
+    ): CopyOnWriteArraySet<(MxMechanicalClockTheme) -> Unit> =
+        when (category) {
+            MxMechanicalClockCategory.CLASSIC -> classicListeners
+            MxMechanicalClockCategory.LADIES -> ladiesListeners
+        }
 
     private fun ensureInitialized(context: Context) {
         if (initialized) return
@@ -190,14 +304,26 @@ object MxMechanicalClockPrefs {
             if (initialized) return
             val p = LauncherPrefs.get(context)
             prefs = p
-            reload()
-            p.addListener(prefListener, THEME)
+            reloadClassic()
+            reloadLadies()
+            p.addListener(prefListener, THEME, LADIES_THEME)
             initialized = true
         }
     }
 
-    private fun reload() {
+    private fun reloadClassic() {
         val p = prefs ?: return
-        cachedTheme = MxMechanicalClockTheme.fromKey(p.get(THEME))
+        cachedClassicTheme = MxMechanicalClockTheme.fromKey(
+            p.get(THEME),
+            MxMechanicalClockCategory.CLASSIC,
+        )
+    }
+
+    private fun reloadLadies() {
+        val p = prefs ?: return
+        cachedLadiesTheme = MxMechanicalClockTheme.fromKey(
+            p.get(LADIES_THEME),
+            MxMechanicalClockCategory.LADIES,
+        )
     }
 }

@@ -12,6 +12,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.BatteryManager
+import android.os.PowerManager
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -24,14 +25,18 @@ import kotlin.math.hypot
 
 /**
  * Interactive standalone mechanical watch widget rendered at 60fps.
- * Hosts three completely independent horological dial renderers:
- * Midnight Tourbillon, Obsidian Skeleton, and Ivory Enamel.
+ * Hosts independent horological dial renderers scoped to [category]
+ * (Classic: Midnight Tourbillon, Obsidian Skeleton, Ivory Enamel;
+ *  Ladies: Mother-of-Pearl Moonphase, Rose Gold Floral Skeleton, Aventurine Starlight, Champagne Silk).
  */
-class MxMechanicalClockWidgetView(context: Context) : LauncherAppWidgetHostView(context) {
+class MxMechanicalClockWidgetView @JvmOverloads constructor(
+    context: Context,
+    val category: MxMechanicalClockCategory = MxMechanicalClockCategory.CLASSIC,
+) : LauncherAppWidgetHostView(context) {
 
     private val calendar = Calendar.getInstance()
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-    private var theme: MxMechanicalClockTheme = MxMechanicalClockPrefs.getTheme(context)
+    private var theme: MxMechanicalClockTheme = MxMechanicalClockPrefs.getTheme(context, category)
     private var renderer: MechanicalDialRenderer = MxMechanicalDialRenderers.create(context, theme)
 
     private var batteryPercent = 100
@@ -54,7 +59,12 @@ class MxMechanicalClockWidgetView(context: Context) : LauncherAppWidgetHostView(
     private var longPressTriggered = false
 
     private var batteryRegistered = false
+    private var screenReceiverRegistered = false
     private var sensorRegistered = false
+    private val powerManager = context.getSystemService(PowerManager::class.java)
+    private var isScreenInteractive = powerManager?.isInteractive != false
+    private var isAggregatedVisible = false
+    private var hasFocus = true
     private val sensorManager = context.getSystemService(SensorManager::class.java)
     private val tiltSensor: Sensor? =
         sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
@@ -80,6 +90,17 @@ class MxMechanicalClockWidgetView(context: Context) : LauncherAppWidgetHostView(
             isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
                 status == BatteryManager.BATTERY_STATUS_FULL
             invalidate()
+        }
+    }
+
+    private val screenStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, intent: Intent) {
+            isScreenInteractive = when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> false
+                Intent.ACTION_SCREEN_ON -> true
+                else -> powerManager?.isInteractive != false
+            }
+            refreshActiveState()
         }
     }
 
@@ -119,15 +140,19 @@ class MxMechanicalClockWidgetView(context: Context) : LauncherAppWidgetHostView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        MxMechanicalClockPrefs.addListener(themeListener)
+        MxMechanicalClockPrefs.addListener(category, themeListener)
+        isScreenInteractive = powerManager?.isInteractive != false
+        isAggregatedVisible = windowVisibility == View.VISIBLE && isShown
+        hasFocus = hasWindowFocus()
         registerBatteryReceiver()
-        updateSensorRegistration()
-        syncTicker()
+        registerScreenStateReceiver()
+        refreshActiveState()
     }
 
     override fun onDetachedFromWindow() {
-        MxMechanicalClockPrefs.removeListener(themeListener)
+        MxMechanicalClockPrefs.removeListener(category, themeListener)
         unregisterBatteryReceiver()
+        unregisterScreenStateReceiver()
         unregisterSensor()
         stopTicker()
         pressAnim?.cancel()
@@ -138,8 +163,25 @@ class MxMechanicalClockWidgetView(context: Context) : LauncherAppWidgetHostView(
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        updateSensorRegistration()
-        syncTicker()
+        refreshActiveState()
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        isAggregatedVisible = isVisible
+        refreshActiveState()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        hasFocus = hasWindowFocus
+        refreshActiveState()
+    }
+
+    override fun onScreenStateChanged(screenState: Int) {
+        super.onScreenStateChanged(screenState)
+        isScreenInteractive = (screenState == View.SCREEN_STATE_ON)
+        refreshActiveState()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -188,7 +230,7 @@ class MxMechanicalClockWidgetView(context: Context) : LauncherAppWidgetHostView(
                 if (!moved && !longPressTriggered) {
                     if (downOnCrown) {
                         MxHapticFeedback.folderOpened(context)
-                        MxMechanicalClockPrefs.cycleTheme(context)
+                        MxMechanicalClockPrefs.cycleTheme(context, category)
                     } else {
                         MxHapticFeedback.iconPlaced(context)
                         MxClockPrefs.openClockApp(context)
@@ -262,8 +304,28 @@ class MxMechanicalClockWidgetView(context: Context) : LauncherAppWidgetHostView(
         batteryRegistered = false
     }
 
+    private fun registerScreenStateReceiver() {
+        if (screenReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        context.registerReceiver(screenStateReceiver, filter)
+        screenReceiverRegistered = true
+    }
+
+    private fun unregisterScreenStateReceiver() {
+        if (!screenReceiverRegistered) return
+        try {
+            context.unregisterReceiver(screenStateReceiver)
+        } catch (_: IllegalArgumentException) {
+            // Already unregistered.
+        }
+        screenReceiverRegistered = false
+    }
+
     private fun updateSensorRegistration() {
-        val want = isAttachedToWindow && windowVisibility == View.VISIBLE && tiltSensor != null
+        val want = shouldAnimate() && tiltSensor != null
         if (want && !sensorRegistered) {
             sensorManager?.registerListener(sensorListener, tiltSensor, SensorManager.SENSOR_DELAY_UI)
             sensorRegistered = true
@@ -279,7 +341,22 @@ class MxMechanicalClockWidgetView(context: Context) : LauncherAppWidgetHostView(
     }
 
     private fun shouldAnimate(): Boolean =
-        isAttachedToWindow && windowVisibility == View.VISIBLE
+        isAttachedToWindow &&
+            windowVisibility == View.VISIBLE &&
+            isAggregatedVisible &&
+            isScreenInteractive &&
+            hasFocus
+
+    private fun refreshActiveState() {
+        updateSensorRegistration()
+        if (shouldAnimate()) {
+            // Snap hands/date immediately to current wall-clock time on resume.
+            invalidate()
+            syncTicker()
+        } else {
+            stopTicker()
+        }
+    }
 
     private fun syncTicker() {
         removeCallbacks(ticker)

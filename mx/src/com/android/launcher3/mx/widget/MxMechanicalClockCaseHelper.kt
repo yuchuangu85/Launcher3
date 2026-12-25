@@ -756,4 +756,251 @@ internal object MxMechanicalClockCaseHelper {
         }
         paint.shader = null
     }
+
+    /** Draws a pavé ring of tiny brilliant-cut diamonds set around the bezel. */
+    fun drawDiamondBezelRing(
+        canvas: Canvas,
+        g: CaseGeometry,
+        count: Int,
+        paint: Paint,
+        tiltX: Float = 0f,
+        tiltY: Float = 0f,
+        ringRatio: Float = 0.935f,
+        diamondRatio: Float = 0.021f,
+    ) {
+        val ringR = g.outerR * ringRatio
+        val dr = g.outerR * diamondRatio
+        for (i in 0 until count) {
+            val deg = (i * 360f) / count
+            val dx = MxMechanicalClockMath.dialX(g.cx, ringR, deg)
+            val dy = MxMechanicalClockMath.dialY(g.cy, ringR, deg)
+            // Subtle tilt-reactive sparkle per stone
+            val sparkle = 0.55f + 0.45f * sin(Math.toRadians((deg + tiltX * 95f + tiltY * 65f).toDouble())).toFloat()
+            drawDiamondIndex(canvas, dx, dy, dr, paint, sparkle)
+        }
+    }
+
+    /** Draws a single faceted brilliant-cut diamond stone in a delicate metal bezel seat. */
+    fun drawDiamondIndex(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        r: Float,
+        paint: Paint,
+        sparkle: Float = 0.8f,
+    ) {
+        val s = sparkle.coerceIn(0.25f, 1f)
+        // Outer setting seat
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.style = Paint.Style.FILL
+        paint.color = 0x553B4250
+        canvas.drawCircle(cx, cy + r * 0.14f, r * 1.18f, paint)
+
+        // Stone base gradient
+        paint.shader = RadialGradient(
+            cx - r * 0.32f, cy - r * 0.32f, r * 1.35f,
+            intArrayOf(
+                0xFFFFFFFF.toInt(),
+                0xFFEAF3FF.toInt(),
+                0xFFB5C7E0.toInt(),
+                0xFF6B7D99.toInt(),
+            ),
+            floatArrayOf(0f, 0.42f, 0.78f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawCircle(cx, cy, r, paint)
+        paint.shader = null
+
+        // Tiny internal facet glint
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = max(0.55f, r * 0.16f)
+        paint.color = Color.argb((120 + 130 * s).toInt().coerceIn(0, 255), 255, 255, 255)
+        canvas.drawLine(cx - r * 0.48f, cy, cx + r * 0.48f, cy, paint)
+        canvas.drawLine(cx, cy - r * 0.48f, cx, cy + r * 0.48f, paint)
+    }
+
+    /** Draws a fluted winding crown tipped with a domed gemstone cabochon (pearl/sapphire/etc.). */
+    fun drawCabochonCrown(
+        canvas: Canvas,
+        g: CaseGeometry,
+        state: MechanicalClockState,
+        crownRectOut: RectF,
+        paint: Paint,
+        lightMetal: Int,
+        midMetal: Int,
+        darkMetal: Int,
+        cabochonLight: Int,
+        cabochonDark: Int,
+    ) {
+        drawWindingCrown(
+            canvas = canvas,
+            g = g,
+            state = state,
+            outRect = crownRectOut,
+            paint = paint,
+            lightMetal = lightMetal,
+            midMetal = midMetal,
+            darkMetal = darkMetal,
+            accentRing = cabochonDark,
+        )
+        val push = state.crownPress * g.outerR * 0.025f
+        val tipX = g.cx + g.outerR * 1.132f - push
+        val tipY = g.cy
+        val cr = g.outerR * 0.068f
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.style = Paint.Style.FILL
+        paint.shader = RadialGradient(
+            tipX - cr * 0.3f, tipY - cr * 0.3f, cr * 1.4f,
+            intArrayOf(0xFFFFFFFF.toInt(), cabochonLight, cabochonDark),
+            floatArrayOf(0f, 0.42f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawCircle(tipX, tipY, cr, paint)
+        paint.shader = null
+    }
+
+    /** Draws a graceful tapered leaf (feuille) watch hand with soft tilt-reactive shadow. */
+    fun drawLeafHand(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        angleDeg: Float,
+        length: Float,
+        tail: Float,
+        halfWidth: Float,
+        shadowDx: Float,
+        shadowDy: Float,
+        paint: Paint,
+        path: Path,
+        lightColor: Int,
+        darkColor: Int,
+    ) {
+        fun buildLeafPath(p: Path) {
+            p.reset()
+            p.moveTo(0f, tail)
+            p.cubicTo(-halfWidth * 0.7f, 0f, -halfWidth, -length * 0.36f, 0f, -length)
+            p.cubicTo(halfWidth, -length * 0.36f, halfWidth * 0.7f, 0f, 0f, tail)
+            p.close()
+        }
+
+        // Cast shadow
+        var save = canvas.save()
+        canvas.translate(cx + shadowDx, cy + shadowDy)
+        canvas.rotate(angleDeg)
+        buildLeafPath(path)
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.style = Paint.Style.FILL
+        paint.color = 0x48000000
+        canvas.drawPath(path, paint)
+        canvas.restoreToCount(save)
+
+        // Two-tone contoured leaf body
+        save = canvas.save()
+        canvas.translate(cx, cy)
+        canvas.rotate(angleDeg)
+        buildLeafPath(path)
+        paint.shader = LinearGradient(
+            -halfWidth, 0f, halfWidth, 0f,
+            intArrayOf(lightColor, lightColor, darkColor),
+            floatArrayOf(0f, 0.46f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawPath(path, paint)
+        paint.shader = null
+        // Fine central spine highlight
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = max(0.6f, halfWidth * 0.14f)
+        paint.color = 0x66FFFFFF
+        canvas.drawLine(0f, -length * 0.85f, 0f, tail * 0.45f, paint)
+        canvas.restoreToCount(save)
+    }
+
+    /**
+     * Draws a recessed starlit moonphase aperture whose lunar disc reflects [phaseProgress]
+     * in [0, 1) (0 = new moon, 0.5 = full moon).
+     */
+    fun drawMoonphaseDisc(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        radius: Float,
+        phaseProgress: Float,
+        paint: Paint,
+        clipPath: Path,
+        rimLight: Int,
+        rimDark: Int,
+        skyTop: Int = 0xFF0A1432.toInt(),
+        skyBottom: Int = 0xFF1A2D66.toInt(),
+    ) {
+        // Beveled outer aperture bezel
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.style = Paint.Style.FILL
+        paint.shader = LinearGradient(
+            cx - radius, cy - radius, cx + radius, cy + radius,
+            intArrayOf(rimDark, rimLight, rimDark),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawCircle(cx, cy, radius * 1.09f, paint)
+        paint.shader = null
+
+        val save = canvas.save()
+        clipPath.reset()
+        clipPath.addCircle(cx, cy, radius, Path.Direction.CW)
+        canvas.clipPath(clipPath)
+
+        // Night sky gradient
+        paint.shader = LinearGradient(
+            cx, cy - radius, cx, cy + radius,
+            skyTop, skyBottom,
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawCircle(cx, cy, radius, paint)
+        paint.shader = null
+
+        // Tiny scattered stars
+        paint.color = 0xE6FFF4D6.toInt()
+        val starCoords = floatArrayOf(
+            -0.55f, -0.45f, 0.48f, -0.52f, -0.62f, 0.18f,
+            0.58f, 0.24f, 0.12f, -0.68f, -0.22f, 0.56f, 0.30f, 0.52f,
+        )
+        for (i in starCoords.indices step 2) {
+            val sx = cx + starCoords[i] * radius
+            val sy = cy + starCoords[i + 1] * radius
+            canvas.drawCircle(sx, sy, radius * if (i % 4 == 0) 0.048f else 0.032f, paint)
+        }
+
+        // Golden moon sphere
+        val moonR = radius * 0.46f
+        val moonCy = cy - radius * 0.02f
+        paint.shader = RadialGradient(
+            cx - moonR * 0.28f, moonCy - moonR * 0.28f, moonR * 1.35f,
+            intArrayOf(0xFFFFF6D6.toInt(), 0xFFEBC86D.toInt(), 0xFFB88A2E.toInt()),
+            floatArrayOf(0f, 0.58f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawCircle(cx, moonCy, moonR, paint)
+        paint.shader = null
+
+        // Shadow mask offset driven by normalized lunar phase (0 = new, 0.5 = full)
+        val p = ((phaseProgress % 1f) + 1f) % 1f
+        val shadowOffset = when {
+            p < 0.5f -> (p / 0.5f) * (moonR * 2.08f) // waxing: shadow slides right
+            else -> -((1f - p) / 0.5f) * (moonR * 2.08f) // waning: shadow slides in from left
+        }
+        paint.color = skyTop
+        canvas.drawCircle(cx + shadowOffset, moonCy, moonR * 1.03f, paint)
+
+        // Subtle inner shadow ring for recessed depth
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = radius * 0.12f
+        paint.color = 0x55000000
+        canvas.drawCircle(cx, cy, radius * 0.96f, paint)
+
+        canvas.restoreToCount(save)
+    }
 }

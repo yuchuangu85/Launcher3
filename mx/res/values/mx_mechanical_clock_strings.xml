@@ -2,6 +2,9 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- MX supplies English and Simplified Chinese; other locales use the English fallback. -->
     <string name="mx_mechanical_clock_widget_label" tools:ignore="MissingTranslation">Mechanical Clock</string>
+    <string name="mx_ladies_mechanical_clock_widget_label" tools:ignore="MissingTranslation">Ladies Mechanical Clock</string>
+    <string name="mx_mechanical_clock_category_classic" tools:ignore="MissingTranslation">Classic</string>
+    <string name="mx_mechanical_clock_category_ladies" tools:ignore="MissingTranslation">Ladies</string>
     <string name="mx_mechanical_clock_switch_theme" tools:ignore="MissingTranslation">Switch dial</string>
     <string name="mx_mechanical_clock_theme_switched" tools:ignore="MissingTranslation">Dial: %1$s</string>
     <string name="mx_mechanical_clock_theme_midnight" tools:ignore="MissingTranslation">Midnight Tourbillon</string>
@@ -10,4 +13,12 @@
     <string name="mx_mechanical_clock_theme_obsidian_summary" tools:ignore="MissingTranslation">Openworked Côtes de Genève dial with rose-gold bridges and gears</string>
     <string name="mx_mechanical_clock_theme_ivory" tools:ignore="MissingTranslation">Ivory Enamel</string>
     <string name="mx_mechanical_clock_theme_ivory_summary" tools:ignore="MissingTranslation">Grand feu enamel dial with Roman numerals and blued Breguet hands</string>
+    <string name="mx_mechanical_clock_theme_mother_of_pearl" tools:ignore="MissingTranslation">Mother-of-Pearl Moonphase</string>
+    <string name="mx_mechanical_clock_theme_mother_of_pearl_summary" tools:ignore="MissingTranslation">Iridescent pearl dial with starlit moonphase and diamond indices</string>
+    <string name="mx_mechanical_clock_theme_rose_floral" tools:ignore="MissingTranslation">Rose Gold Floral Skeleton</string>
+    <string name="mx_mechanical_clock_theme_rose_floral_summary" tools:ignore="MissingTranslation">Openworked rose-gold floral bridges with meshing gears and balance wheel</string>
+    <string name="mx_mechanical_clock_theme_aventurine" tools:ignore="MissingTranslation">Aventurine Starlight</string>
+    <string name="mx_mechanical_clock_theme_aventurine_summary" tools:ignore="MissingTranslation">Midnight aventurine glass dial with constellations and crescent seconds hand</string>
+    <string name="mx_mechanical_clock_theme_champagne_silk" tools:ignore="MissingTranslation">Champagne Silk Guilloché</string>
+    <string name="mx_mechanical_clock_theme_champagne_silk_summary" tools:ignore="MissingTranslation">Warm champagne silk waves with pearl small-seconds sub-dial</string>
 </resources>

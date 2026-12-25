@@ -138,4 +138,18 @@ object MxMechanicalClockMath {
     @JvmStatic
     fun dialY(cy: Float, radius: Float, angleDeg: Float): Float =
         cy - radius * cos(Math.toRadians(angleDeg.toDouble())).toFloat()
+
+    /**
+     * Returns normalized lunar phase in [0, 1): 0 = new moon, 0.25 = first quarter,
+     * 0.5 = full moon, 0.75 = last quarter.
+     * Reference new moon epoch: 2000-01-06T18:14:00Z (947182440000 ms).
+     */
+    @JvmStatic
+    fun moonPhaseProgress(timeMs: Long): Float {
+        val synodicPeriodMs = 29.53058867 * 86_400_000.0
+        val knownNewMoonMs = 947_182_440_000.0
+        val raw = ((timeMs - knownNewMoonMs) % synodicPeriodMs) / synodicPeriodMs
+        val normalized = if (raw < 0.0) raw + 1.0 else raw
+        return normalized.toFloat().coerceIn(0f, 0.999999f)
+    }
 }
